@@ -48,7 +48,7 @@ if (await isServerAvailable()) {
   process.exit(1);
 }
 
-const serverProcess = spawn(process.execPath, [nextCli, "dev", "-p", "3101"], {
+const serverProcess = spawn(process.execPath, [nextCli, "dev", "--webpack", "-p", "3101"], {
   cwd: frontendRoot,
   env: process.env,
   stdio: "inherit",

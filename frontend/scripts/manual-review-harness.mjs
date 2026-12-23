@@ -298,7 +298,7 @@ process.once("SIGINT", async () => {
 function runBuild(env) {
   return new Promise((resolve, reject) => {
     const nextCli = path.join(FRONTEND_ROOT, "node_modules", "next", "dist", "bin", "next");
-    const build = spawn(process.execPath, [nextCli, "build"], {
+    const build = spawn(process.execPath, [nextCli, "build", "--webpack"], {
       cwd: FRONTEND_ROOT,
       env,
       stdio: "inherit",
@@ -325,7 +325,7 @@ async function main() {
       windowsHide: true,
     });
   } else {
-    nextProcess = spawn(process.execPath, [nextCli, "dev", "-p", String(APP_PORT)], {
+    nextProcess = spawn(process.execPath, [nextCli, "dev", "--webpack", "-p", String(APP_PORT)], {
       cwd: FRONTEND_ROOT,
       env: sharedEnv,
       stdio: "inherit",

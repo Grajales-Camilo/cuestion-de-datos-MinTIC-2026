@@ -3,10 +3,10 @@
   "version": "1.0.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
+    "dev": "next dev --webpack",
+    "build": "next build --webpack",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "eslint pages components lib",
     "test": "vitest run",
     "test:e2e:functional": "node scripts/run-e2e.mjs",
     "test:e2e:perf": "node scripts/run-e2e.mjs --config=playwright.perf.config.js",
@@ -16,17 +16,17 @@
   },
   "dependencies": {
     "@tailwindcss/typography": "^0.5.19",
-    "@tiptap/core": "^3.11.0",
-    "@tiptap/extension-superscript": "^3.11.0",
-    "@tiptap/extension-text-align": "^3.11.0",
-    "@tiptap/pm": "^3.11.0",
-    "@tiptap/react": "^3.11.0",
-    "@tiptap/starter-kit": "^3.11.0",
+    "@tiptap/core": "^3.35.3",
+    "@tiptap/extension-superscript": "^3.35.3",
+    "@tiptap/extension-text-align": "^3.35.3",
+    "@tiptap/pm": "^3.35.3",
+    "@tiptap/react": "^3.35.3",
+    "@tiptap/starter-kit": "^3.35.3",
     "chart.js": "^4.4.9",
     "docx": "9.7.1",
     "lucide-react": "1.27.0",
-    "mammoth": "1.12.0",
-    "next": "14.2.35",
+    "mammoth": "1.13.1",
+    "next": "16.5.3",
     "papaparse": "^5.5.2",
     "react": "18.2.0",
     "react-chartjs-2": "^5.3.0",
@@ -40,13 +40,18 @@
     "@testing-library/user-event": "^14.6.1",
     "@vitejs/plugin-react": "^4.7.0",
     "autoprefixer": "^10.4.14",
-    "eslint": "^8.57.1",
-    "eslint-config-next": "^14.2.35",
-    "jsdom": "^26.0.0",
+    "eslint": "^9.39.5",
+    "eslint-config-next": "^16.5.3",
+    "jsdom": "^27.4.0",
     "jszip": "3.10.1",
     "postcss": "^8.5.25",
     "tailwindcss": "^3.3.2",
     "vite": "^6.4.3",
-    "vitest": "4.1.10"
+    "vitest": "4.1.12"
+  },
+  "overrides": {
+    "@tailwindcss/typography": {
+      "postcss-selector-parser": "^6.1.6"
+    }
   }
 }
