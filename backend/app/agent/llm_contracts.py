@@ -1119,6 +1119,9 @@ def normalize_intent_for_observed_schema(
     return intent.model_copy(update=update) if update else intent
 
 
+_COUNT_QUESTION_RE = re.compile(r"\bcuant[oa]s\b|\bnumero\s+de\b|\bcantidad\s+de\b")
+
+
 def resolve_planned_operation(
     intent: IntentExtraction,
     selection: EnumeratedPlanSelection,
@@ -1143,6 +1146,21 @@ def resolve_planned_operation(
         and publishes_requested_measure(question, context)
     ):
         operation = selection.operation
+    elif (
+        # La pregunta pide una cantidad que ninguna columna publica: contar
+        # los registros es la única forma de responderla.
+        operation is QueryOperation.LOOKUP
+        and selection.operation is QueryOperation.COUNT
+        and _COUNT_QUESTION_RE.search(_normalized_phrase(question))
+        and not publishes_requested_measure(question, context)
+    ):
+        operation = QueryOperation.COUNT
+    elif (
+        operation is QueryOperation.LOOKUP
+        and selection.operation is QueryOperation.SUM
+        and any(item.column_index is not None for item in selection.metrics)
+    ):
+        operation = QueryOperation.SUM
     columns = context.candidates[selection.dataset_index].columns
     if operation is QueryOperation.SUM and any(
         item.column_index is not None
@@ -1437,6 +1455,17 @@ def _filter_unambiguously_grounds_entity(entity: str, values: tuple[str, ...]) -
     return bool(values) and all(_entity_grounded_in_value(entity, value) for value in values)
 
 
+#: Forma societaria al final de un nombre: "AQUAMANA E.S.P." es "AQUAMANA".
+_LEGAL_FORM_RE = re.compile(
+    r"(?:[\s,.]+(?:s\.?\s*a\.?\s*s|s\.?\s*a|e\.?\s*s\.?\s*[pe]|e\.?\s*i\.?\s*c\.?\s*e|ltda)\.?)+$",
+    re.IGNORECASE,
+)
+
+
+def _without_legal_form(entity: str) -> str:
+    return _LEGAL_FORM_RE.sub("", entity) or entity
+
+
 def _contains_names_entity(entity: str, value: str, column: ColumnOption) -> bool:
     value_tokens = _semantic_tokens(value)
     declared = _semantic_tokens(f"{column.field_name} {column.display_name}")
@@ -1592,7 +1621,7 @@ def _require_entity_constraint_preserved(
     entidad solicitada por otra sin bloquear filtros territoriales correctos.
     """
 
-    entity = (intent.entity or "").strip()
+    entity = _without_legal_form((intent.entity or "").strip())
     if not entity:
         return
     candidate = context.candidates[plan.dataset_index]

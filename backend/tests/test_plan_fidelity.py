@@ -17,6 +17,7 @@ from app.agent.deterministic_runtime import (
     ExploredColumnValues,
     ProfiledCandidate,
     _normalize_explored_filter_values,
+    _require_count_was_asked,
     _unsupported_question,
     run_deterministic_agent,
 )
@@ -32,6 +33,7 @@ from app.agent.llm_contracts import (
     normalize_missing_entity_filter,
     normalize_temporal_literals,
     requested_top_n,
+    resolve_planned_operation,
     superlative_direction,
 )
 from app.agent.multiquery_retrieval import MultiQueryRetrievalResult
@@ -601,3 +603,43 @@ async def test_ineligible_source_is_discarded_before_asking_the_model() -> None:
             ),
         )
     assert planned == 1
+
+
+def test_legal_form_is_not_required_to_name_a_company() -> None:
+    assert _materialize((_filter("entidad", "contains", "Naviera"),), entity="NAVIERA S.A. E.S.P.")
+    with pytest.raises(ValueError, match="entidad"):
+        _materialize((_filter("entidad", "contains", "Sur"),), entity="NAVIERA DEL SUR S.A.S.")
+
+
+@pytest.mark.parametrize(
+    ("question", "operation"),
+    [
+        ("¿Cuántos atraques hubo en Tumaco?", "count"),
+        ("¿Qué atraques hubo en Tumaco?", "lookup"),
+    ],
+)
+def test_planner_may_count_when_the_question_asks_how_many(question, operation) -> None:
+    resolved = resolve_planned_operation(
+        IntentExtraction(topic=question, operation="lookup"),
+        EnumeratedPlanSelection(
+            dataset_index=0, operation="count", metrics=(MetricChoice(operation="count"),)
+        ),
+        question=question,
+        context=DATED_CONTEXT,
+    )
+    assert resolved.operation == operation
+
+
+@pytest.mark.parametrize(
+    ("question", "allowed"),
+    [("¿Cómo se compone la carga por tipo?", False), ("¿Cuántos barcos hay?", True)],
+)
+def test_counting_every_row_only_answers_questions_about_quantity(question, allowed) -> None:
+    selection = EnumeratedPlanSelection(
+        dataset_index=0, operation="count", metrics=(MetricChoice(operation="count"),)
+    )
+    if allowed:
+        _require_count_was_asked(selection, question)
+    else:
+        with pytest.raises(ValueError, match="conteo"):
+            _require_count_was_asked(selection, question)

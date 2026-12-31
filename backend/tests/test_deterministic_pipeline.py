@@ -127,14 +127,15 @@ async def test_count_vertical_without_llm() -> None:
 
 
 @pytest.mark.asyncio
-async def test_count_group_by_derives_additional_distinct_count_claim() -> None:
+async def test_count_group_by_publishes_only_the_requested_distinct_count() -> None:
     """T-617B-C13-D4 (pilot-037-calidad-aire, golden-v2, dataset `kekd-7v7h`):
     `QueryOperation.COUNT` no admite `COUNT(DISTINCT)` (ver
     `MetricChoice._shape`), así que "cuántas estaciones distintas aparecen"
     solo podía expresarse como `GROUP BY` + `COUNT(*)` por grupo -- cada
     fila enumera un grupo, pero ninguna produce el escalar "número de
-    grupos" pedido. Se deriva un claim adicional contando las filas ya
-    persistidas (una por grupo), sin inventar ningún valor."""
+    grupos" pedido. Se publica solo ese escalar, contando las filas ya
+    persistidas: con las cifras por grupo al lado, la redacción respondía
+    con el tamaño de un grupo cualquiera."""
 
     metric = MetricSelection(operation=QueryOperation.COUNT, provenance=provenance())
     plan = sum_plan(
@@ -157,12 +158,7 @@ async def test_count_group_by_derives_additional_distinct_count_claim() -> None:
         }
 
     result = await execute_validated_plan(validated(plan), executor=executor, metadata=metadata())
-    per_group_values = [
-        claim.raw_value
-        for claim in result.claims.claims
-        if claim.columns_used == ("metric_count_1",)
-    ]
-    assert per_group_values == [7, 27, 5]
+    assert len(result.claims.claims) == 1
     distinct_count_claims = [
         claim for claim in result.claims.claims if claim.columns_used == ("dim_1",)
     ]

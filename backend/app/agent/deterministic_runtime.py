@@ -422,6 +422,21 @@ def _unsupported_question(question: str) -> bool:
     )
 
 
+def _require_count_was_asked(selection: EnumeratedPlanSelection, question: str) -> None:
+    """Contar todas las filas no responde "¿cómo se compone...?" ni "¿qué...?"."""
+
+    if (
+        selection.operation is QueryOperation.COUNT
+        and not selection.dimension_column_indexes
+        and not re.search(
+            r"\b(cuant[oa]s?|numero|cantidad|total|conteo|contar)\b", _fold_text(question)
+        )
+    ):
+        raise ValueError(
+            "la pregunta no pide un conteo: agrupa por la categoría pedida o consulta sus columnas"
+        )
+
+
 def _requests_strong_causal_attribution(normalized: str) -> bool:
     """Detecta preguntas que exigen atribución causal fuerte o exclusiva —
     una capacidad analítica que un catálogo estructurado descriptivo no
@@ -622,6 +637,11 @@ async def run_deterministic_agent(
                 dataset_name,
                 requested_tokens=requested_tokens,
                 accepted_candidate_index=current,
+                column_names=(
+                    tuple(item.field_name for item in (*validated.dimensions, *validated.metrics))
+                    if validated is not None
+                    else ()
+                ),
             ) and not _entity_confirmed_in_dataset(intent.entity, explored):
                 claims_materially_relevant = False
                 textual_result_available = False
@@ -875,6 +895,7 @@ async def run_deterministic_agent(
                 validation_error = None
                 continue
             try:
+                _require_count_was_asked(selection, question)
                 _validate_explored_filters(selection, explored)
                 plan = materialize_query_plan(selection, intent=intent, context=profile.context)
                 validated = validate_query_plan(

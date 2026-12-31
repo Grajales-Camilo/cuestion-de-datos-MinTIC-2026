@@ -111,8 +111,14 @@ STOPWORDS = frozenset(
 )
 
 
+_MANGLED_CODE_RE = re.compile(r"(?<![a-z0-9])c_digo_?")
+
+
 def _tokens(value: str) -> set[str]:
     plain = unicodedata.normalize("NFKD", value.casefold()).encode("ascii", "ignore").decode()
+    # Socrata publica "Código" como `c_digo` en el nombre técnico: sin
+    # repararlo, un código se trataba como cifra y perdía el cero inicial.
+    plain = _MANGLED_CODE_RE.sub("codigo ", plain)
     return set(re.findall(r"[a-z0-9]+", plain)) - STOPWORDS
 
 
@@ -262,6 +268,7 @@ def fallback_dataset_topically_relevant(
     *,
     requested_tokens: frozenset[str],
     accepted_candidate_index: int | None,
+    column_names: tuple[str, ...] = (),
 ) -> bool:
     """Envoltorio de `dataset_topic_overlaps_intent` que solo se activa para
     un candidato de repliegue (`accepted_candidate_index > 0`); el rank-1
@@ -283,7 +290,27 @@ def fallback_dataset_topically_relevant(
 
     if dataset_name is None or accepted_candidate_index is None or accepted_candidate_index == 0:
         return True
-    return dataset_topic_overlaps_intent(dataset_name, requested_tokens=requested_tokens)
+    return dataset_topic_overlaps_intent(
+        dataset_name, requested_tokens=requested_tokens
+    ) or any(_column_names_the_request(name, requested_tokens) for name in column_names)
+
+
+def _column_names_the_request(field_name: str, requested_tokens: frozenset[str]) -> bool:
+    """Una columna que repite al menos dos palabras de la pregunta la responde.
+
+    "hallazgos_administrativos" es la cifra pedida aunque el título del dataset
+    no la mencione. Una sola palabra ("departamento") o un código no bastan.
+    """
+
+    if classify_column_relevance(field_name) != "primary":
+        return False
+    columns = _tokens(field_name)
+    named = {
+        requested
+        for requested in requested_tokens
+        if len(requested) >= 4 and any(_tokens_overlap(requested, token) for token in columns)
+    }
+    return len(named) >= 2
 
 
 def claim_is_relevant_to_narrative(

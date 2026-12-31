@@ -446,8 +446,8 @@ _IDENTIFIER_QUALIFIER_GROUPS = (
     frozenset({"sigep"}),
     frozenset({"radicado"}),
     frozenset({"consecutivo"}),
-    frozenset({"municipio", "mpio"}),
-    frozenset({"departamento", "dpto"}),
+    frozenset({"municipio", "mpio", "municipal"}),
+    frozenset({"departamento", "dpto", "departamental"}),
 )
 _GEOGRAPHIC_IDENTIFIER_TOKENS = frozenset({"municipio", "mpio", "departamento", "dpto"})
 _CODE_TOKENS = frozenset({"codigo", "cod", "id", "identificador"})
@@ -614,9 +614,11 @@ def _prepare_value_listing_facts(
             dimension.field_name, requested_tokens=requested_tokens
         ):
             continue
+        # Las filas que repiten un valor no aportan nada al conjunto y agotaban
+        # el máximo de filas fuente de un hecho.
         spec = TextualFactSpec(
             operation=TextualFactOperation.CANONICAL_TEXT_SET,
-            source_row_indexes=tuple(range(len(rows))),
+            source_row_indexes=_distinct_lookup_row_indexes(rows, (alias,)),
             columns=(alias,),
             operation_params=EmptyTextualFactOperationParams(),
         )
@@ -813,7 +815,9 @@ async def execute_validated_plan(
             canonical_soql=canonical_soql,
             rows=rows,
         ),
-        (*_distinct_count_specs(plan, rendered, rows), *_claim_specs(plan, rendered, rows)),
+        # Si se pidió cuántos elementos distintos hay, los registros de cada uno
+        # son el medio para contarlos y no otra respuesta posible.
+        _distinct_count_specs(plan, rendered, rows) or _claim_specs(plan, rendered, rows),
     )
     textual_facts: tuple[PreparedTextualFact, ...] = ()
     textual_rejections: tuple[TextualRejection, ...] = ()

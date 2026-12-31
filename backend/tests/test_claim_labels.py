@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from app.quality.claim_labels import (
     build_presentation_warnings,
     claim_is_relevant_to_narrative,
@@ -420,3 +422,30 @@ def test_no_production_code_conditions_on_the_triggering_case_literals() -> None
     content = (module_root / "app" / "quality" / "claim_labels.py").read_text(encoding="utf-8")
     for literal in forbidden:
         assert literal not in content, f"claim_labels.py contiene el literal prohibido {literal!r}"
+
+
+def test_mangled_code_columns_are_identifiers() -> None:
+    assert is_identifier_field_name("c_digodepartamento")
+    assert is_identifier_field_name("c_digo_postal")
+    assert not is_identifier_field_name("cantidad")
+
+
+@pytest.mark.parametrize(
+    ("columns", "relevant"),
+    [
+        (("multas_ambientales",), True),
+        (("departamento", "c_digo_departamento"), False),
+        ((), False),
+    ],
+)
+def test_fallback_is_relevant_when_a_column_names_the_request(columns, relevant) -> None:
+    tokens = intent_relevance_tokens("¿Cuántas multas ambientales hubo en el departamento?", ())
+    assert (
+        fallback_dataset_topically_relevant(
+            "Vigencias anteriores",
+            requested_tokens=tokens,
+            accepted_candidate_index=2,
+            column_names=columns,
+        )
+        is relevant
+    )
