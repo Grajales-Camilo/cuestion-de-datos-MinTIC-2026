@@ -20,7 +20,7 @@ class Settings(BaseSettings):
     anthropic_api_key: SecretStr | None = Field(default=None, alias="ANTHROPIC_API_KEY")
     socrata_app_token: SecretStr | None = Field(default=None, alias="SOCRATA_APP_TOKEN")
     llm_provider: LLMProvider = Field(default="google", alias="LLM_PROVIDER")
-    llm_model: str = Field(default="gemini-3.6-flash", alias="LLM_MODEL")
+    llm_model: str = Field(default="gemini-3.5-flash-lite", alias="LLM_MODEL")
     agent_runtime: AgentRuntime = Field(default="deterministic", alias="AGENT_RUNTIME")
     deterministic_textual_facts_enabled: bool = Field(
         default=False,

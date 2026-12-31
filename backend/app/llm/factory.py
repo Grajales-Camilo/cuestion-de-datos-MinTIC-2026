@@ -82,8 +82,11 @@ class LLMPricingError(LookupError):
 # cambian: revisar esta fecha antes de confiar en RNF-009. Extender esta
 # tabla (T-602) no requiere tocar el resto del modulo.
 _PRICING_USD_PER_MILLION_TOKENS: dict[str, tuple[float, float]] = {
-    # Tarifa vigente desde el 2027-01-01 (hasta el 2026-12-31 fue 0.75/3.75),
-    # consultada el 2026-12-31 en https://aistudio.google.com/docs/pricing.
+    # Tarifas consultadas el 2026-12-31 en
+    # https://aistudio.google.com/docs/pricing (la salida incluye razonamiento).
+    "gemini-3.5-flash-lite": (0.30, 2.50),
+    # Usado en la evaluacion del 2026-12-31. Tarifa vigente desde el
+    # 2027-01-01; hasta el 2026-12-31 fue 0.75/3.75.
     "gemini-3.6-flash": (1.50, 7.50),
     # Se conserva para corridas historicas. El 2026-12-31 la API seguia
     # aceptando este nombre, pero respondia con `gemini-3.5-flash-lite`.

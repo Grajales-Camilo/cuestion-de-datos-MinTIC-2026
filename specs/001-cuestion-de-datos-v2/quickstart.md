@@ -54,7 +54,7 @@ GOOGLE_API_KEY=...                  # T-002
 ANTHROPIC_API_KEY=...               # requerido solo si LLM_PROVIDER=anthropic o evaluación comparativa
 SOCRATA_APP_TOKEN=...               # T-002
 LLM_PROVIDER=google
-LLM_MODEL=gemini-3.6-flash
+LLM_MODEL=gemini-3.5-flash-lite
 EMBEDDING_MODEL=gemini-embedding-2         # decidido en T-205 (research.md §1, 2026-07-09), 768 dimensiones
 AGENT_MAX_STEPS=14
 RUN_MAX_DURATION_S=600

@@ -379,7 +379,7 @@ def test_model_signature_has_no_case_or_dataset_specific_parameter() -> None:
         ),
         (
             "google",
-            "gemini-3.6-flash",
+            "gemini-3.5-flash-lite",
             {"GOOGLE_API_KEY": "fake-google-key"},
             None,
         ),
