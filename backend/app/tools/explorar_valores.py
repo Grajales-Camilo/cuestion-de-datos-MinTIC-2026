@@ -33,9 +33,20 @@ convencion unica: se vio "Number"/"Text" en datasets reales durante esta
 misma investigacion, mientras que `perfilar_dataset._CUTOFF_CANDIDATE_DATA_TYPES`
 asume nombres internos en minuscula ("calendar_date"); no se unifica esa
 inconsistencia preexistente aqui, fuera de alcance de este hallazgo.
+
+Hallazgo T-617 (2026-12-31, medido contra Socrata real): `upper(col) LIKE
+'%...%'` no usa indice y supera 70 s en datasets masivos (`s54a-sgyg`,
+`sbwg-7ju4`, `eh75-8ah6`), muy por encima del timeout de 10 s; `col = 'x'` con
+`LIMIT 1` responde en ~0,5 s sobre las mismas columnas, exista o no el valor.
+`GROUP BY` anula esa ventaja incluso con igualdad (>25 s), asi que las sondas
+exactas van SIN agrupar y una por grafia: un `IN (...) LIMIT 1` devolveria solo
+una de las grafias que conviven en la fuente ("sector justicia"/"Sector
+Justicia"). El `LIKE` queda como respaldo cuando ninguna grafia existe.
 """
 
 from __future__ import annotations
+
+import asyncio
 
 import httpx
 from pydantic import BaseModel, Field, ValidationError
@@ -76,6 +87,40 @@ def sanitize_like_term(termino: str) -> str:
     return escaped.replace("'", "''")
 
 
+def exact_spellings(termino: str) -> tuple[str, ...]:
+    """Grafias exactas a sondear: la propuesta y sus variantes de mayusculas."""
+
+    base = termino.strip()
+    return tuple(dict.fromkeys((base, base.upper(), base.lower(), base.title(), base.capitalize())))
+
+
+async def _probe_exact_values(
+    client: SodaClient, dataset_id: str, column: str, termino: str
+) -> tuple[list[str], SocrataQueryError | None]:
+    """Devuelve las grafias existentes y el primer error de sonda, si hubo."""
+
+    async def probe(spelling: str) -> list[dict]:
+        literal = spelling.replace("'", "''")
+        result = await client.query(
+            dataset_id, select=column, where=f"{column} = '{literal}'", limit=1
+        )
+        return result.rows
+
+    outcomes = await asyncio.gather(
+        *(probe(spelling) for spelling in exact_spellings(termino)), return_exceptions=True
+    )
+    values: list[str] = []
+    error: SocrataQueryError | None = None
+    for outcome in outcomes:
+        if isinstance(outcome, SocrataQueryError):
+            error = error or outcome
+        elif isinstance(outcome, BaseException):
+            raise outcome
+        else:
+            values.extend(row[column] for row in outcome if column in row)
+    return list(dict.fromkeys(values)), error
+
+
 def _is_text_like(data_type: str) -> bool:
     lowered = data_type.lower()
     return not any(marker in lowered for marker in _NON_TEXT_DATA_TYPE_MARKERS)
@@ -110,10 +155,19 @@ async def explorar_valores(
             "upper()/LIKE.",
         )
 
+    client = SodaClient(http_client, app_token=app_token)
+    exact_values, probe_error = await _probe_exact_values(
+        client, parsed_input.dataset_id, column, parsed_input.termino_busqueda
+    )
+    if exact_values:
+        # Una sonda fallida puede ocultar otra grafia: se declara incompleto.
+        return {"ok": True, "values": exact_values, "truncated": probe_error is not None}
+    if probe_error is not None:
+        return error_envelope(probe_error.code, probe_error.message)
+
     safe_term = sanitize_like_term(parsed_input.termino_busqueda)
     where = f"upper({column}) LIKE upper('%{safe_term}%')"
 
-    client = SodaClient(http_client, app_token=app_token)
     try:
         result = await client.query(
             parsed_input.dataset_id,
