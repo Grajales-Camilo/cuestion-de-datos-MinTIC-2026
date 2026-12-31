@@ -178,3 +178,49 @@ def test_order_aliases_are_deterministic_for_dimensions() -> None:
         )
     )
     assert "order by dim_1 asc" in render_soql(validated(plan)).canonical_soql
+
+
+def _municipio_lookup(*, distinct: bool, contains: str | None = None) -> QueryPlan:
+    filters = ()
+    if contains is not None:
+        filters = (
+            FilterSelection(
+                column=ColumnReference(column_index=0),
+                operator=FilterOperator.CONTAINS,
+                values=(ScalarValue(type=ScalarType.TEXT, value=contains),),
+                provenance=provenance(),
+            ),
+        )
+    return QueryPlan(
+        dataset_index=0,
+        operation=QueryOperation.LOOKUP,
+        dimensions=(
+            DimensionSelection(
+                column=ColumnReference(column_index=0),
+                provenance=provenance(),
+            ),
+        ),
+        filters=filters,
+        distinct=distinct,
+        purpose="¿Qué municipios aparecen?",
+    )
+
+
+def test_distinct_lookup_groups_by_every_dimension() -> None:
+    rendered = render_soql(validated(_municipio_lookup(distinct=True)))
+    assert rendered.canonical_soql == "select municipio as dim_1 group by municipio limit 100"
+    parse_soql(rendered.canonical_soql)
+    plain = render_soql(validated(_municipio_lookup(distinct=False)))
+    assert "group by" not in plain.canonical_soql
+
+
+def test_contains_filter_renders_literal_case_insensitive_like() -> None:
+    rendered = render_soql(validated(_municipio_lookup(distinct=False, contains="L'Aguila")))
+    assert "where upper(municipio) like upper('%L''Aguila%')" in rendered.canonical_soql
+    parse_soql(rendered.canonical_soql)
+
+
+@pytest.mark.parametrize("value", ["100%", "a_b"])
+def test_contains_filter_rejects_like_wildcards(value: str) -> None:
+    with pytest.raises(ValueError, match="comodines"):
+        _municipio_lookup(distinct=False, contains=value)

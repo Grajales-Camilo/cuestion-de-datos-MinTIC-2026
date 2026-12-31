@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 import unicodedata
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -30,6 +30,7 @@ from app.agent.query_plan import (
 )
 from app.quality.claim_labels import label_grounded_in_text
 from app.quality.claims import BuiltClaim, find_orphan_figures
+from app.tools.soql_parser import MAX_GROUP_BY_COLUMNS
 
 
 class _LLMOutput(BaseModel):
@@ -317,12 +318,13 @@ def normalize_explicit_date_filter(
     normalized_question = _normalized_phrase(question)
     month_pattern = "|".join(_SPANISH_MONTHS)
     match = re.search(
-        rf"\b(\d{{1,2}})\s+de\s+({month_pattern})\s+de\s+(\d{{4}})\b",
+        rf"\b(\d{{1,2}})\s+de\s+({month_pattern})\s+de\s+(\d{{4}})\b"
+        r"(?:,?\s+a\s+las?\s+([01]?\d|2[0-3]):([0-5]\d)\b(?!\s*[ap]\.?\s*m\b))?",
         normalized_question,
     )
     if match is None:
         return selection
-    day, month_name, year = match.groups()
+    day, month_name, year, hour, minute = match.groups()
     day_iso = f"{year}-{_SPANISH_MONTHS[month_name]:02d}-{int(day):02d}"
     columns = context.candidates[selection.dataset_index].columns
     temporal = [
@@ -344,21 +346,34 @@ def normalize_explicit_date_filter(
         return overlap, -column.index
 
     column = max(temporal, key=score)
-    next_day = (date.fromisoformat(day_iso) + timedelta(days=1)).isoformat()
-    value_type = ScalarType.DATE if column.data_type is ColumnDataType.DATE else ScalarType.DATETIME
-    suffix = "" if value_type is ScalarType.DATE else "T00:00:00"
+    # "Calendar date" de Socrata llega como DATE pero guarda hora; si la
+    # pregunta la da, se compara contra el instante y no contra el día.
+    value_type = (
+        ScalarType.DATE
+        if column.data_type is ColumnDataType.DATE and hour is None
+        else ScalarType.DATETIME
+    )
+    if value_type is ScalarType.DATE:
+        start = day_iso
+        end = (date.fromisoformat(day_iso) + timedelta(days=1)).isoformat()
+    else:
+        # Con hora explícita se acota a ese minuto; traer el día completo
+        # devolvía mediciones de otras horas como si respondieran la pregunta.
+        moment = datetime.fromisoformat(f"{day_iso}T{int(hour or 0):02d}:{minute or '00'}:00")
+        width = timedelta(minutes=1) if hour is not None else timedelta(days=1)
+        start, end = moment.isoformat(), (moment + width).isoformat()
     date_filters = (
         FilterChoice(
             column_index=column.index,
             operator=FilterOperator.GTE,
             value_type=value_type,
-            values=(f"{day_iso}{suffix}",),
+            values=(start,),
         ),
         FilterChoice(
             column_index=column.index,
             operator=FilterOperator.LT,
             value_type=value_type,
-            values=(f"{next_day}{suffix}",),
+            values=(end,),
         ),
     )
     return selection.model_copy(update={"filters": (*selection.filters, *date_filters)})
@@ -1129,16 +1144,16 @@ def normalize_lookup_output_columns(
         for index in selection.dimension_column_indexes
         if index < len(columns) and (relevance[index] == 0 or index in relevant)
     )
-    dimensions = tuple(
-        dict.fromkeys(
-            (
-                *filter_indexes,
-                *relevant,
-                *identifiers,
-                *proposed,
-            )
-        )
-    )[:8]
+    # Al enumerar valores, una fecha o un municipio que nadie pidió vuelve
+    # distinta cada fila y oculta la lista.
+    if requests_value_listing(question) and not selection.order_by:
+        # Lo pedido va primero: agrupar admite pocas columnas y las filtradas
+        # son las que menos aportan a la lista.
+        dimensions = tuple(dict.fromkeys((*relevant, *proposed, *filter_indexes)))[
+            :MAX_GROUP_BY_COLUMNS
+        ]
+    else:
+        dimensions = tuple(dict.fromkeys((*filter_indexes, *relevant, *identifiers, *proposed)))[:8]
     if not dimensions:
         return selection
     update: dict[str, object] = {"dimension_column_indexes": dimensions, "metrics": ()}
@@ -1399,6 +1414,32 @@ def _require_entity_constraint_preserved(
     )
 
 
+_VALUE_LISTING_RE = re.compile(
+    r"^\W*(?:que|cuales(?:\s+son)?(?:\s+(?:los|las))?)\s+([a-z]{3,}[aeiou]s)\b"
+)
+_SINGLE_ANSWER_TOKENS = frozenset(
+    {"mayor", "menor", "mas", "menos", "maximo", "minimo", "ultimo", "reciente"}
+)
+
+
+def requests_value_listing(question: str) -> bool:
+    """Detecta preguntas que piden enumerar valores ("¿Qué clases de...?").
+
+    Exige un sustantivo plural justo tras el interrogativo y descarta las que
+    buscan un extremo o el último registro, que esperan una sola fila.
+    """
+
+    if _VALUE_LISTING_RE.match(_normalized_phrase(question).lstrip("¿ ")) is None:
+        return False
+    return not _semantic_tokens(question).intersection(_SINGLE_ANSWER_TOKENS)
+
+
+def spanish_month_number(value: str) -> int | None:
+    """Mes nombrado por `value`, o ``None`` si no es solo un nombre de mes."""
+
+    return _SPANISH_MONTHS.get(_normalized_phrase(value))
+
+
 def materialize_query_plan(
     selection: EnumeratedPlanSelection,
     *,
@@ -1460,6 +1501,12 @@ def materialize_query_plan(
         textual_requests=selection.textual_requests,
         limit=selection.limit,
         needs_value_exploration=selection.needs_value_exploration,
+        distinct=(
+            selection.operation is QueryOperation.LOOKUP
+            and not selection.order_by
+            and len(selection.dimension_column_indexes) <= MAX_GROUP_BY_COLUMNS
+            and requests_value_listing(intent.topic)
+        ),
         purpose=f"{intent.operation.value}: {intent.topic}",
     )
     context.validate_references(plan)

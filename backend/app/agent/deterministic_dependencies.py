@@ -31,6 +31,7 @@ from app.agent.llm_contracts import (
     GroundedSynthesis,
     IntentExtraction,
     QuantitativePlanSelection,
+    spanish_month_number,
 )
 from app.agent.multiquery_retrieval import retrieve_candidates_multiquery
 from app.agent.persistence import load_dataset_evidence_metadata
@@ -62,9 +63,18 @@ def _secret(value: Any) -> str | None:
     return value.get_secret_value() if value else None
 
 
-def _exploration_terms(proposed: str, max_tool_calls: int) -> tuple[str, ...]:
-    """Prioriza frase y tokens originales antes de variantes sin tildes."""
+def _exploration_terms(
+    proposed: str, max_tool_calls: int, *, field_name: str = ""
+) -> tuple[str, ...]:
+    """Prioriza frase y tokens originales antes de variantes sin tildes.
 
+    En una columna de mes, un nombre ("septiembre") se prueba también como
+    número, porque muchas fuentes lo guardan como "09" o "9".
+    """
+
+    month = spanish_month_number(proposed) if "mes" in field_name.split("_") else None
+    if month is not None:
+        return tuple(dict.fromkeys((proposed, f"{month:02d}", str(month))))[:max_tool_calls]
     original_tokens = tuple(
         token for token in re.findall(r"[^\W_]+", proposed, flags=re.UNICODE) if len(token) >= 4
     )
@@ -338,6 +348,9 @@ def build_real_runtime_dependencies(
                         "Selecciona exclusivamente índices del contexto. No escribas nombres "
                         "de campos, IDs, SQL o SoQL. COUNT significa count(*). Usa filtros "
                         "tipados y solicita exploración si un valor categórico no está confirmado. "
+                        "Si la pregunta busca registros cuyo texto libre (objetivo, descripción, "
+                        "nombre) menciona un tema, filtra esa columna con `contains` y la frase "
+                        "de la pregunta. "
                         "Si se pregunta qué grupo tiene el mayor o menor agregado, incluye la "
                         "dimensión, la métrica agregada, ordena por esa métrica (DESC o ASC) y usa "
                         "limit=1. La dimensión es obligatoria: una pregunta por qué eventos, "
@@ -408,7 +421,7 @@ def build_real_runtime_dependencies(
             raise ValueError("el plan solicitó exploración sin filtro textual pendiente")
         column = profile.option.columns[target.column_index]
         proposed = target.values[0]
-        terms = _exploration_terms(proposed, min(3, max_tool_calls))
+        terms = _exploration_terms(proposed, min(3, max_tool_calls), field_name=column.field_name)
         output: dict[str, Any] = {"ok": True, "values": ()}
         search_term = proposed
         calls = 0

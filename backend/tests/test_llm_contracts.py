@@ -27,6 +27,7 @@ from app.agent.llm_contracts import (
     normalize_source_observation_cutoff_filters,
     normalize_system_owned_operation,
     normalize_temporal_year_filters,
+    requests_value_listing,
     validate_candidate_ranking,
     validate_grounded_synthesis,
 )
@@ -1931,3 +1932,179 @@ def test_budget_snapshot_is_not_summed_across_periods() -> None:
     assert normalized.limit == 1
     assert normalized.filters[0].values == ("Funcionamiento",)
     assert normalized.order_by[0].direction is SortDirection.ASC
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("¿Qué fuentes de recursos registra el dataset?", True),
+        ("¿Cuáles son las clases de vehículo disponibles?", True),
+        ("¿Qué municipio tuvo más casos?", False),
+        ("¿Qué municipios tuvieron el mayor número de casos?", False),
+        ("¿Cuántos municipios hay?", False),
+        ("¿Cuál es el total de casos?", False),
+    ],
+)
+def test_value_listing_questions_are_detected(question: str, expected: bool) -> None:
+    assert requests_value_listing(question) is expected
+
+
+def _observation_context() -> EnumeratedPlanningContext:
+    fields = (
+        ("codigoestacion", ColumnDataType.TEXT),
+        ("fechaobservacion", ColumnDataType.DATETIME),
+    )
+    return EnumeratedPlanningContext(
+        candidates=(
+            DatasetOption(
+                index=0,
+                dataset_id="date-1234",
+                title="Observaciones",
+                publisher="Entidad",
+                columns=tuple(
+                    ColumnOption(
+                        index=index,
+                        field_name=name,
+                        display_name=name,
+                        data_type=data_type,
+                        pii_risk_level=PiiRiskLevel.LOW,
+                    )
+                    for index, (name, data_type) in enumerate(fields)
+                ),
+            ),
+        )
+    )
+
+
+@pytest.mark.parametrize(
+    ("moment", "start", "end"),
+    [
+        ("a las 07:30", "2019-02-11T07:30:00", "2019-02-11T07:31:00"),
+        ("a las 23:59", "2019-02-11T23:59:00", "2019-02-12T00:00:00"),
+        # Sin a. m./p. m. resuelto no se adivina la hora: queda el día completo.
+        ("a las 7:30 p. m.", "2019-02-11T00:00:00", "2019-02-12T00:00:00"),
+    ],
+)
+def test_explicit_hour_narrows_the_datetime_filter(moment: str, start: str, end: str) -> None:
+    normalized = normalize_explicit_date_filter(
+        EnumeratedPlanSelection(dataset_index=0, operation=QueryOperation.LOOKUP),
+        question=f"¿Qué valor registró la estación el 11 de febrero de 2019 {moment}?",
+        context=_observation_context(),
+    )
+    assert [item.values for item in normalized.filters] == [(start,), (end,)]
+
+
+def test_lookup_normalizer_keeps_contains_phrase_from_question() -> None:
+    selection = EnumeratedPlanSelection(
+        dataset_index=0,
+        operation=QueryOperation.LOOKUP,
+        filters=(
+            FilterChoice(
+                column_index=0,
+                operator=FilterOperator.CONTAINS,
+                value_type=ScalarType.TEXT,
+                values=("agua potable",),
+            ),
+        ),
+    )
+    normalized = normalize_lookup_filters(
+        selection,
+        question="¿Qué proyectos mencionan agua potable?",
+        context=context(),
+    )
+    assert normalized.filters == selection.filters
+
+
+def test_value_listing_plan_is_distinct_and_omits_unrequested_identifiers() -> None:
+    question = "¿Qué estados aparecen registrados?"
+    listing_context = EnumeratedPlanningContext(
+        candidates=(
+            DatasetOption(
+                index=0,
+                dataset_id="list-1234",
+                title="Contratos",
+                publisher="Entidad",
+                columns=tuple(
+                    ColumnOption(
+                        index=index,
+                        field_name=name,
+                        display_name=name,
+                        data_type=ColumnDataType.TEXT,
+                        pii_risk_level=PiiRiskLevel.LOW,
+                    )
+                    for index, name in enumerate(("codigo", "estado", "municipio"))
+                ),
+            ),
+        )
+    )
+    selection = normalize_lookup_output_columns(
+        EnumeratedPlanSelection(
+            dataset_index=0, operation=QueryOperation.LOOKUP, dimension_column_indexes=(1,)
+        ),
+        question=question,
+        context=listing_context,
+    )
+    assert selection.dimension_column_indexes == (1,)
+    plan = materialize_query_plan(
+        selection,
+        intent=IntentExtraction(topic=question, operation=QueryOperation.LOOKUP),
+        context=listing_context,
+    )
+    assert plan.distinct is True
+
+
+def test_explicit_hour_also_applies_to_calendar_date_columns() -> None:
+    """Socrata publica "Calendar date" con hora aunque el catálogo diga DATE."""
+
+    base = _observation_context()
+    option = base.candidates[0]
+    columns = (
+        option.columns[0],
+        option.columns[1].model_copy(update={"data_type": ColumnDataType.DATE}),
+    )
+    normalized = normalize_explicit_date_filter(
+        EnumeratedPlanSelection(dataset_index=0, operation=QueryOperation.LOOKUP),
+        question="¿Qué valor registró la estación el 11 de febrero de 2019 a las 07:30?",
+        context=EnumeratedPlanningContext(
+            candidates=(option.model_copy(update={"columns": columns}),)
+        ),
+    )
+    assert [(item.value_type, item.values) for item in normalized.filters] == [
+        (ScalarType.DATETIME, ("2019-02-11T07:30:00",)),
+        (ScalarType.DATETIME, ("2019-02-11T07:31:00",)),
+    ]
+
+
+def test_value_listing_keeps_requested_columns_within_group_by_limit() -> None:
+    names = ("codigo", "zona", "sede", "nivel", "grupo", "clase", "estado")
+    listing_context = EnumeratedPlanningContext(
+        candidates=(
+            DatasetOption(
+                index=0,
+                dataset_id="wide-1234",
+                title="Contratos",
+                publisher="Entidad",
+                columns=tuple(
+                    ColumnOption(
+                        index=index,
+                        field_name=name,
+                        display_name=name,
+                        data_type=ColumnDataType.TEXT,
+                        pii_risk_level=PiiRiskLevel.LOW,
+                    )
+                    for index, name in enumerate(names)
+                ),
+            ),
+        )
+    )
+    normalized = normalize_lookup_output_columns(
+        EnumeratedPlanSelection(
+            dataset_index=0,
+            operation=QueryOperation.LOOKUP,
+            dimension_column_indexes=(0, 1, 2, 3, 4, 5, 6),
+        ),
+        question="¿Qué estados aparecen registrados?",
+        context=listing_context,
+    )
+    assert len(normalized.dimension_column_indexes) == 5
+    assert normalized.dimension_column_indexes[0] == 6

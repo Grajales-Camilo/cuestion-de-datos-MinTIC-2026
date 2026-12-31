@@ -134,6 +134,9 @@ class ValidatedQueryPlan(_ValidatedModel):
     textual_requests: tuple[ValidatedTextualRequest, ...] = ()
     limit: int
     include_group_count: bool
+    distinct: bool = False
+    #: Falso solo en el reintento de un listado cuya agrupación agotó el tiempo.
+    grouped: bool = True
     purpose: str
 
 
@@ -145,7 +148,9 @@ _SCALAR_TO_COLUMN = {
     ScalarType.INTEGER: _NUMERIC_TYPES,
     ScalarType.BOOLEAN: {ColumnDataType.BOOLEAN},
     ScalarType.DATE: {ColumnDataType.DATE, ColumnDataType.DATETIME},
-    ScalarType.DATETIME: {ColumnDataType.DATETIME},
+    # El catálogo llama "Calendar date" al timestamp de Socrata, que guarda
+    # hora: una columna DATE también admite comparar contra un instante.
+    ScalarType.DATETIME: {ColumnDataType.DATE, ColumnDataType.DATETIME},
 }
 
 
@@ -540,6 +545,7 @@ def validate_query_plan(
         # expone en este caso, así que la red de seguridad de agregación no
         # aplica ni es necesaria; se mantiene para SUM/AVG/COUNT/MAX/MIN.
         include_group_count=medium_pii and plan.operation is not QueryOperation.LOOKUP,
+        distinct=plan.distinct,
         purpose=plan.purpose,
     )
 
