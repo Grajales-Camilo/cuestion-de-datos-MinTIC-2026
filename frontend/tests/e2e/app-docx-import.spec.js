@@ -134,7 +134,7 @@ test.describe("/app — DOCX-IMPORT-01 local y controlado", () => {
     expect(requests.filter((request) => ["fetch", "xhr"].includes(request.type) && !request.url.includes("/_next/"))).toEqual([]);
     expect(requests.filter((request) => request.method !== "GET")).toEqual([]);
     expect(requests.filter((request) => request.url.includes("/v2/") || request.url.includes("example.test"))).toEqual([]);
-    expect(sockets.filter((url) => !url.includes("/_next/webpack-hmr"))).toEqual([]);
+    expect(sockets.filter((url) => !/\/_next\/(webpack-)?hmr/.test(url))).toEqual([]);
   });
 
   test("archivo corrupto se anuncia, conserva el documento y Escape restaura el foco", async ({ page }) => {

@@ -46,8 +46,8 @@ describe("VisuallyHidden", () => {
   it("el contenido sigue accesible por texto aunque esté oculto visualmente", () => {
     render(
       <button type="button">
-        Ver evidencia
-        <VisuallyHidden> de la deserción escolar en Antioquia</VisuallyHidden>
+        Ver evidencia{" "}
+        <VisuallyHidden>de la deserción escolar en Antioquia</VisuallyHidden>
       </button>
     );
     expect(

@@ -33,7 +33,7 @@ export default defineConfig({
     // Invoca Next directamente para que Playwright sea padre del servidor.
     // En Windows, la capa adicional npm -> cmd puede cerrar el listener pero
     // conservar heredado el pipe de salida e impedir que la suite termine.
-    command: "node ./node_modules/next/dist/bin/next dev -p 3101",
+    command: "node ./node_modules/next/dist/bin/next dev --webpack -p 3101",
     url: "http://localhost:3101",
     reuseExistingServer: false,
     timeout: 60_000,
