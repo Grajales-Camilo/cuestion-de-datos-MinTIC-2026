@@ -5,6 +5,7 @@ import pytest
 from langchain_anthropic import ChatAnthropic
 from langchain_core.messages import AIMessage, HumanMessage
 from langchain_google_genai import ChatGoogleGenerativeAI
+from langchain_google_genai._function_utils import convert_to_genai_function_declarations
 from pydantic import BaseModel, Field
 
 from app.config import Settings
@@ -22,6 +23,7 @@ from app.llm.factory import (
     sum_usage,
     usage_from_message,
 )
+from app.quality.grounded_facts import GroundedSynthesisPlan
 
 
 def settings(**overrides: object) -> Settings:
@@ -486,3 +488,18 @@ async def test_texto_persistente_termina_en_error_tipado() -> None:
             runnable, [HumanMessage(content="hola")], schema=DecisionEsquema
         )
     assert len(runnable.calls) == 3
+
+
+def test_gemini_declara_las_referencias_de_sintesis_como_objetos() -> None:
+    """La conversion real a Gemini debe permitir la forma que valida Pydantic."""
+
+    declaration = convert_to_genai_function_declarations(
+        [GroundedSynthesisPlan]
+    ).function_declarations[0]
+    segment = declaration.parameters.properties["segments"].items
+    reference = segment.properties["fact_refs"].items
+
+    assert reference.type_.name == "OBJECT"
+    assert set(reference.properties) == {"fact_kind", "id"}
+    assert list(reference.properties["fact_kind"].enum) == ["quantitative", "textual"]
+    assert set(reference.required) == {"fact_kind", "id"}
