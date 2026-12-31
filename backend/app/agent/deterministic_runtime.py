@@ -65,7 +65,6 @@ from app.agent.query_plan import (
     EnumeratedPlanningContext,
     FilterOperator,
     QueryOperation,
-    QueryPlan,
     ScalarType,
 )
 from app.llm.factory import LLMProviderError
@@ -529,7 +528,6 @@ async def run_deterministic_agent(
     current: int | None = None
     profile: ProfiledCandidate | None = None
     selection: EnumeratedPlanSelection | None = None
-    plan: QueryPlan | None = None
     validated: ValidatedQueryPlan | None = None
     execution: DeterministicExecutionResult | None = None
     synthesis: GroundedSynthesis | None = None
@@ -931,15 +929,13 @@ async def run_deterministic_agent(
                 queries += 1
                 assert current is not None
                 execution_error_code = str(exc).split(":", 1)[0].strip()
-                if execution_error_code == "SOCRATA_TIMEOUT" and plan and plan.distinct:
+                if execution_error_code == "SOCRATA_TIMEOUT" and (
+                    validated.distinct and validated.grouped
+                ):
                     # Agrupar puede agotar el tiempo en datasets masivos. Se
                     # repite sin agrupar, como otra consulta del presupuesto,
                     # en vez de descartar el dataset correcto.
-                    assert profile is not None
-                    plan = plan.model_copy(update={"distinct": False})
-                    validated = validate_query_plan(
-                        plan, context=profile.context, schema=profile.schema
-                    )
+                    validated = validated.model_copy(update={"grouped": False})
                     continue
                 _replace_status(
                     candidates,

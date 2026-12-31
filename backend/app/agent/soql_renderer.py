@@ -145,7 +145,9 @@ def render_soql(plan: ValidatedQueryPlan) -> RenderedQuery:
     parts = ["select " + ", ".join(select_items)]
     if plan.filters:
         parts.append("where " + " and ".join(_filter(item) for item in plan.filters))
-    if (plan.operation is not QueryOperation.LOOKUP or plan.distinct) and plan.dimensions:
+    if plan.dimensions and (
+        plan.operation is not QueryOperation.LOOKUP or (plan.distinct and plan.grouped)
+    ):
         parts.append(
             "group by "
             + ", ".join(_identifier(item.field_name) for item in plan.dimensions)

@@ -2051,3 +2051,60 @@ def test_value_listing_plan_is_distinct_and_omits_unrequested_identifiers() -> N
         context=listing_context,
     )
     assert plan.distinct is True
+
+
+def test_explicit_hour_also_applies_to_calendar_date_columns() -> None:
+    """Socrata publica "Calendar date" con hora aunque el catálogo diga DATE."""
+
+    base = _observation_context()
+    option = base.candidates[0]
+    columns = (
+        option.columns[0],
+        option.columns[1].model_copy(update={"data_type": ColumnDataType.DATE}),
+    )
+    normalized = normalize_explicit_date_filter(
+        EnumeratedPlanSelection(dataset_index=0, operation=QueryOperation.LOOKUP),
+        question="¿Qué valor registró la estación el 11 de febrero de 2019 a las 07:30?",
+        context=EnumeratedPlanningContext(
+            candidates=(option.model_copy(update={"columns": columns}),)
+        ),
+    )
+    assert [(item.value_type, item.values) for item in normalized.filters] == [
+        (ScalarType.DATETIME, ("2019-02-11T07:30:00",)),
+        (ScalarType.DATETIME, ("2019-02-11T07:31:00",)),
+    ]
+
+
+def test_value_listing_keeps_requested_columns_within_group_by_limit() -> None:
+    names = ("codigo", "zona", "sede", "nivel", "grupo", "clase", "estado")
+    listing_context = EnumeratedPlanningContext(
+        candidates=(
+            DatasetOption(
+                index=0,
+                dataset_id="wide-1234",
+                title="Contratos",
+                publisher="Entidad",
+                columns=tuple(
+                    ColumnOption(
+                        index=index,
+                        field_name=name,
+                        display_name=name,
+                        data_type=ColumnDataType.TEXT,
+                        pii_risk_level=PiiRiskLevel.LOW,
+                    )
+                    for index, name in enumerate(names)
+                ),
+            ),
+        )
+    )
+    normalized = normalize_lookup_output_columns(
+        EnumeratedPlanSelection(
+            dataset_index=0,
+            operation=QueryOperation.LOOKUP,
+            dimension_column_indexes=(0, 1, 2, 3, 4, 5, 6),
+        ),
+        question="¿Qué estados aparecen registrados?",
+        context=listing_context,
+    )
+    assert len(normalized.dimension_column_indexes) == 5
+    assert normalized.dimension_column_indexes[0] == 6

@@ -791,6 +791,13 @@ async def execute_validated_plan(
             "UNFILTERED_LOOKUP_TRUNCATED: la consulta no filtra y supera el límite de filas",
             tool_output=output,
         )
+    if plan.distinct and not plan.grouped and len(rows) >= plan.limit:
+        # Sin agrupar, una página llena puede omitir valores: presentarla como
+        # la lista pedida sería una respuesta incompleta sin advertirlo.
+        raise DeterministicExecutionError(
+            "VALUE_LISTING_TRUNCATED: no fue posible obtener la lista completa de valores",
+            tool_output=output,
+        )
     claims = build_claims(
         EvidenceContext(
             dataset_id=rendered.dataset_id,

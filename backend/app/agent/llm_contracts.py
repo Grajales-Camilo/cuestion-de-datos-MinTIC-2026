@@ -30,6 +30,7 @@ from app.agent.query_plan import (
 )
 from app.quality.claim_labels import label_grounded_in_text
 from app.quality.claims import BuiltClaim, find_orphan_figures
+from app.tools.soql_parser import MAX_GROUP_BY_COLUMNS
 
 
 class _LLMOutput(BaseModel):
@@ -345,7 +346,13 @@ def normalize_explicit_date_filter(
         return overlap, -column.index
 
     column = max(temporal, key=score)
-    value_type = ScalarType.DATE if column.data_type is ColumnDataType.DATE else ScalarType.DATETIME
+    # "Calendar date" de Socrata llega como DATE pero guarda hora; si la
+    # pregunta la da, se compara contra el instante y no contra el día.
+    value_type = (
+        ScalarType.DATE
+        if column.data_type is ColumnDataType.DATE and hour is None
+        else ScalarType.DATETIME
+    )
     if value_type is ScalarType.DATE:
         start = day_iso
         end = (date.fromisoformat(day_iso) + timedelta(days=1)).isoformat()
@@ -1139,17 +1146,14 @@ def normalize_lookup_output_columns(
     )
     # Al enumerar valores, una fecha o un municipio que nadie pidió vuelve
     # distinta cada fila y oculta la lista.
-    context_indexes = () if requests_value_listing(question) else identifiers
-    dimensions = tuple(
-        dict.fromkeys(
-            (
-                *filter_indexes,
-                *relevant,
-                *context_indexes,
-                *proposed,
-            )
-        )
-    )[:8]
+    if requests_value_listing(question) and not selection.order_by:
+        # Lo pedido va primero: agrupar admite pocas columnas y las filtradas
+        # son las que menos aportan a la lista.
+        dimensions = tuple(dict.fromkeys((*relevant, *proposed, *filter_indexes)))[
+            :MAX_GROUP_BY_COLUMNS
+        ]
+    else:
+        dimensions = tuple(dict.fromkeys((*filter_indexes, *relevant, *identifiers, *proposed)))[:8]
     if not dimensions:
         return selection
     update: dict[str, object] = {"dimension_column_indexes": dimensions, "metrics": ()}
@@ -1500,6 +1504,7 @@ def materialize_query_plan(
         distinct=(
             selection.operation is QueryOperation.LOOKUP
             and not selection.order_by
+            and len(selection.dimension_column_indexes) <= MAX_GROUP_BY_COLUMNS
             and requests_value_listing(intent.topic)
         ),
         purpose=f"{intent.operation.value}: {intent.topic}",

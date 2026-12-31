@@ -1030,3 +1030,33 @@ async def test_full_page_without_filter_or_order_is_not_an_answer() -> None:
             metadata=metadata(),
             textual_facts_enabled=True,
         )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("complete", [True, False])
+async def test_ungrouped_listing_retry_only_answers_when_complete(complete: bool) -> None:
+    listing = _lookup_plan(limit=3).model_copy(update={"distinct": True})
+    plan = _validated(listing).model_copy(update={"grouped": False})
+    names = ["Medellín", "Bogotá"] if complete else ["Medellín", "Bogotá", "Medellín"]
+
+    async def executor(payload: dict) -> dict:
+        assert "group by" not in payload["soql"]
+        return {
+            "ok": True,
+            "canonical_soql": payload["soql"],
+            "rows": [{"dim_1": name} for name in names],
+        }
+
+    async def run():
+        return await execute_validated_plan(
+            plan, executor=executor, metadata=metadata(), textual_facts_enabled=True
+        )
+
+    if complete:
+        result = await run()
+        assert [f.spec.operation for f in result.textual_facts] == [
+            TextualFactOperation.CANONICAL_TEXT_SET
+        ]
+    else:
+        with pytest.raises(DeterministicExecutionError, match="VALUE_LISTING_TRUNCATED"):
+            await run()

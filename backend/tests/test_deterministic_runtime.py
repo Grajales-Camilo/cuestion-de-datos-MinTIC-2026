@@ -1825,8 +1825,9 @@ async def test_runtime_retries_distinct_timeout_once_without_grouping(
         )
 
     async def execute(validated) -> DeterministicExecutionResult:
-        seen.append(validated.distinct)
-        if always_fails or validated.distinct:
+        assert validated.distinct
+        seen.append(validated.grouped)
+        if always_fails or validated.grouped:
             raise DeterministicExecutionError("SOCRATA_TIMEOUT: agotó el tiempo")
         return _execution()
 
