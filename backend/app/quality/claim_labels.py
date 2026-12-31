@@ -76,7 +76,7 @@ ColumnRelevance = Literal["primary", "temporal", "auxiliary"]
 #: (`llm_contracts.py`) ya los usan como señal léxica real -- filtrarlos
 #: aquí les habría quitado la única evidencia con la que detectan la
 #: pregunta ("¿Cuántas... distintas...?").
-_STOPWORDS = frozenset(
+STOPWORDS = frozenset(
     {
         "a",
         "al",
@@ -113,7 +113,7 @@ _STOPWORDS = frozenset(
 
 def _tokens(value: str) -> set[str]:
     plain = unicodedata.normalize("NFKD", value.casefold()).encode("ascii", "ignore").decode()
-    return set(re.findall(r"[a-z0-9]+", plain)) - _STOPWORDS
+    return set(re.findall(r"[a-z0-9]+", plain)) - STOPWORDS
 
 
 def looks_like_internal_alias(value: str) -> bool:
