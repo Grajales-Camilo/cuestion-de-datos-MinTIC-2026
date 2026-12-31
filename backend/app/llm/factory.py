@@ -25,6 +25,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any
 
 import httpx
@@ -82,6 +83,14 @@ class LLMPricingError(LookupError):
 # cambian: revisar esta fecha antes de confiar en RNF-009. Extender esta
 # tabla (T-602) no requiere tocar el resto del modulo.
 _PRICING_USD_PER_MILLION_TOKENS: dict[str, tuple[float, float]] = {
+    # Tarifas consultadas el 2026-12-31 en
+    # https://aistudio.google.com/docs/pricing (la salida incluye razonamiento).
+    "gemini-3.5-flash-lite": (0.30, 2.50),
+    # Usado en la evaluacion del 2026-12-31. Tarifa vigente desde el
+    # 2027-01-01; hasta el 2026-12-31 fue 0.75/3.75.
+    "gemini-3.6-flash": (1.50, 7.50),
+    # Se conserva para corridas historicas. El 2026-12-31 la API seguia
+    # aceptando este nombre, pero respondia con `gemini-3.5-flash-lite`.
     "gemini-2.5-flash": (0.30, 2.50),
     "gemini-2.5-pro": (1.25, 10.00),
     "claude-sonnet-5": (3.00, 15.00),
@@ -109,6 +118,26 @@ class StructuredLLMResult:
     raw_message: AIMessage | None
 
 
+@lru_cache(maxsize=1)
+def _google_chat_model_class() -> type[BaseChatModel]:
+    """`ChatGoogleGenerativeAI` que obliga la herramienta tambien en Gemini 3.x.
+
+    `langchain-google-genai` 2.1.12 decide por nombre si `with_structured_output`
+    fuerza la llamada a la herramienta, y su lista termina en `gemini-2`. Con
+    `gemini-3.x` la deja opcional y el modelo puede contestar con texto
+    (T-617, 2026-12-31: tres de nueve corridas terminaron en `INTERNAL`).
+    Retirar esta clase cuando la version instalada reconozca `gemini-3`.
+    """
+    from langchain_google_genai import ChatGoogleGenerativeAI
+
+    class _GoogleChatModel(ChatGoogleGenerativeAI):
+        @property
+        def _supports_tool_choice(self) -> bool:
+            return "gemini-3" in self.model or super()._supports_tool_choice
+
+    return _GoogleChatModel
+
+
 def get_chat_model(
     llm_provider: str,
     llm_model: str,
@@ -128,9 +157,9 @@ def get_chat_model(
             raise LLMConfigurationError(
                 "LLM_PROVIDER=google requiere GOOGLE_API_KEY configurada"
             )
-        from langchain_google_genai import ChatGoogleGenerativeAI
-
-        return ChatGoogleGenerativeAI(model=llm_model, google_api_key=google_api_key, **kwargs)
+        return _google_chat_model_class()(
+            model=llm_model, google_api_key=google_api_key, **kwargs
+        )
     if llm_provider == "anthropic":
         if not anthropic_api_key:
             raise LLMConfigurationError(
@@ -347,6 +376,16 @@ def _repair_request_message(raw_args: dict, parsing_error: Exception) -> HumanMe
     )
 
 
+def _missing_tool_call_message(schema: type[BaseModel]) -> HumanMessage:
+    return HumanMessage(
+        content=(
+            "Tu respuesta anterior llegó como texto y no se puede procesar. "
+            f"Responde de nuevo llamando a la herramienta {schema.__name__} con la salida "
+            "estructurada completa, sin texto adicional."
+        )
+    )
+
+
 def _merge_usage_metadata(messages: Sequence[AIMessage]) -> dict[str, Any] | None:
     totals = {"input_tokens": 0, "output_tokens": 0, "total_tokens": 0}
     found = False
@@ -388,6 +427,9 @@ async def ainvoke_structured_chat_model(
     devolver directamente el objeto Pydantic; ambos caminos mantienen una
     única interfaz para el grafo T-303.
 
+    Una respuesta de texto sin llamada a la herramienta cuenta como salida
+    inválida y sigue el mismo límite de reintentos de (2).
+
     `schema`, si se pasa, habilita dos niveles de recuperación ante una salida
     estructurada inválida, en orden:
     1. `_truncate_overflowing_strings`: usa el `AIMessage.tool_calls[0]["args"]`
@@ -418,6 +460,22 @@ async def ainvoke_structured_chat_model(
 
         raw = result.get("raw")
         parsing_error = result.get("parsing_error")
+
+        if parsing_error is None and result["parsed"] is None:
+            # Texto en vez de la herramienta: LangChain no lo marca como
+            # error, pero sin objeto no hay nada que validar.
+            if (
+                schema is not None
+                and isinstance(messages, list)
+                and isinstance(raw, AIMessage)
+                and len(failed_attempts) < MAX_STRUCTURED_REPAIR_ATTEMPTS
+            ):
+                failed_attempts.append(raw)
+                messages = [*messages, _missing_tool_call_message(schema)]
+                continue
+            raise LLMStructuredOutputError(
+                "Salida estructurada inválida del proveedor: respondió sin usar la herramienta"
+            )
 
         if parsing_error is None:
             return StructuredLLMResult(

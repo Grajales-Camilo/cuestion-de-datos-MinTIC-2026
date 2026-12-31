@@ -378,6 +378,12 @@ def test_model_signature_has_no_case_or_dataset_specific_parameter() -> None:
             None,
         ),
         (
+            "google",
+            "gemini-3.5-flash-lite",
+            {"GOOGLE_API_KEY": "fake-google-key"},
+            None,
+        ),
+        (
             "anthropic",
             "claude-sonnet-5",
             {"ANTHROPIC_API_KEY": "fake-anthropic-key"},

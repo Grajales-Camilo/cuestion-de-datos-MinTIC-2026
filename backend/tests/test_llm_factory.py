@@ -12,6 +12,7 @@ from app.llm.factory import (
     LLMConfigurationError,
     LLMPricingError,
     LLMProviderError,
+    LLMStructuredOutputError,
     LLMUsage,
     ainvoke_structured_chat_model,
     estimate_cost_usd,
@@ -424,3 +425,64 @@ def test_sum_usage_no_admite_mezclar_proveedores() -> None:
 def test_sum_usage_lista_vacia_lanza_value_error() -> None:
     with pytest.raises(ValueError):
         sum_usage([])
+
+
+def test_modelo_por_defecto_tiene_tarifa_configurada() -> None:
+    """Sin tarifa, la primera llamada real termina en `LLMPricingError`."""
+
+    modelo = Settings.model_fields["llm_model"].default
+
+    assert estimate_cost_usd(modelo, input_tokens=1000, output_tokens=1000) > 0
+
+
+@pytest.mark.parametrize("model_name", ["gemini-3.5-flash-lite", "gemini-3.6-flash"])
+def test_gemini_3_obliga_a_usar_la_herramienta(model_name: str) -> None:
+    runnable = get_structured_chat_model(
+        "google", model_name, DecisionEsquema, google_api_key="fake-google-key", include_raw=True
+    )
+
+    bound = runnable.first.steps__["raw"]
+    assert bound.kwargs["tool_choice"] == "DecisionEsquema"
+
+
+class _TextThenToolRunnable:
+    """Doble sintético: responde texto `text_replies` veces y luego el objeto."""
+
+    def __init__(self, text_replies: int) -> None:
+        self.text_replies = text_replies
+        self.calls: list[list[Any]] = []
+
+    async def ainvoke(self, messages: list[Any], **_: Any) -> dict[str, Any]:
+        self.calls.append(messages)
+        raw = AIMessage(
+            content="Este dataset no sirve.",
+            usage_metadata={"input_tokens": 10, "output_tokens": 5, "total_tokens": 15},
+        )
+        parsed = (
+            None
+            if len(self.calls) <= self.text_replies
+            else DecisionEsquema(herramienta="buscar", argumentos={})
+        )
+        return {"raw": raw, "parsed": parsed, "parsing_error": None}
+
+
+async def test_texto_en_lugar_de_herramienta_se_reintenta_y_suma_uso() -> None:
+    runnable = _TextThenToolRunnable(text_replies=1)
+
+    result = await ainvoke_structured_chat_model(
+        runnable, [HumanMessage(content="hola")], schema=DecisionEsquema
+    )
+
+    assert result.parsed == DecisionEsquema(herramienta="buscar", argumentos={})
+    assert "DecisionEsquema" in runnable.calls[1][-1].content
+    assert result.raw_message.usage_metadata["input_tokens"] == 20
+
+
+async def test_texto_persistente_termina_en_error_tipado() -> None:
+    runnable = _TextThenToolRunnable(text_replies=99)
+
+    with pytest.raises(LLMStructuredOutputError):
+        await ainvoke_structured_chat_model(
+            runnable, [HumanMessage(content="hola")], schema=DecisionEsquema
+        )
+    assert len(runnable.calls) == 3

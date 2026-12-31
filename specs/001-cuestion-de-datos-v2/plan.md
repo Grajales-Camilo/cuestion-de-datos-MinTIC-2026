@@ -311,7 +311,7 @@ Estas variables son la fuente para construir `backend/.env.example`. No se fijan
 | `ANTHROPIC_API_KEY` | Proveedor comparativo OE3 | string secreto | ninguno | Sí si `LLM_PROVIDER=anthropic` o evaluación comparativa | eval/prod opcional | No vacía cuando se usa; solo servidor | RF-206, RF-601 |
 | `SOCRATA_APP_TOKEN` | Aumentar límites de datos.gov.co | string secreto | ninguno | Sí | dev/prod/eval | No se envía al cliente ni logs | RF-207, RNF-011 |
 | `LLM_PROVIDER` | Selección de proveedor LLM | enum `google`/`anthropic` | `google` | Sí | dev/prod/eval | Debe estar soportado por factory | RF-206 |
-| `LLM_MODEL` | Modelo del proveedor LLM | string | `gemini-2.5-flash` | Sí | dev/prod/eval | Compatible con `LLM_PROVIDER`; override por request solo con `EVAL_MODE=true` | RF-206, RF-601 |
+| `LLM_MODEL` | Modelo del proveedor LLM | string | `gemini-3.5-flash-lite` | Sí | dev/prod/eval | Compatible con `LLM_PROVIDER`; override por request solo con `EVAL_MODE=true` | RF-206, RF-601 |
 | `EMBEDDING_MODEL` | Modelo elegido para embeddings | string | `gemini-embedding-2` | Sí desde T-203 | dev/prod/eval | Debe coincidir con research.md §1 (768 dim) y dimensión migrada en T-104B | RF-301, T-205 |
 | `AGENT_MAX_STEPS` | Presupuesto máximo del agente | int | `14` | Sí | dev/prod/eval | `1 <= valor <= 25` | RF-201, research.md §19 |
 | `RUN_MAX_DURATION_S` | Duración máxima por corrida | int segundos | `600` | Sí | dev/prod/eval | Mayor que 0; al exceder termina `failed/RUN_TIMEOUT` | RF-209, RNF-001 |
