@@ -445,3 +445,8 @@ def test_intent_and_synthesis_models_have_no_thinking_budget_by_default() -> Non
 # `tests/test_deterministic_runtime.py` que alcance `BUILD_PLAN` (la llamada
 # es incondicional en el nodo, no está detrás de ninguna rama que estas
 # pruebas nuevas puedan afectar).
+
+
+def test_exploration_terms_add_numeric_months_only_for_month_columns() -> None:
+    assert _exploration_terms("Septiembre", 3, field_name="mes_venta") == ("Septiembre", "09", "9")
+    assert "09" not in _exploration_terms("Septiembre", 3, field_name="barrio")

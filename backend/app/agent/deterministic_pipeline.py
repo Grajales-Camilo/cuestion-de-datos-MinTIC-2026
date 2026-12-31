@@ -566,6 +566,53 @@ def _merge_prepared_textual_facts(
     return tuple(merged.values())
 
 
+#: Tamaño de página por defecto de un plan (`QueryPlan.limit`).
+_DEFAULT_PAGE_ROWS = 100
+
+
+def _prepare_value_listing_facts(
+    plan: ValidatedQueryPlan,
+    rendered: RenderedQuery,
+    *,
+    canonical_soql: str,
+    rows: tuple[dict, ...],
+) -> tuple[tuple[PreparedTextualFact, ...], tuple[TextualRejection, ...]]:
+    """Deriva el conjunto completo de valores de cada columna solicitada.
+
+    Solo se llama cuando la consulta distinta no llenó la página, así que el
+    conjunto está completo. Una columna que excede el máximo de valores de
+    ``canonical_text_set`` se rechaza; nunca se recorta en silencio.
+    """
+
+    requested_tokens = intent_relevance_tokens(plan.purpose, ())
+    evidence = TextualEvidence(
+        dataset_id=rendered.dataset_id,
+        canonical_soql=canonical_soql,
+        rows=rows,
+        validated_order_is_total=False,
+    )
+    prepared: list[PreparedTextualFact] = []
+    rejected: list[TextualRejection] = []
+    for dimension, alias in zip(plan.dimensions, rendered.dimension_aliases, strict=True):
+        if dimension.data_type is not ColumnDataType.TEXT or not column_is_explicitly_requested(
+            dimension.field_name, requested_tokens=requested_tokens
+        ):
+            continue
+        spec = TextualFactSpec(
+            operation=TextualFactOperation.CANONICAL_TEXT_SET,
+            source_row_indexes=tuple(range(len(rows))),
+            columns=(alias,),
+            operation_params=EmptyTextualFactOperationParams(),
+        )
+        try:
+            evaluate_textual_operation(evidence=evidence, spec=spec)
+        except TextualOperationError as exc:
+            rejected.append(TextualRejection(operation=spec.operation, code=exc.code))
+            continue
+        prepared.append(PreparedTextualFact(spec=spec, validated_order_is_total=False))
+    return tuple(prepared), tuple(rejected)
+
+
 #: T-617B-C13 (pilot-011-cooperacion-minas y similares): un LOOKUP puede
 #: legítimamente devolver varias filas de un mismo registro/proyecto sin que
 #: eso implique una "ganadora" -- a diferencia de un agregado agrupado con
@@ -614,6 +661,10 @@ def _prepare_single_row_textual_fallback(
 
     if plan.textual_requests or not rows:
         return (), ()
+    if plan.distinct and len(rows) < plan.limit:
+        return _prepare_value_listing_facts(
+            plan, rendered, canonical_soql=canonical_soql, rows=rows
+        )
     if len(rows) != 1 and plan.operation is not QueryOperation.LOOKUP:
         return (), ()
 
@@ -727,6 +778,19 @@ async def execute_validated_plan(
         )
     if is_cancelled is not None and is_cancelled():
         raise DeterministicPersistenceCancelled("corrida cancelada antes de construir texto")
+    if (
+        plan.operation is QueryOperation.LOOKUP
+        and not plan.filters
+        and not plan.order_by
+        and len(rows) >= plan.limit >= _DEFAULT_PAGE_ROWS
+    ):
+        # Sin filtro ni orden, una página llena es una muestra arbitraria del
+        # dataset: sus datos son reales, pero no responden la pregunta. Un
+        # límite menor es una elección explícita del plan y no se toca.
+        raise DeterministicExecutionError(
+            "UNFILTERED_LOOKUP_TRUNCATED: la consulta no filtra y supera el límite de filas",
+            tool_output=output,
+        )
     claims = build_claims(
         EvidenceContext(
             dataset_id=rendered.dataset_id,

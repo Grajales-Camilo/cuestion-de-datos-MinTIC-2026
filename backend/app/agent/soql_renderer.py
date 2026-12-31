@@ -102,6 +102,10 @@ def _filter(item: ValidatedFilter) -> str:
         return "(" + " or ".join(f"{column} = {value}" for value in values) + ")"
     if item.operator is FilterOperator.BETWEEN:
         return f"({column} >= {values[0]} and {column} <= {values[1]})"
+    if item.operator is FilterOperator.CONTAINS:
+        # QueryPlan ya rechazó los comodines de LIKE: el valor es literal.
+        needle = item.values[0].value.replace("'", "''")
+        return f"upper({column}) like upper('%{needle}%')"
     if item.operator is FilterOperator.IS_NULL:
         return f"{column} is null"
     if item.operator is FilterOperator.IS_NOT_NULL:
@@ -141,7 +145,7 @@ def render_soql(plan: ValidatedQueryPlan) -> RenderedQuery:
     parts = ["select " + ", ".join(select_items)]
     if plan.filters:
         parts.append("where " + " and ".join(_filter(item) for item in plan.filters))
-    if plan.operation is not QueryOperation.LOOKUP and plan.dimensions:
+    if (plan.operation is not QueryOperation.LOOKUP or plan.distinct) and plan.dimensions:
         parts.append(
             "group by "
             + ", ".join(_identifier(item.field_name) for item in plan.dimensions)

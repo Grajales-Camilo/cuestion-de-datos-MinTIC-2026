@@ -15,6 +15,7 @@ from app.agent.deterministic_runtime import (
     ExploredColumnValues,
     ProfiledCandidate,
     SynthesisIntegrityError,
+    _normalize_explored_filter_values,
     run_deterministic_agent,
 )
 from app.agent.llm_contracts import (
@@ -1783,3 +1784,58 @@ async def test_rejected_candidate_claims_never_reach_the_accepted_execution() ->
         display_values = [claim.display_value for claim in result.execution.claims.claims]
         assert "999" not in display_values
         assert display_values == ["42"]
+
+
+def test_month_name_maps_to_the_single_observed_number() -> None:
+    selection = EnumeratedPlanSelection(
+        dataset_index=0,
+        operation=QueryOperation.SUM,
+        metrics=(MetricChoice(operation=QueryOperation.SUM, column_index=0),),
+        filters=(
+            FilterChoice(
+                column_index=1,
+                operator=FilterOperator.EQ,
+                value_type=ScalarType.TEXT,
+                values=("SEPTIEMBRE",),
+            ),
+        ),
+    )
+    explored = (ExploredColumnValues(column_index=1, search_term="SEPTIEMBRE", values=("09",)),)
+    normalized = _normalize_explored_filter_values(selection, explored)
+    assert normalized.filters[0].values == ("09",)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("always_fails", "status"), [(False, "completed"), (True, "abstained")])
+async def test_runtime_retries_distinct_timeout_once_without_grouping(
+    always_fails: bool, status: str
+) -> None:
+    base = _dependencies()
+    seen: list[bool] = []
+
+    async def extract(question: str) -> IntentExtraction:
+        return IntentExtraction(topic=question, operation=QueryOperation.LOOKUP)
+
+    async def retrieve(intent: IntentExtraction) -> MultiQueryRetrievalResult:
+        return MultiQueryRetrievalResult(queries=("municipios",), candidates=(_candidate(),))
+
+    async def plan(intent, context, explored, error) -> EnumeratedPlanSelection:
+        return EnumeratedPlanSelection(
+            dataset_index=0, operation=QueryOperation.LOOKUP, dimension_column_indexes=(1,)
+        )
+
+    async def execute(validated) -> DeterministicExecutionResult:
+        seen.append(validated.distinct)
+        if always_fails or validated.distinct:
+            raise DeterministicExecutionError("SOCRATA_TIMEOUT: agotó el tiempo")
+        return _execution()
+
+    result = await run_deterministic_agent(
+        "¿Qué municipios aparecen registrados?",
+        dependencies=DeterministicRuntimeDependencies(
+            extract, retrieve, base.profile, plan, base.explore, execute, base.synthesize
+        ),
+    )
+    assert seen == [True, False]
+    assert result.usage.queries == 2
+    assert result.status == status

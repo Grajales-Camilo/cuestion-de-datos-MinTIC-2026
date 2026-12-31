@@ -134,6 +134,7 @@ class ValidatedQueryPlan(_ValidatedModel):
     textual_requests: tuple[ValidatedTextualRequest, ...] = ()
     limit: int
     include_group_count: bool
+    distinct: bool = False
     purpose: str
 
 
@@ -540,6 +541,7 @@ def validate_query_plan(
         # expone en este caso, así que la red de seguridad de agregación no
         # aplica ni es necesaria; se mantiene para SUM/AVG/COUNT/MAX/MIN.
         include_group_count=medium_pii and plan.operation is not QueryOperation.LOOKUP,
+        distinct=plan.distinct,
         purpose=plan.purpose,
     )
 

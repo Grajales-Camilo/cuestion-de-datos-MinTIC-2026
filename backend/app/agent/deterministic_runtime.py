@@ -48,6 +48,7 @@ from app.agent.llm_contracts import (
     normalize_source_observation_cutoff_filters,
     normalize_system_owned_operation,
     normalize_temporal_year_filters,
+    spanish_month_number,
     validate_grounded_synthesis,
 )
 from app.agent.multiquery_retrieval import MultiQueryRetrievalResult
@@ -64,6 +65,7 @@ from app.agent.query_plan import (
     EnumeratedPlanningContext,
     FilterOperator,
     QueryOperation,
+    QueryPlan,
     ScalarType,
 )
 from app.llm.factory import LLMProviderError
@@ -249,6 +251,12 @@ def _normalize_explored_filter_values(
             normalized.append(item)
             continue
         canonical = {
+            _fold_text(value): observed
+            for value in item.values
+            if (month := spanish_month_number(value)) is not None
+            for observed in values
+            if observed.isdecimal() and int(observed) == month
+        } | {
             _fold_text(value): next(
                 observed for observed in values if _fold_text(observed) == _fold_text(value)
             )
@@ -521,6 +529,7 @@ async def run_deterministic_agent(
     current: int | None = None
     profile: ProfiledCandidate | None = None
     selection: EnumeratedPlanSelection | None = None
+    plan: QueryPlan | None = None
     validated: ValidatedQueryPlan | None = None
     execution: DeterministicExecutionResult | None = None
     synthesis: GroundedSynthesis | None = None
@@ -922,6 +931,16 @@ async def run_deterministic_agent(
                 queries += 1
                 assert current is not None
                 execution_error_code = str(exc).split(":", 1)[0].strip()
+                if execution_error_code == "SOCRATA_TIMEOUT" and plan and plan.distinct:
+                    # Agrupar puede agotar el tiempo en datasets masivos. Se
+                    # repite sin agrupar, como otra consulta del presupuesto,
+                    # en vez de descartar el dataset correcto.
+                    assert profile is not None
+                    plan = plan.model_copy(update={"distinct": False})
+                    validated = validate_query_plan(
+                        plan, context=profile.context, schema=profile.schema
+                    )
+                    continue
                 _replace_status(
                     candidates,
                     current,

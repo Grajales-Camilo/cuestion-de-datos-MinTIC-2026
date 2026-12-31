@@ -82,6 +82,7 @@ class FilterOperator(StrEnum):
     GTE = "gte"
     IN = "in"
     BETWEEN = "between"
+    CONTAINS = "contains"
     IS_NULL = "is_null"
     IS_NOT_NULL = "is_not_null"
 
@@ -233,6 +234,11 @@ class FilterSelection(_ClosedModel):
             raise ValueError(
                 f"el operador {self.operator.value} recibió {arity} valores con aridad inválida"
             )
+        if self.operator is FilterOperator.CONTAINS:
+            if self.values[0].type is not ScalarType.TEXT:
+                raise ValueError("contains solo acepta un valor de texto")
+            if set("%_") & set(self.values[0].value):
+                raise ValueError("contains no admite los comodines % ni _")
         return self
 
 
@@ -336,6 +342,9 @@ class QueryPlan(_ClosedModel):
     )
     limit: int = Field(default=100, ge=1, le=MAX_QUERY_LIMIT)
     needs_value_exploration: bool = False
+    #: Un LOOKUP que enumera valores ("¿Qué clases...?") pide filas distintas.
+    #: Lo fija el código a partir de la pregunta, nunca el LLM.
+    distinct: bool = False
     purpose: str = Field(min_length=1, max_length=1000)
 
     @model_validator(mode="after")
@@ -346,6 +355,8 @@ class QueryPlan(_ClosedModel):
             if self.metrics:
                 raise ValueError("lookup no acepta métricas agregadas")
         else:
+            if self.distinct:
+                raise ValueError("distinct solo aplica a lookup")
             if not self.metrics:
                 raise ValueError("un plan agregado requiere al menos una métrica")
             if any(metric.operation is not self.operation for metric in self.metrics):
@@ -380,6 +391,8 @@ class QueryPlan(_ClosedModel):
         payload = self.model_dump(mode="json", exclude_none=False)
         if not self.textual_requests:
             payload.pop("textual_requests")
+        if not self.distinct:
+            payload.pop("distinct")
         return json.dumps(payload, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
 
     def plan_hash(self) -> str:
