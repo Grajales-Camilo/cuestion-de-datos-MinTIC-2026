@@ -109,14 +109,7 @@ def _explicit_intent_boost(item: CatalogSearchItem, intent: IntentExtraction) ->
     if "volumen" in explicit:
         explicit.update({"tonelada"})
     overlap = len(searchable.intersection(explicit))
-    structural = 0.0
-    if "sexo" in explicit:
-        gender_columns = searchable.intersection({"genero", "hombre", "mujer", "sexo"})
-        structural += 0.75 if len(gender_columns) >= 2 else 0.0
-    if "volumen" in explicit:
-        volume_columns = searchable.intersection({"tonelada", "limpieza", "residuo"})
-        structural += 0.50 if len(volume_columns) >= 2 else 0.0
-    return min(1.5, overlap * 0.26 + structural)
+    return min(1.5, overlap * 0.26)
 
 
 async def retrieve_candidates_multiquery(

@@ -116,6 +116,23 @@ describe("PresentationWarnings — separado de quality.warnings_user", () => {
     expect(screen.queryByText("AMBIGUOUS_LABEL")).not.toBeInTheDocument();
   });
 
+  it("un aviso de fuente aparece en la tarjeta de su evidencia, aunque no tenga claim_id", () => {
+    const warning = {
+      claim_id: null,
+      evidence_id: realEvidence.evidence_id,
+      code: "ALTERNATE_SOURCE",
+      message_user: "Esta respuesta viene de otra fuente.",
+    };
+    const other = { ...warning, evidence_id: "otra-evidencia", message_user: "Aviso ajeno." };
+    render(
+      <EvidenceCard evidence={realEvidence} claims={realClaims} presentationWarnings={[warning, other]} />,
+    );
+    expect(screen.getByText("Revisa la fuente de esta respuesta")).toBeInTheDocument();
+    expect(screen.getByText(warning.message_user)).toBeInTheDocument();
+    expect(screen.queryByText("Advertencia sobre esta cifra")).not.toBeInTheDocument();
+    expect(screen.queryByText("Aviso ajeno.")).not.toBeInTheDocument();
+  });
+
   it("sin advertencias, no renderiza un bloque vacío", () => {
     const { container } = render(<PresentationWarnings warnings={[]} />);
     expect(container).toBeEmptyDOMElement();

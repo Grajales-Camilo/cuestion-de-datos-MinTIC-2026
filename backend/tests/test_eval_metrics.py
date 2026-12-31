@@ -727,3 +727,46 @@ def test_diagnostics_provider_error_outranks_golden_ambiguous() -> None:
     assert diagnostics["failure_owner"] == "infrastructure"
     assert diagnostics["failure_code"] != "ambiguous_golden"
     assert diagnostics["failure_owner"] != "golden"
+
+
+@pytest.mark.parametrize(
+    ("dataset_id", "row", "note"),
+    [
+        ("abcd-1234", {"municipio": "Tumaco", "total": 103}, "pudo actualizarse"),
+        ("abcd-1234", {"municipio": "Tumaco", "total": 120}, None),
+        ("wxyz-9876", {"municipio": "Tumaco", "total": 100}, "en otra fuente"),
+        ("wxyz-9876", {"municipio": "Tumaco", "total": 103}, None),
+    ],
+)
+def test_near_misses_are_explained_but_never_approved(dataset_id, row, note) -> None:
+    case = _positive_case(
+        expected_facts=(
+            {"expected_value": {"municipio": "Tumaco", "total": 100}, "tolerance": 0},
+        ),
+    )
+    result = assess_case(
+        case,
+        {
+            "status": "completed",
+            "evidence": [{"dataset_id": dataset_id, "rows": [row]}],
+            "claims": [],
+        },
+    )
+    assert result.passed is False
+    assert ("requiere revisión" in result.failure_reason) is (note is not None)
+    assert note is None or note in result.failure_reason
+
+
+def test_near_miss_margin_never_applies_to_codes_or_years() -> None:
+    case = _positive_case(
+        expected_facts=({"expected_value": {"codigo_dane": 15104}, "tolerance": 0},),
+    )
+    result = assess_case(
+        case,
+        {
+            "status": "completed",
+            "evidence": [{"dataset_id": "abcd-1234", "rows": [{"codigo_dane": 15106}]}],
+            "claims": [],
+        },
+    )
+    assert "requiere revisión" not in result.failure_reason

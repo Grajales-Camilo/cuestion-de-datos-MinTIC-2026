@@ -113,11 +113,13 @@ def test_rejects_too_many_where_conditions() -> None:
 
 
 def test_rejects_too_many_group_by_columns() -> None:
-    columns = tuple(ColumnInfo(f"col{i}", "low", "eligible") for i in range(6)) + (
+    columns = tuple(ColumnInfo(f"col{i}", "low", "eligible") for i in range(9)) + (
         ColumnInfo("a_o", "low", "eligible"),
     )
     dataset = _dataset(columns=columns)
-    group_by = ", ".join(f"col{i}" for i in range(6))
+    allowed = ", ".join(f"col{i}" for i in range(8))
+    validate_and_canonicalize(f"SELECT {allowed} GROUP BY {allowed}", dataset)
+    group_by = ", ".join(f"col{i}" for i in range(9))
     with pytest.raises(SoqlGuardError) as excinfo:
         validate_and_canonicalize(f"SELECT a_o GROUP BY {group_by}", dataset)
     assert excinfo.value.code == "SOQL_FORBIDDEN"

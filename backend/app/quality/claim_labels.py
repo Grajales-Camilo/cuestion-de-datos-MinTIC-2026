@@ -337,6 +337,87 @@ def build_presentation_warnings(claims: list[dict]) -> list[dict]:
     ]
 
 
+#: Publicador citado en la pregunta: una sigla en mayúsculas o un nombre propio
+#: tras "según"/"de acuerdo con". "según sexo" no nombra ninguna fuente.
+_REQUESTED_SOURCE_RE = re.compile(
+    r"\b(?:[Ss]eg[uú]n|[Dd]e acuerdo con|[Dd]e acuerdo a|[Ff]uente:?)\s+"
+    r"(?:(?:los\s+)?datos\s+(?:de\s+)?)?(?:(?:el|la|los|las|del)\s+)?"
+    r"([A-ZÁÉÍÓÚÑ]{3,}|(?:Ministerio|Instituto|Departamento Administrativo|Secretar[ií]a"
+    r"|Superintendencia|Polic[ií]a|Fiscal[ií]a|Contralor[ií]a|Alcald[ií]a|Gobernaci[oó]n"
+    r"|Agencia|Unidad)\b[^,.;?¿]*)"
+)
+_UNPUBLISHABLE_REJECTIONS = frozenset(
+    {"DATASET_NOT_ELIGIBLE", "PII_BLOCKED", "PII_REQUIRES_AGGREGATION"}
+)
+_UNAVAILABLE_REJECTIONS = frozenset({"SOCRATA_TIMEOUT", "SOCRATA_ERROR"})
+
+
+def _source_tokens(value: str) -> frozenset[str]:
+    return frozenset(
+        token for token in re.findall(r"[a-z0-9]+", _normalize(value)) if len(token) >= 4
+    )
+
+
+def _publisher_matches(requested: str, publisher: str, dataset_name: str) -> bool:
+    observed = f"{publisher} {dataset_name}"
+    if requested.isupper():
+        acronym = _normalize(requested)
+        initials = "".join(
+            word[0] for word in re.findall(r"[a-z]+", _normalize(publisher)) if len(word) > 3
+        )
+        return acronym == initials or acronym in re.findall(r"[a-z0-9]+", _normalize(observed))
+    return _source_tokens(requested) <= _source_tokens(observed)
+
+
+def build_source_warning(
+    *,
+    question: str,
+    evidence: dict,
+    best_match_name: str | None,
+    rejection_reason: str | None,
+) -> dict | None:
+    """Avisa que la respuesta es verificable pero viene de otra fuente (RF-211).
+
+    `best_match_name` es el dataset que mejor coincidía con la pregunta cuando
+    no fue el que respondió; ``None`` si la respuesta viene de él. El aviso
+    describe la evidencia entera y por eso no referencia ningún claim.
+    """
+
+    dataset_name = evidence.get("dataset_name") or "un dataset sin nombre"
+    publisher = evidence.get("publisher") or "un publicador no informado"
+    origin = f"Esta respuesta viene de «{dataset_name}», publicado por {publisher}."
+    requested = _REQUESTED_SOURCE_RE.search(question)
+    code = message = None
+    if requested is not None and not _publisher_matches(
+        requested.group(1), str(publisher), str(dataset_name)
+    ):
+        code = "REQUESTED_SOURCE_NOT_CONFIRMED"
+        message = (
+            f"{origin} Preguntaste por «{requested.group(1).strip()}»: "
+            "comprueba que sea la fuente que necesitas."
+        )
+    elif best_match_name is not None:
+        code = "ALTERNATE_SOURCE"
+        if rejection_reason in _UNPUBLISHABLE_REJECTIONS:
+            other = "Otra fuente coincidía más con tu pregunta, pero no se puede consultar aquí"
+        elif rejection_reason in _UNAVAILABLE_REJECTIONS:
+            other = f"«{best_match_name}» coincidía más con tu pregunta, pero no respondió"
+        else:
+            other = (
+                f"«{best_match_name}» coincidía más con tu pregunta, "
+                "pero no se pudo responder con ella"
+            )
+        message = f"{origin} {other}. Las cifras corresponden a la fuente citada."
+    if message is None:
+        return None
+    return {
+        "claim_id": None,
+        "evidence_id": evidence.get("evidence_id"),
+        "code": code,
+        "message_user": message,
+    }
+
+
 def label_grounded_in_text(
     answer: str,
     label: str,

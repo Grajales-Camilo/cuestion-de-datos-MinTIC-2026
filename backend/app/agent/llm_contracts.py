@@ -472,18 +472,64 @@ def normalize_system_owned_operation(
             }
         )
     if intent.operation is QueryOperation.LOOKUP:
-        metric_columns = tuple(
-            item.column_index for item in selection.metrics if item.column_index is not None
+        proposed = selection.dimension_column_indexes
+        metric_columns = tuple(item.column_index for item in selection.metrics)
+        dimensions = tuple(
+            dict.fromkeys((*proposed, *(index for index in metric_columns if index is not None)))
         )
-        dimensions = tuple(dict.fromkeys((*selection.dimension_column_indexes, *metric_columns)))
+        order_by: list[SortChoice] = []
+        for item in selection.order_by:
+            # Una métrica que pasa a columna conserva el orden pedido.
+            column = None
+            if item.target_kind is SortTargetKind.METRIC and item.target_index < len(
+                metric_columns
+            ):
+                column = metric_columns[item.target_index]
+            elif item.target_index >= len(proposed) and item.target_index in dimensions:
+                column = item.target_index
+            order_by.append(
+                item
+                if column is None
+                else item.model_copy(
+                    update={
+                        "target_kind": SortTargetKind.DIMENSION,
+                        "target_index": dimensions.index(column),
+                    }
+                )
+            )
         return selection.model_copy(
             update={
                 "operation": QueryOperation.LOOKUP,
                 "dimension_column_indexes": dimensions,
                 "metrics": (),
+                "order_by": tuple(order_by),
             }
         )
     return selection
+
+
+def _with_dimensions(
+    selection: EnumeratedPlanSelection,
+    dimensions: tuple[int, ...],
+) -> EnumeratedPlanSelection:
+    """Cambia las columnas de salida sin que el orden apunte a otra columna.
+
+    `order_by` guarda posiciones, no columnas: reordenar o agregar columnas
+    sin trasladarlas ordenaba el resultado por una columna distinta.
+    """
+
+    previous = selection.dimension_column_indexes
+    order_by = tuple(
+        item.model_copy(update={"target_index": dimensions.index(previous[item.target_index])})
+        if item.target_kind is SortTargetKind.DIMENSION
+        else item
+        for item in selection.order_by
+        if item.target_kind is not SortTargetKind.DIMENSION
+        or (item.target_index < len(previous) and previous[item.target_index] in dimensions)
+    )
+    return selection.model_copy(
+        update={"dimension_column_indexes": dimensions, "order_by": order_by}
+    )
 
 
 def normalize_sort_references(
@@ -572,13 +618,78 @@ def _normalized_phrase(value: str) -> str:
     )
 
 
-def normalize_aggregate_intent(intent: IntentExtraction, question: str) -> IntentExtraction:
-    """Distingue total acumulado de extremo de fila antes de planificar."""
+#: Comparaciones con un umbral ("más de 5", "mayor a 100") y expresiones hechas
+#: que contienen un comparativo pero no piden el extremo de un ranking.
+_NOT_SUPERLATIVE_RE = re.compile(
+    r"\b(?:mayor\s+a\s+menor|menor\s+a\s+mayor)\b"
+    r"|\b(?:mas|menos)\s+de\b(?!\s+lo)"
+    r"|\b(?:mayor|menor)(?:es)?\s+(?:a|que|o\s+igual)\b"
+    r"|\b(?:mayor|menor)(?:es)?\s+de\s+(?:\d|edad)"
+    r"|\b(?:al|por\s+lo)\s+menos\b"
+    r"|\bmas\s+o\s+menos\b"
+    r"|\b(?:adult|person)[a-z]*\s+mayor(?:es)?\b"
+    r"|\bmas\s+(?:reciente|antigu)[a-z]*"
+)
+_ASCENDING_RE = re.compile(
+    r"\bmas\s+(?:baj|pequen|poc|escas)[a-z]*|\bmenos\b|\bmenor(?:es)?\b|\bminim[oa]s?\b"
+)
+_DESCENDING_RE = re.compile(r"\bmas\b|\bmayor(?:es)?\b|\bmaxim[oa]s?\b|\bconcentran?\b")
+_TOP_N_WORDS = {
+    "dos": 2,
+    "tres": 3,
+    "cuatro": 4,
+    "cinco": 5,
+    "seis": 6,
+    "siete": 7,
+    "ocho": 8,
+    "nueve": 9,
+    "diez": 10,
+    "veinte": 20,
+}
+_TOP_N_RE = re.compile(r"\b(?:los|las|top)\s+(\d{1,2}|" + "|".join(_TOP_N_WORDS) + r")\b")
+#: Límite que trae el contrato cuando el modelo no acota el resultado.
+_DEFAULT_SELECTION_LIMIT = 100
 
-    words = _semantic_tokens(question)
-    ranking = words.intersection({"mayor", "mas", "concentra", "alto"})
-    cumulative = words.intersection({"volumen", "total", "acumulado", "cantidad", "reportado"})
-    if ranking and cumulative:
+
+def superlative_direction(question: str) -> SortDirection | None:
+    """Sentido del extremo pedido, o ``None`` si no hay uno inequívoco."""
+
+    text = _NOT_SUPERLATIVE_RE.sub(" ", _normalized_phrase(question))
+    ascending = _ASCENDING_RE.search(text) is not None
+    descending = _DESCENDING_RE.search(_ASCENDING_RE.sub(" ", text)) is not None
+    if ascending == descending:
+        return None
+    return SortDirection.ASC if ascending else SortDirection.DESC
+
+
+def requested_top_n(question: str) -> int | None:
+    """Tamaño explícito de un ranking ("los cinco departamentos con más...")."""
+
+    if superlative_direction(question) is None:
+        return None
+    match = _TOP_N_RE.search(_normalized_phrase(question))
+    if match is None:
+        return None
+    value = match.group(1)
+    number = int(value) if value.isdigit() else _TOP_N_WORDS[value]
+    return number or None
+
+
+def normalize_aggregate_intent(intent: IntentExtraction, question: str) -> IntentExtraction:
+    """Distingue total acumulado de extremo de fila antes de planificar.
+
+    Solo corrige MAX/MIN: un conteo, un promedio o una consulta directa son
+    propuestas válidas para otras preguntas con las mismas palabras.
+    """
+
+    cumulative = _semantic_tokens(question).intersection(
+        {"volumen", "total", "acumulado", "cantidad", "reportado"}
+    )
+    if (
+        intent.operation in {QueryOperation.MAX, QueryOperation.MIN}
+        and cumulative
+        and superlative_direction(question) is not None
+    ):
         return intent.model_copy(update={"operation": QueryOperation.SUM})
     return intent
 
@@ -595,90 +706,20 @@ def ground_intent_topic_in_question(
     return intent.model_copy(update={"topic": topic[:300]})
 
 
-def normalize_budget_snapshot(
-    selection: EnumeratedPlanSelection,
-    *,
-    question: str,
-    context: EnumeratedPlanningContext,
-) -> EnumeratedPlanSelection:
-    """Materializa un corte presupuestal acumulado sin sumar snapshots periódicos."""
-
-    words = _semantic_tokens(question)
-    if not words.intersection({"presupuestal", "presupuesto"}) or not words.intersection(
-        {"ejecucion", "pago", "pagado"}
-    ):
-        return selection
-    if selection.dataset_index >= len(context.candidates):
-        return selection
-    columns = context.candidates[selection.dataset_index].columns
-    by_name = {column.field_name: column.index for column in columns}
-    description = next(
-        (index for name, index in by_name.items() if name.startswith("descripci")),
-        None,
-    )
-    month = by_name.get("mes")
-    required_outputs = tuple(
-        index for name, index in by_name.items() if name in {"apropiaci_n_vigente", "pagos"}
-    )
-    filters = [
-        item
-        for item in selection.filters
-        if item.column_index < len(columns)
-        and columns[item.column_index].field_name in {"a_o", "entidad"}
-    ]
-    if description is not None and not any(item.column_index == description for item in filters):
-        filters.append(
-            FilterChoice(
-                column_index=description,
-                operator=FilterOperator.EQ,
-                value_type=ScalarType.TEXT,
-                values=("Funcionamiento",),
-            )
-        )
-    dimensions = tuple(
-        dict.fromkeys(
-            (
-                *(item.column_index for item in filters if item.operator is FilterOperator.EQ),
-                *required_outputs,
-                *((month,) if month is not None else ()),
-            )
-        )
-    )
-    order = (
-        (
-            SortChoice(
-                target_kind=SortTargetKind.DIMENSION,
-                target_index=dimensions.index(month),
-                direction=SortDirection.ASC,
-            ),
-        )
-        if month is not None
-        else selection.order_by
-    )
-    return selection.model_copy(
-        update={
-            "operation": QueryOperation.LOOKUP,
-            "metrics": (),
-            "dimension_column_indexes": dimensions,
-            "filters": tuple(filters),
-            "order_by": order,
-            "limit": 1,
-        }
-    )
-
-
 def normalize_ranked_aggregate(
     selection: EnumeratedPlanSelection,
     *,
     question: str,
     context: EnumeratedPlanningContext,
 ) -> EnumeratedPlanSelection:
-    """Materializa agrupación y top-1 cuando la pregunta expresa un ranking."""
+    """Completa la agrupación, el orden y el tope que el ranking dejó sin fijar.
 
-    words = _semantic_tokens(question)
-    descending = bool(words.intersection({"mayor", "mas", "concentra", "alto"}))
-    ascending = bool(words.intersection({"menor", "menos", "bajo"}))
-    if not (descending or ascending) or not selection.metrics:
+    El orden por métrica y el tope que propone el modelo se respetan; solo un
+    número explícito en la pregunta ("los cinco...") prevalece sobre su tope.
+    """
+
+    direction = superlative_direction(question)
+    if direction is None or not selection.metrics:
         return selection
     dimensions = selection.dimension_column_indexes
     if not dimensions and selection.dataset_index < len(context.candidates):
@@ -700,19 +741,21 @@ def normalize_ranked_aggregate(
             dimensions = (ranked[0].index,)
     if not dimensions:
         return selection
-    return selection.model_copy(
-        update={
-            "dimension_column_indexes": dimensions,
-            "order_by": (
-                SortChoice(
-                    target_kind=SortTargetKind.METRIC,
-                    target_index=0,
-                    direction=SortDirection.DESC if descending else SortDirection.ASC,
-                ),
+    update: dict[str, object] = {"dimension_column_indexes": dimensions}
+    if not any(item.target_kind is SortTargetKind.METRIC for item in selection.order_by):
+        update["order_by"] = (
+            SortChoice(
+                target_kind=SortTargetKind.METRIC,
+                target_index=0,
+                direction=direction,
             ),
-            "limit": 1,
-        }
-    )
+        )
+    top_n = requested_top_n(question)
+    if top_n is not None:
+        update["limit"] = top_n
+    elif selection.limit == _DEFAULT_SELECTION_LIMIT:
+        update["limit"] = 1
+    return selection.model_copy(update=update)
 
 
 def normalize_extremum_sort_target(
@@ -743,10 +786,8 @@ def normalize_extremum_sort_target(
 
     if selection.operation is not QueryOperation.LOOKUP or not selection.order_by:
         return selection
-    words = _semantic_tokens(question)
-    descending = bool(words.intersection({"mayor", "mas", "concentra", "alto"}))
-    ascending = bool(words.intersection({"menor", "menos", "bajo"}))
-    if not (descending or ascending):
+    direction = superlative_direction(question)
+    if direction is None:
         return selection
     if selection.dataset_index >= len(context.candidates):
         return selection
@@ -775,7 +816,7 @@ def normalize_extremum_sort_target(
     new_sort = sort.model_copy(
         update={
             "target_index": numeric_positions[0],
-            "direction": SortDirection.DESC if descending else SortDirection.ASC,
+            "direction": direction,
         }
     )
     return selection.model_copy(update={"order_by": (new_sort, *selection.order_by[1:])})
@@ -787,7 +828,7 @@ def normalize_lookup_total_column(
     question: str,
     context: EnumeratedPlanningContext,
 ) -> EnumeratedPlanSelection:
-    """Prefiere la columna total frente a subtipos en preguntas de cantidad."""
+    """Incluye la columna total en preguntas de cantidad, sin quitar las demás."""
 
     words = _semantic_tokens(question)
     if selection.operation is not QueryOperation.LOOKUP or not words.intersection(
@@ -812,17 +853,9 @@ def normalize_lookup_total_column(
             -column.index,
         ),
     )
-    concept = _semantic_tokens(best.field_name) - {"total", "no"}
-    dimensions = tuple(
-        index
-        for index in selection.dimension_column_indexes
-        if not (
-            concept.intersection(_semantic_tokens(columns[index].field_name))
-            and "total" not in _semantic_tokens(columns[index].field_name)
-        )
-    )
-    return selection.model_copy(
-        update={"dimension_column_indexes": tuple(dict.fromkeys((*dimensions, best.index)))}
+    return _with_dimensions(
+        selection,
+        tuple(dict.fromkeys((*selection.dimension_column_indexes, best.index)))[:8],
     )
 
 
@@ -986,51 +1019,104 @@ def _grounded_institutional_term(
     return max(grounded, default=(0, 0, None))[2]
 
 
+_RATE_COLUMN_TOKENS = frozenset({"tasa", "porcentaje"})
+
+
+def publishes_requested_measure(question: str, context: EnumeratedPlanningContext) -> bool:
+    """¿El dataset ya publica como columna la cifra que nombra la pregunta?
+
+    Es una pista del esquema, no una decisión: la misma columna puede ser una
+    cifra ya cerrada (se consulta) o un parcial por fila (se suma).
+    """
+
+    if not context.candidates:
+        return False
+    words = _semantic_tokens(question)
+    column_tokens = [
+        _semantic_tokens(column.field_name) for column in context.candidates[0].columns
+    ]
+    has_total_concept = any(
+        "total" in tokens and (tokens - {"total", "no"}).intersection(words)
+        for tokens in column_tokens
+    )
+    has_gender_breakdown = (
+        sum(
+            bool(tokens.intersection({"genero", "sexo", "hombre", "mujer"}))
+            for tokens in column_tokens
+        )
+        >= 2
+    )
+    has_rate_columns = any(tokens.intersection(_RATE_COLUMN_TOKENS) for tokens in column_tokens)
+    has_volume_column = any(
+        tokens.intersection({"tonelada", "volumen"}) for tokens in column_tokens
+    )
+    return (
+        (bool(words.intersection(_QUANTITY_QUESTION_TOKENS)) and has_total_concept)
+        or (bool(words.intersection({"sexo", "genero"})) and has_gender_breakdown)
+        or (bool(words.intersection(_RATE_COLUMN_TOKENS)) and has_rate_columns)
+        or ("volumen" in words and has_volume_column)
+        or _direct_quantity_column(question=question, context=context) is not None
+    )
+
+
 def normalize_intent_for_observed_schema(
     intent: IntentExtraction,
     *,
     question: str,
     context: EnumeratedPlanningContext,
 ) -> IntentExtraction:
-    """Evita reagregar indicadores que el dataset ya publica como columnas."""
+    """Evita contar filas cuando el dataset ya publica la cifra pedida."""
 
     if not context.candidates:
         return intent
-    words = _semantic_tokens(question)
-    columns = context.candidates[0].columns
-    column_tokens = {column.index: _semantic_tokens(column.field_name) for column in columns}
-    has_total_concept = any(
-        "total" in tokens and len((tokens - {"total", "no"}).intersection(words)) > 0
-        for tokens in column_tokens.values()
-    )
-    has_gender_breakdown = (
-        sum(
-            bool(tokens.intersection({"genero", "sexo", "hombre", "mujer"}))
-            for tokens in column_tokens.values()
-        )
-        >= 2
-    )
-    has_rate_columns = any(
-        tokens.intersection({"tasa", "desercion", "porcentaje"})
-        for tokens in column_tokens.values()
-    )
-    has_volume_column = any(
-        tokens.intersection({"tonelada", "volumen"}) for tokens in column_tokens.values()
-    )
-    should_lookup = (
-        (bool(words.intersection({"cuanto", "cuanta"})) and has_total_concept)
-        or (bool(words.intersection({"sexo", "genero"})) and has_gender_breakdown)
-        or (bool(words.intersection({"tasa", "porcentaje"})) and has_rate_columns)
-        or ("volumen" in words and has_volume_column)
-        or _direct_quantity_column(question=question, context=context) is not None
-    )
     update: dict[str, object] = {}
-    if should_lookup:
+    if intent.operation is QueryOperation.COUNT and publishes_requested_measure(question, context):
         update["operation"] = QueryOperation.LOOKUP
-    entity = _grounded_institutional_term(intent, question=question, columns=columns)
+    entity = _grounded_institutional_term(
+        intent, question=question, columns=context.candidates[0].columns
+    )
     if entity is not None and entity != intent.entity:
         update["entity"] = entity
     return intent.model_copy(update=update) if update else intent
+
+
+def resolve_planned_operation(
+    intent: IntentExtraction,
+    selection: EnumeratedPlanSelection,
+    *,
+    question: str,
+    context: EnumeratedPlanningContext,
+) -> IntentExtraction:
+    """Deja que el planificador, que sí ve el esquema, elija cómo usar la medida.
+
+    La intención se extrae sin conocer las columnas. Cuando el dataset publica
+    la medida pedida, consultarla, sumarla o promediarla son lecturas
+    legítimas y decide el plan. Contar filas en su lugar no lo es, y sumar
+    tasas o porcentajes nunca produce una tasa.
+    """
+
+    if selection.dataset_index >= len(context.candidates):
+        return intent
+    operation = intent.operation
+    if (
+        selection.operation not in {operation, QueryOperation.COUNT}
+        and operation is not QueryOperation.COUNT
+        and publishes_requested_measure(question, context)
+    ):
+        operation = selection.operation
+    columns = context.candidates[selection.dataset_index].columns
+    if operation is QueryOperation.SUM and any(
+        item.column_index is not None
+        and item.column_index < len(columns)
+        and _semantic_tokens(columns[item.column_index].field_name).intersection(
+            _RATE_COLUMN_TOKENS
+        )
+        for item in selection.metrics
+    ):
+        operation = QueryOperation.LOOKUP
+    if operation is intent.operation:
+        return intent
+    return intent.model_copy(update={"operation": operation})
 
 
 def normalize_direct_quantity_lookup(
@@ -1047,7 +1133,7 @@ def normalize_direct_quantity_lookup(
     if column is None:
         return selection
     dimensions = tuple(dict.fromkeys((*selection.dimension_column_indexes, column.index)))
-    return selection.model_copy(update={"dimension_column_indexes": dimensions, "metrics": ()})
+    return _with_dimensions(selection.model_copy(update={"metrics": ()}), dimensions[:8])
 
 
 #: T-617B-C13 (RF-205, pilot-022-red-vial): una pregunta que pide
@@ -1070,17 +1156,23 @@ def normalize_lookup_output_columns(
     question: str,
     context: EnumeratedPlanningContext,
 ) -> EnumeratedPlanSelection:
-    """Acota LOOKUP a indicadores pedidos e identificadores de contexto."""
+    """Completa LOOKUP con lo que nombra la pregunta y su contexto.
+
+    Las columnas que eligió el modelo se conservan siempre; las que agrega
+    esta regla solo ocupan el espacio que quede.
+    """
 
     if selection.operation is not QueryOperation.LOOKUP or not context.candidates:
         return selection
     words = _semantic_tokens(question)
     columns = context.candidates[selection.dataset_index].columns
     if words.intersection(_GENERIC_LOOKUP_REQUEST_TOKENS):
-        all_indexes = tuple(dict.fromkeys(column.index for column in columns))[:8]
-        return selection.model_copy(update={"dimension_column_indexes": all_indexes, "metrics": ()})
-    if words.intersection({"presupuestal", "presupuesto"}):
-        return selection
+        all_indexes = tuple(
+            dict.fromkeys(
+                (*selection.dimension_column_indexes, *(column.index for column in columns))
+            )
+        )[:8]
+        return _with_dimensions(selection.model_copy(update={"metrics": ()}), all_indexes)
     if "sexo" in words:
         words.update({"genero", "hombre", "mujer"})
     if "volumen" in words:
@@ -1139,93 +1231,58 @@ def normalize_lookup_output_columns(
         if column_tokens[column.index].intersection(context_tokens)
         or column.field_name.startswith(("a_o", "ano", "anio"))
     )
-    proposed = tuple(
-        index
-        for index in selection.dimension_column_indexes
-        if index < len(columns) and (relevance[index] == 0 or index in relevant)
-    )
+    proposed = selection.dimension_column_indexes
     # Al enumerar valores, una fecha o un municipio que nadie pidió vuelve
     # distinta cada fila y oculta la lista.
     if requests_value_listing(question) and not selection.order_by:
-        # Lo pedido va primero: agrupar admite pocas columnas y las filtradas
-        # son las que menos aportan a la lista.
-        dimensions = tuple(dict.fromkeys((*relevant, *proposed, *filter_indexes)))[
-            :MAX_GROUP_BY_COLUMNS
-        ]
+        ranked = (*relevant, *proposed, *filter_indexes)
+        required = proposed
     else:
-        dimensions = tuple(dict.fromkeys((*filter_indexes, *relevant, *identifiers, *proposed)))[:8]
+        ranked = (*filter_indexes, *relevant, *identifiers, *proposed)
+        required = tuple(dict.fromkeys((*proposed, *filter_indexes)))[:8]
+    chosen = set(tuple(dict.fromkeys((*required, *ranked)))[:8])
+    dimensions = tuple(index for index in dict.fromkeys(ranked) if index in chosen)
     if not dimensions:
         return selection
-    update: dict[str, object] = {"dimension_column_indexes": dimensions, "metrics": ()}
-    if words.intersection({"ultimo", "reciente", "disponible"}):
-        temporal = tuple(
-            column.index
-            for column in columns
-            if column.index in dimensions
-            and (
-                _semantic_tokens(column.field_name).intersection({"ano", "anio", "mes", "fecha"})
-                or column.field_name.startswith(("a_o", "ano", "anio"))
-            )
-        )
-        if temporal:
-            update["order_by"] = tuple(
+    normalized = _with_dimensions(selection.model_copy(update={"metrics": ()}), dimensions)
+    if not _LATEST_RE.search(_normalized_phrase(question)):
+        return normalized
+    temporal = sorted(
+        (rank, position)
+        for position, index in enumerate(dimensions)
+        if (rank := _temporal_rank(columns[index])) is not None
+    )
+    positions = {position for _rank, position in temporal}
+    if not temporal or any(item.target_index in positions for item in normalized.order_by):
+        return normalized
+    return normalized.model_copy(
+        update={
+            "order_by": tuple(
                 SortChoice(
                     target_kind=SortTargetKind.DIMENSION,
-                    target_index=index,
+                    target_index=position,
                     direction=SortDirection.DESC,
                 )
-                for index in temporal
-            )
-            update["limit"] = 1
-    return selection.model_copy(update=update)
-
-
-def normalize_lookup_filters(
-    selection: EnumeratedPlanSelection,
-    *,
-    question: str,
-    context: EnumeratedPlanningContext,
-) -> EnumeratedPlanSelection:
-    """Conserva solo filtros lookup justificados por semántica o texto literal."""
-
-    if selection.operation is not QueryOperation.LOOKUP or not context.candidates:
-        return selection
-    if _semantic_tokens(question).intersection({"presupuestal", "presupuesto"}):
-        return selection
-    allowed = {
-        "municipio",
-        "departamento",
-        "entidad",
-        "empresa",
-        "nombre",
-        "ano",
-        "anio",
-        "mes",
-    }
-    columns = context.candidates[selection.dataset_index].columns
-    normalized_question = _normalized_phrase(question)
-
-    def grounded_in_question(item: FilterChoice) -> bool:
-        if not item.values:
-            return False
-        for value in item.values:
-            normalized_value = _normalized_phrase(value)
-            compact_value = re.sub(r"[^a-z0-9]", "", normalized_value)
-            if len(compact_value) < 3 or normalized_value not in normalized_question:
-                return False
-        return True
-
-    filters = tuple(
-        item
-        for item in selection.filters
-        if item.column_index < len(columns)
-        and (
-            _semantic_tokens(columns[item.column_index].field_name).intersection(allowed)
-            or columns[item.column_index].field_name.startswith(("a_o", "ano", "anio"))
-            or grounded_in_question(item)
-        )
+                for _rank, position in temporal
+            ),
+            "limit": 1,
+        }
     )
-    return selection.model_copy(update={"filters": filters})
+
+
+#: "últimos cinco años" pide varios periodos; "el último mes", uno solo.
+_LATEST_RE = re.compile(r"\bultim[oa]\b|\breciente\b")
+
+
+def _temporal_rank(column: ColumnOption) -> int | None:
+    """Orden de granularidad temporal: año, mes, fecha; ``None`` si no aplica."""
+
+    tokens = _semantic_tokens(column.field_name)
+    if tokens.intersection({"ano", "anio"}) or column.field_name.startswith(("a_o", "ano", "anio")):
+        return 0
+    if "mes" in tokens:
+        return 1
+    return 2 if "fecha" in tokens else None
 
 
 _ENTITY_COLUMN_TOKENS = {
@@ -1375,6 +1432,15 @@ def _require_entity_constraint_preserved(
     identifier_constraint_required = _entity_contains_explicit_identifier(entity)
     if not entity_column_indexes and not (
         identifier_column_indexes and identifier_constraint_required
+    ):
+        return
+    # `contains` solo ancla la entidad si su texto la nombra completa: uno más
+    # corto ("Justicia") dejaría pasar otras entidades.
+    if any(
+        item.operator is FilterOperator.CONTAINS
+        and item.values
+        and all(_semantic_tokens(entity) <= _semantic_tokens(value.value) for value in item.values)
+        for item in plan.filters
     ):
         return
     grounded_filters = [

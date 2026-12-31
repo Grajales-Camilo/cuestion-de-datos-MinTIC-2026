@@ -40,7 +40,7 @@ from dataclasses import dataclass
 from typing import Literal as PyLiteral
 
 MAX_WHERE_CONDITIONS = 15
-MAX_GROUP_BY_COLUMNS = 5
+MAX_GROUP_BY_COLUMNS = 8
 MAX_OFFSET = 5000
 DEFAULT_LIMIT = 1000
 MAX_LIMIT = 1000

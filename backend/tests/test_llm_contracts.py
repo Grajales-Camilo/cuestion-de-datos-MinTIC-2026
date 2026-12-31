@@ -15,12 +15,10 @@ from app.agent.llm_contracts import (
     ground_intent_topic_in_question,
     materialize_query_plan,
     normalize_aggregate_intent,
-    normalize_budget_snapshot,
     normalize_direct_quantity_lookup,
     normalize_explicit_date_filter,
     normalize_extremum_sort_target,
     normalize_intent_for_observed_schema,
-    normalize_lookup_filters,
     normalize_lookup_output_columns,
     normalize_ranked_aggregate,
     normalize_sort_references,
@@ -127,52 +125,6 @@ def test_materializes_query_plan_with_system_owned_provenance() -> None:
     assert plan.metrics[0].column is not None
     assert plan.metrics[0].column.column_index == 1
     assert plan.metrics[0].provenance.origin is SelectionOrigin.INTENT
-
-
-def test_lookup_keeps_filter_whose_value_is_literal_in_question() -> None:
-    selection = EnumeratedPlanSelection(
-        dataset_index=0,
-        operation=QueryOperation.LOOKUP,
-        filters=(
-            FilterChoice(
-                column_index=1,
-                operator=FilterOperator.EQ,
-                value_type=ScalarType.NUMBER,
-                values=("2024",),
-            ),
-        ),
-    )
-
-    normalized = normalize_lookup_filters(
-        selection,
-        question="¿Qué valor aparece en 2024?",
-        context=context(),
-    )
-
-    assert normalized.filters == selection.filters
-
-
-def test_lookup_discards_ungrounded_filter_on_arbitrary_column() -> None:
-    selection = EnumeratedPlanSelection(
-        dataset_index=0,
-        operation=QueryOperation.LOOKUP,
-        filters=(
-            FilterChoice(
-                column_index=1,
-                operator=FilterOperator.EQ,
-                value_type=ScalarType.NUMBER,
-                values=("999",),
-            ),
-        ),
-    )
-
-    normalized = normalize_lookup_filters(
-        selection,
-        question="¿Qué valor aparece en un registro?",
-        context=context(),
-    )
-
-    assert normalized.filters == ()
 
 
 def test_explicit_spanish_date_becomes_datetime_day_range() -> None:
@@ -1417,7 +1369,8 @@ def test_lookup_prioritizes_exact_indicator_over_generic_unit_columns() -> None:
     )
 
     assert normalized.dimension_column_indexes[:4] == (4, 2, 0, 1)
-    assert 3 not in normalized.dimension_column_indexes
+    # Las columnas que propuso el modelo se conservan, después de las pedidas.
+    assert set(normalized.dimension_column_indexes) == {0, 1, 2, 3, 4, 5}
 
 
 def test_latest_lookup_orders_by_year_and_month_not_indicator() -> None:
@@ -1872,68 +1825,6 @@ def test_intent_topic_preserves_literal_user_question_for_retrieval() -> None:
     assert "homicidios" in normalized.topic
 
 
-def test_budget_snapshot_is_not_summed_across_periods() -> None:
-    budget_context = context().model_copy(
-        update={
-            "candidates": (
-                context()
-                .candidates[0]
-                .model_copy(
-                    update={
-                        "columns": (
-                            ColumnOption(
-                                index=0,
-                                field_name="descripci_n",
-                                display_name="Descripción",
-                                data_type=ColumnDataType.TEXT,
-                                pii_risk_level=PiiRiskLevel.LOW,
-                            ),
-                            ColumnOption(
-                                index=1,
-                                field_name="mes",
-                                display_name="Mes",
-                                data_type=ColumnDataType.TEXT,
-                                pii_risk_level=PiiRiskLevel.LOW,
-                            ),
-                            ColumnOption(
-                                index=2,
-                                field_name="apropiaci_n_vigente",
-                                display_name="Apropiación vigente",
-                                data_type=ColumnDataType.TEXT,
-                                pii_risk_level=PiiRiskLevel.LOW,
-                            ),
-                            ColumnOption(
-                                index=3,
-                                field_name="pagos",
-                                display_name="Pagos",
-                                data_type=ColumnDataType.TEXT,
-                                pii_risk_level=PiiRiskLevel.LOW,
-                            ),
-                        )
-                    }
-                ),
-            )
-        }
-    )
-    proposed = EnumeratedPlanSelection(
-        dataset_index=0,
-        operation=QueryOperation.SUM,
-        metrics=(MetricChoice(operation=QueryOperation.SUM, column_index=3),),
-    )
-
-    normalized = normalize_budget_snapshot(
-        proposed,
-        question="¿Cuál fue la ejecución presupuestal y cuánto se pagó?",
-        context=budget_context,
-    )
-
-    assert normalized.operation is QueryOperation.LOOKUP
-    assert normalized.metrics == ()
-    assert normalized.limit == 1
-    assert normalized.filters[0].values == ("Funcionamiento",)
-    assert normalized.order_by[0].direction is SortDirection.ASC
-
-
 @pytest.mark.parametrize(
     ("question", "expected"),
     [
@@ -1992,27 +1883,6 @@ def test_explicit_hour_narrows_the_datetime_filter(moment: str, start: str, end:
         context=_observation_context(),
     )
     assert [item.values for item in normalized.filters] == [(start,), (end,)]
-
-
-def test_lookup_normalizer_keeps_contains_phrase_from_question() -> None:
-    selection = EnumeratedPlanSelection(
-        dataset_index=0,
-        operation=QueryOperation.LOOKUP,
-        filters=(
-            FilterChoice(
-                column_index=0,
-                operator=FilterOperator.CONTAINS,
-                value_type=ScalarType.TEXT,
-                values=("agua potable",),
-            ),
-        ),
-    )
-    normalized = normalize_lookup_filters(
-        selection,
-        question="¿Qué proyectos mencionan agua potable?",
-        context=context(),
-    )
-    assert normalized.filters == selection.filters
 
 
 def test_value_listing_plan_is_distinct_and_omits_unrequested_identifiers() -> None:
@@ -2076,7 +1946,7 @@ def test_explicit_hour_also_applies_to_calendar_date_columns() -> None:
 
 
 def test_value_listing_keeps_requested_columns_within_group_by_limit() -> None:
-    names = ("codigo", "zona", "sede", "nivel", "grupo", "clase", "estado")
+    names = ("codigo", "zona", "sede", "nivel", "grupo", "clase", "tipo", "area", "estado")
     listing_context = EnumeratedPlanningContext(
         candidates=(
             DatasetOption(
@@ -2101,10 +1971,9 @@ def test_value_listing_keeps_requested_columns_within_group_by_limit() -> None:
         EnumeratedPlanSelection(
             dataset_index=0,
             operation=QueryOperation.LOOKUP,
-            dimension_column_indexes=(0, 1, 2, 3, 4, 5, 6),
+            dimension_column_indexes=(0, 1, 2, 3, 4, 5, 6, 7),
         ),
         question="¿Qué estados aparecen registrados?",
         context=listing_context,
     )
-    assert len(normalized.dimension_column_indexes) == 5
-    assert normalized.dimension_column_indexes[0] == 6
+    assert normalized.dimension_column_indexes == (0, 1, 2, 3, 4, 5, 6, 7)

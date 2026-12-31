@@ -38,7 +38,7 @@ from app.agent.deterministic_dependencies import (
     RuntimeLLMUsage,
     build_real_runtime_dependencies,
 )
-from app.agent.deterministic_graph import SupervisorBudgets
+from app.agent.deterministic_graph import SupervisorBudgets, SupervisorNode
 from app.agent.deterministic_pipeline import (
     DeterministicExecutionError,
     DeterministicPersistenceCancelled,
@@ -46,9 +46,11 @@ from app.agent.deterministic_pipeline import (
 )
 from app.agent.deterministic_runtime import (
     DeterministicRunCancelled,
+    DeterministicRuntimeResult,
     DeterministicToolInfrastructureError,
     RuntimeTraceEntry,
     SynthesisIntegrityError,
+    pending_exploration_filter,
     run_deterministic_agent,
 )
 from app.agent.durability import get_run, touch_run_heartbeat, write_terminal_event_once
@@ -81,6 +83,7 @@ from app.llm.factory import (
 )
 from app.quality.claim_labels import (
     build_presentation_warnings,
+    build_source_warning,
     fallback_dataset_topically_relevant,
     intent_relevance_tokens,
 )
@@ -364,6 +367,23 @@ def _accepted_candidate_index(trace: tuple[RuntimeTraceEntry, ...]) -> int | Non
     return None
 
 
+def _displaced_best_match(result: DeterministicRuntimeResult) -> tuple[str | None, str | None]:
+    """Dataset mejor clasificado que no llegó a responder y por qué se descartó."""
+
+    accepted = _accepted_candidate_index(result.trace)
+    if not accepted or not result.retrieval.candidates:
+        return None, None
+    reason = next(
+        (
+            entry.diagnostic_code
+            for entry in result.trace
+            if entry.node is SupervisorNode.SELECT_CANDIDATE and entry.diagnostic_code
+        ),
+        None,
+    )
+    return result.retrieval.candidates[0].item.name, reason
+
+
 async def execute_deterministic_agent_run_async(
     settings: Settings,
     run_id: uuid.UUID,
@@ -492,18 +512,7 @@ async def execute_deterministic_agent_run_async(
             original_explore = dependencies.explore
 
             async def explore_with_observability(profile, selection, explored, max_tool_calls):
-                explored_indexes = {item.column_index for item in explored}
-                target = next(
-                    (
-                        item
-                        for item in selection.filters
-                        if item.value_type is not None
-                        and item.value_type.value == "text"
-                        and item.values
-                        and item.column_index not in explored_indexes
-                    ),
-                    None,
-                )
+                target = pending_exploration_filter(selection, explored)
                 tool_input = {
                     "dataset_id": profile.option.dataset_id,
                     "column_index": target.column_index if target is not None else None,
@@ -784,6 +793,15 @@ async def execute_deterministic_agent_run_async(
                 # evidence[].quality.warnings_user. Vacía si no hay ninguna;
                 # nunca convierte por sí sola `completed` en `no_evidence`.
                 presentation_warnings = build_presentation_warnings(claims)
+            best_match_name, rejection_reason = _displaced_best_match(result)
+            source_warning = build_source_warning(
+                question=run.question,
+                evidence=persisted.evidence,
+                best_match_name=best_match_name,
+                rejection_reason=rejection_reason,
+            )
+            if source_warning is not None:
+                presentation_warnings.append(source_warning)
 
         final_answer = {
             "run_id": str(run_id),

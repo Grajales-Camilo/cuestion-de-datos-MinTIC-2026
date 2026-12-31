@@ -331,11 +331,24 @@ def _is_numeric(value: Any) -> bool:
 # una coincidencia numérica exacta con una cantidad real no relacionada, un
 # riesgo bajo y explícitamente distinto de "cualquier valor calza con
 # cualquier columna" (el diseño original revertido).
-def _row_matches(row: dict[str, Any], expected_value: dict[str, Any], tolerance: float) -> bool:
+def _row_matches(
+    row: dict[str, Any],
+    expected_value: dict[str, Any],
+    tolerance: float,
+    *,
+    margin: float = 0.0,
+) -> bool:
+    def allowed(key: str, expected: Any) -> float:
+        if not margin or not _is_numeric(expected) or _EXACT_KEY_RE.search(key):
+            return tolerance
+        return max(tolerance, margin * abs(float(expected)))
+
     remaining_row = dict(row)
     unresolved_metrics: dict[str, Any] = {}
     for key, expected in expected_value.items():
-        if key in remaining_row and _value_matches(remaining_row[key], expected, tolerance):
+        if key in remaining_row and _value_matches(
+            remaining_row[key], expected, allowed(key, expected)
+        ):
             del remaining_row[key]
             continue
         if not _is_numeric(expected):
@@ -349,7 +362,7 @@ def _row_matches(row: dict[str, Any], expected_value: dict[str, Any], tolerance:
         key: [
             column
             for column, value in remaining_row.items()
-            if _is_numeric(value) and _value_matches(value, expected, tolerance)
+            if _is_numeric(value) and _value_matches(value, expected, allowed(key, expected))
         ]
         for key, expected in unresolved_metrics.items()
     }
@@ -359,7 +372,33 @@ def _row_matches(row: dict[str, Any], expected_value: dict[str, Any], tolerance:
     return len(set(used_columns)) == len(used_columns)
 
 
-def _verify_expected_facts(case: GoldenCase, evidence: list[dict[str, Any]]) -> bool:
+#: Margen del diagnóstico `_near_miss_note`. No decide si un caso pasa: solo
+#: separa una cifra que pudo moverse por actualización de la fuente de una
+#: respuesta equivocada.
+NEAR_MISS_MARGIN = 0.05
+_EXACT_KEY_RE = re.compile(r"(?:^|_)(?:c_?o?_?d|codigo|id|nit|a_?o|anio|ano|vigencia|mes|dia)")
+
+
+def _near_miss_note(case: GoldenCase, evidence: list[dict[str, Any]], *, same_source: bool) -> str:
+    """Explica un fallo cercano sin aprobarlo; vacío si no hay ninguno."""
+
+    if not case.expected_facts:
+        return ""
+    if not same_source:
+        if _verify_expected_facts(case, evidence):
+            return " Los hechos esperados coinciden, pero en otra fuente (requiere revisión)."
+        return ""
+    if _verify_expected_facts(case, evidence, margin=NEAR_MISS_MARGIN):
+        return (
+            f" La cifra queda dentro del {NEAR_MISS_MARGIN:.0%} de la referencia: la fuente "
+            "pudo actualizarse (requiere revisión)."
+        )
+    return ""
+
+
+def _verify_expected_facts(
+    case: GoldenCase, evidence: list[dict[str, Any]], *, margin: float = 0.0
+) -> bool:
     """Valida cada `expected_fact` contra las filas crudas devueltas por T5 (pruebas.md §4.2).
 
     No sustituye el chequeo de `dataset_id`: además de acertar el dataset, la
@@ -383,7 +422,7 @@ def _verify_expected_facts(case: GoldenCase, evidence: list[dict[str, Any]]) -> 
     for fact in case.expected_facts:
         expected_value = fact.get("expected_value") or {}
         tolerance = float(fact.get("tolerance", 0) or 0)
-        if not any(_row_matches(row, expected_value, tolerance) for row in rows):
+        if not any(_row_matches(row, expected_value, tolerance, margin=margin) for row in rows):
             return False
     return True
 
@@ -465,11 +504,13 @@ def assess_case(
         if passed:
             reason = None
         elif not expected_hit:
-            reason = "No completó con un dataset esperado como evidencia."
+            reason = "No completó con un dataset esperado como evidencia." + _near_miss_note(
+                case, evidence, same_source=False
+            )
         else:
             reason = (
                 "El dataset esperado apareció pero expected_facts no coincide "
-                "(tolerancia excedida)."
+                "(tolerancia excedida)." + _near_miss_note(case, evidence, same_source=True)
             )
         return CaseAssessment(
             passed,

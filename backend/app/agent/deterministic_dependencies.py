@@ -25,12 +25,14 @@ from app.agent.deterministic_runtime import (
     DeterministicToolInfrastructureError,
     ExploredColumnValues,
     ProfiledCandidate,
+    pending_exploration_filter,
 )
 from app.agent.llm_contracts import (
     EnumeratedPlanSelection,
     GroundedSynthesis,
     IntentExtraction,
     QuantitativePlanSelection,
+    publishes_requested_measure,
     spanish_month_number,
 )
 from app.agent.multiquery_retrieval import retrieve_candidates_multiquery
@@ -360,8 +362,16 @@ def build_real_runtime_dependencies(
                         "tiene registros periódicos, selecciona determinísticamente el registro de "
                         "cierre mediante la columna temporal ordenada DESC y limit=1; no sumes "
                         "snapshots acumulados. Aplica los calificadores categóricos presentes en "
-                        "la intención y, para totales sectoriales, la categoría total o de "
-                        "funcionamiento que describa el registro agregado."
+                        "la intención y, si la fuente separa el total de sus componentes, usa la "
+                        "fila del total salvo que la pregunta pida un componente."
+                        + (
+                            " Esta fuente ya publica la medida pedida como columna: usa `lookup` "
+                            "si cada fila trae una cifra cerrada (un indicador, una tasa o un "
+                            "corte acumulado) y `sum` si cada fila es un evento o un parcial; "
+                            "nunca `count`. Aquí `operation` puede diferir de la intención."
+                            if publishes_requested_measure(intent.topic, context)
+                            else ""
+                        )
                         + (
                             " Puedes proponer textual_requests usando solo índices, filas, "
                             "operaciones y parámetros cerrados. Esa propuesta no certifica "
@@ -405,51 +415,43 @@ def build_real_runtime_dependencies(
         # cada una es una llamada real y debe respetar el saldo del supervisor.
         if max_tool_calls <= 0:
             raise ValueError("no queda presupuesto para explorar valores")
-        explored_indexes = {item.column_index for item in explored}
-        target = next(
-            (
-                item
-                for item in selection.filters
-                if item.value_type is not None
-                and item.value_type.value == "text"
-                and item.values
-                and item.column_index not in explored_indexes
-            ),
-            None,
-        )
+        target = pending_exploration_filter(selection, explored)
         if target is None:
             raise ValueError("el plan solicitó exploración sin filtro textual pendiente")
         column = profile.option.columns[target.column_index]
-        proposed = target.values[0]
-        terms = _exploration_terms(proposed, min(3, max_tool_calls), field_name=column.field_name)
-        output: dict[str, Any] = {"ok": True, "values": ()}
-        search_term = proposed
+        found: list[str] = []
+        search_term = target.values[0]
         calls = 0
-        for search_term in terms:
-            calls += 1
-            output = await explorar_valores(
-                {
-                    "dataset_id": profile.option.dataset_id,
-                    "columna": column.field_name,
-                    "termino_busqueda": search_term,
-                },
-                engine=engine,
-                http_client=http_client,
-                app_token=app_token,
-            )
-            if output.get("ok") is not True:
-                error = output.get("error", {})
-                code = str(error.get("code") or "EXPLORATION_ERROR")
-                message = str(error.get("message") or "falló explorar_valores")
-                if code in {"SOCRATA_TIMEOUT", "SOCRATA_ERROR"}:
-                    raise DeterministicToolInfrastructureError(code, message)
-                raise ValueError(message)
-            if output.get("values"):
-                break
+        for proposed in target.values:
+            remaining = max_tool_calls - calls
+            for search_term in _exploration_terms(
+                proposed, min(3, remaining), field_name=column.field_name
+            ):
+                calls += 1
+                output = await explorar_valores(
+                    {
+                        "dataset_id": profile.option.dataset_id,
+                        "columna": column.field_name,
+                        "termino_busqueda": search_term,
+                    },
+                    engine=engine,
+                    http_client=http_client,
+                    app_token=app_token,
+                )
+                if output.get("ok") is not True:
+                    error = output.get("error", {})
+                    code = str(error.get("code") or "EXPLORATION_ERROR")
+                    message = str(error.get("message") or "falló explorar_valores")
+                    if code in {"SOCRATA_TIMEOUT", "SOCRATA_ERROR"}:
+                        raise DeterministicToolInfrastructureError(code, message)
+                    raise ValueError(message)
+                if output.get("values"):
+                    found.extend(str(value) for value in output["values"])
+                    break
         return ExploredColumnValues(
             column_index=target.column_index,
             search_term=search_term,
-            values=tuple(str(value) for value in output.get("values", ())),
+            values=tuple(dict.fromkeys(found)),
             tool_calls=calls,
         )
 

@@ -148,7 +148,7 @@ Ejecuta la consulta final contra la SODA API (RF-207). **Única herramienta que 
 8. **Política `medium`:** si cualquier columna/dataset es `pii_risk_level="medium"`, el `SELECT` debe contener solo agregados y dimensiones no identificantes, incluir `count(*)` o agregado equivalente, y T6 verificará `aggregation_min_count >= 5` por fila. Sin eso ⇒ `PII_AGGREGATION_REQUIRED`.
 9. **Límites de filas y desplazamiento:** sin `LIMIT` se inyecta `LIMIT 1000`; `LIMIT > 1000` se reduce a 1000; `OFFSET > 5000` se rechaza.
 10. **Alias y literales:** alias permitidos solo en `SELECT` para expresiones/agregados y deben resolverse al validar `ORDER BY`; literales permitidos: strings escapados, números, booleanos y fechas ISO.
-11. **Complejidad máxima:** ≤ 15 condiciones en `WHERE`, ≤ 5 columnas de agrupación, sin subconsultas anidadas.
+11. **Complejidad máxima:** ≤ 15 condiciones en `WHERE`, ≤ 8 columnas de agrupación, sin subconsultas anidadas.
 12. **Canonicalización:** antes de persistir, la consulta se serializa en forma canónica (cláusulas en orden estándar, columnas validadas, `LIMIT` explícito, espacios y mayúsculas normalizados, alias resueltos).
 13. **Defensa en profundidad (complementaria):** lista negra `INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|GRANT|;` como segundo cinturón tras el parseo.
 

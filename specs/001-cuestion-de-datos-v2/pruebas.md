@@ -46,7 +46,7 @@ No se define un `addopts` global que excluya integración, para no impedir accid
 - Acepta `SELECT` simples, con `GROUP BY`, `ORDER BY` y funciones de la lista blanca.
 - Rechaza por estructura: sentencias múltiples, subconsultas anidadas, `SELECT *`, `OFFSET > 5000`, cláusulas fuera de la lista blanca, funciones no permitidas, alias no resolubles en `ORDER BY`, literales fuera del subconjunto permitido y construcciones no reconocidas por la gramática restringida de `app/tools/soql_parser.py`.
 - Rechaza `SOQL_UNKNOWN_COLUMN` cuando una columna no existe en `catalog_columns` del dataset (y devuelve las válidas).
-- Rechaza por complejidad: > 15 condiciones o > 5 columnas de agrupación.
+- Rechaza por complejidad: > 15 condiciones o > 8 columnas de agrupación.
 - Defensa en profundidad: `DELETE`, `DROP`, `UPDATE`, `;` bloqueados aunque el parser fallara.
 - Inyecta `LIMIT 1000` cuando falta; reduce `LIMIT 50000` a 1000.
 - Sanitiza términos con `'`, `%`, `_` en `explorar_valores`.

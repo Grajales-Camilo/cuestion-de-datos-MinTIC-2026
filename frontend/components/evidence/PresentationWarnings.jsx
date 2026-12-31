@@ -13,10 +13,21 @@ export function PresentationWarnings({ warnings }) {
   if (list.length === 0) return null;
 
   return (
+    <>
+      <WarningBlock title="Revisa la fuente de esta respuesta" list={list.filter((warning) => !warning.claim_id)} />
+      <WarningBlock title="Advertencia sobre esta cifra" list={list.filter((warning) => warning.claim_id)} />
+    </>
+  );
+}
+
+function WarningBlock({ title, list }) {
+  if (list.length === 0) return null;
+
+  return (
     <div className="flex flex-col gap-cdt-1 rounded-cdt-md bg-cdt-blue-50 p-cdt-3">
       <div className="flex items-center gap-cdt-1">
         <AlertTriangle className="h-4 w-4 text-cdt-warning" aria-hidden="true" focusable="false" />
-        <span className="text-cdt-xs font-cdt-bold text-cdt-slate-900">Advertencia sobre esta cifra</span>
+        <span className="text-cdt-xs font-cdt-bold text-cdt-slate-900">{title}</span>
       </div>
       <ul className="flex flex-col gap-cdt-1 text-cdt-sm text-cdt-slate-900">
         {list.map((warning, index) => (
