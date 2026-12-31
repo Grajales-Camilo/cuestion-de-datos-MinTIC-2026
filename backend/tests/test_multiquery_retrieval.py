@@ -207,3 +207,53 @@ async def test_structural_gender_columns_outrank_generic_plant_dataset() -> None
     result = await retrieve_candidates_multiquery(intent, searcher=structural_searcher)
 
     assert result.candidates[0].item.dataset_id == "gender-1"
+
+
+@pytest.mark.asyncio
+async def test_shared_connectors_do_not_outrank_a_real_topic_match() -> None:
+    """T-617 (pilot-002): "de"/"la"/"por" sumaban 0.26 cada uno, así que un
+    título largo de otro tema superaba al único que comparte el tema."""
+
+    intent = IntentExtraction(
+        topic="¿Cuántos homicidios se registraron por municipio en la región de la costa?",
+        operation=QueryOperation.COUNT,
+    )
+
+    async def searcher(query: str, k: int) -> CatalogSearchSummary:
+        del k
+        return CatalogSearchSummary(
+            query=query,
+            results=[
+                _item(
+                    "generic-1",
+                    0.72,
+                    name="Registro de la entrega por parte de la entidad en salud",
+                ),
+                _item("homicide", 0.70, name="HOMICIDIO"),
+            ],
+        )
+
+    result = await retrieve_candidates_multiquery(intent, searcher=searcher)
+
+    assert result.candidates[0].item.dataset_id == "homicide"
+
+
+@pytest.mark.asyncio
+async def test_connectors_alone_leave_the_semantic_order_untouched() -> None:
+    intent = IntentExtraction(
+        topic="calidad del agua en la ciudad", operation=QueryOperation.LOOKUP
+    )
+
+    async def searcher(query: str, k: int) -> CatalogSearchSummary:
+        del k
+        return CatalogSearchSummary(
+            query=query,
+            results=[
+                _item("closest", 0.75, name="IRCA"),
+                _item("wordy", 0.70, name="Entrega del subsidio en la zona rural"),
+            ],
+        )
+
+    result = await retrieve_candidates_multiquery(intent, searcher=searcher)
+
+    assert [c.item.dataset_id for c in result.candidates] == ["closest", "wordy"]

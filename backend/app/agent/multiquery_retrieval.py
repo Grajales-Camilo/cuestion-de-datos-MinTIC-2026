@@ -14,6 +14,7 @@ from dataclasses import dataclass
 
 from app.agent.llm_contracts import IntentExtraction
 from app.catalog.search import CatalogSearchItem, CatalogSearchSummary
+from app.quality.claim_labels import STOPWORDS
 
 CatalogSearcher = Callable[[str, int], Awaitable[CatalogSearchSummary]]
 
@@ -78,9 +79,16 @@ def _candidate_score(item: CatalogSearchItem, *, rank: int, matches: int) -> flo
 
 
 def _explicit_intent_boost(item: CatalogSearchItem, intent: IntentExtraction) -> float:
+    """Premia el vocabulario que comparten la intención y el dataset (RF-302).
+
+    Los conectores ("de", "la", "por"...) no cuentan: casi todo título en
+    español los contiene, así que sumaban puntos a datasets de otro tema y
+    podían agotar el tope antes que una coincidencia real (T-617, pilot-002).
+    """
+
     def tokens(value: str) -> set[str]:
         plain = unicodedata.normalize("NFKD", value.casefold()).encode("ascii", "ignore").decode()
-        observed = set(re.findall(r"[a-z0-9]+", plain))
+        observed = set(re.findall(r"[a-z0-9]+", plain)) - STOPWORDS
         return {
             token[:-1] if token.endswith("s") and len(token) > 4 else token
             for token in observed
