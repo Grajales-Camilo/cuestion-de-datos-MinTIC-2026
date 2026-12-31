@@ -49,7 +49,8 @@ al retirar esos módulos.
 ## Requisitos locales
 
 - Windows 11 y PowerShell 7, o un entorno compatible.
-- Node.js 20 o superior. CI usa Node 20.
+- Node.js 24, la versión que usan CI y Vercel (`engines.node` en
+  `package.json`).
 - npm y el `package-lock.json` del repositorio.
 - Para integración real: backend local determinista y PostgreSQL según el
   `quickstart.md` del paquete de especificaciones.

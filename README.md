@@ -179,7 +179,7 @@ La fuente normativa empieza en [`specs/constitution.md`](specs/constitution.md).
 - Windows 11 y PowerShell 7, o un entorno equivalente.
 - Docker Desktop para PostgreSQL local.
 - Python compatible con [`backend/pyproject.toml`](backend/pyproject.toml) y `uv`.
-- Node.js 20 o superior y npm.
+- Node.js 24 y npm.
 - Claves propias configuradas únicamente en archivos `.env` no versionados.
 
 ### Base de datos
