@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -84,6 +85,9 @@ class DeterministicExecutionResult:
     claims: ClaimsBuildResult
     textual_facts: tuple[PreparedTextualFact, ...] = ()
     textual_rejections: tuple[TextualRejection, ...] = ()
+    #: La lista de valores salió de una página llena sin agrupar: es cierta,
+    #: pero puede faltar alguno y el usuario debe saberlo.
+    partial_listing: bool = False
 
 
 @dataclass(frozen=True)
@@ -184,6 +188,9 @@ def _distinct_lookup_row_indexes(
     return tuple(kept)
 
 
+_LEADING_ZERO_RE = re.compile(r"^0\d+$")
+
+
 def _claim_specs(
     plan: ValidatedQueryPlan, rendered: RenderedQuery, rows: tuple[dict, ...]
 ) -> tuple[ClaimSpec, ...]:
@@ -202,6 +209,9 @@ def _claim_specs(
             strict=True,
         )
         if is_identifier_field_name(dimension.field_name)
+        # "05" es un código aunque la columna no lo declare: como cifra
+        # perdería el cero.
+        or any(_LEADING_ZERO_RE.match(str(row.get(alias))) for row in rows)
     }
     row_indexes = (
         _distinct_lookup_row_indexes(rows, rendered.dimension_aliases)
@@ -225,7 +235,9 @@ def _claim_specs(
     return tuple(specs)
 
 
-_DISTINCT_COUNT_VALUE_TOKENS = frozenset({"distinto", "distinta", "distintos", "distintas"})
+_DISTINCT_COUNT_VALUE_TOKENS = frozenset(
+    {"distinto", "distinta", "distintos", "distintas", "diferentes"}
+)
 _DISTINCT_COUNT_QUANTITY_TOKENS = frozenset({"cuanto", "cuanta", "cuantos", "cuantas"})
 
 
@@ -253,6 +265,9 @@ def _distinct_count_specs(
     """
 
     if plan.operation is not QueryOperation.COUNT or not plan.dimensions or not rows:
+        return ()
+    if len(rows) >= plan.limit:
+        # Una página llena no permite afirmar cuántos valores hay.
         return ()
     tokens = intent_relevance_tokens(plan.purpose, ())
     if not (tokens & _DISTINCT_COUNT_VALUE_TOKENS and tokens & _DISTINCT_COUNT_QUANTITY_TOKENS):
@@ -579,9 +594,10 @@ def _prepare_value_listing_facts(
 ) -> tuple[tuple[PreparedTextualFact, ...], tuple[TextualRejection, ...]]:
     """Deriva el conjunto completo de valores de cada columna solicitada.
 
-    Solo se llama cuando la consulta distinta no llenó la página, así que el
-    conjunto está completo. Una columna que excede el máximo de valores de
-    ``canonical_text_set`` se rechaza; nunca se recorta en silencio.
+    El conjunto está completo salvo en el reintento sin agrupar que llena la
+    página, que la corrida marca con ``partial_listing``. Una columna que
+    excede el máximo de valores de ``canonical_text_set`` se rechaza; nunca se
+    recorta en silencio.
     """
 
     requested_tokens = intent_relevance_tokens(plan.purpose, ())
@@ -661,7 +677,7 @@ def _prepare_single_row_textual_fallback(
 
     if plan.textual_requests or not rows:
         return (), ()
-    if plan.distinct and len(rows) < plan.limit:
+    if plan.distinct and (len(rows) < plan.limit or not plan.grouped):
         return _prepare_value_listing_facts(
             plan, rendered, canonical_soql=canonical_soql, rows=rows
         )
@@ -791,20 +807,13 @@ async def execute_validated_plan(
             "UNFILTERED_LOOKUP_TRUNCATED: la consulta no filtra y supera el límite de filas",
             tool_output=output,
         )
-    if plan.distinct and not plan.grouped and len(rows) >= plan.limit:
-        # Sin agrupar, una página llena puede omitir valores: presentarla como
-        # la lista pedida sería una respuesta incompleta sin advertirlo.
-        raise DeterministicExecutionError(
-            "VALUE_LISTING_TRUNCATED: no fue posible obtener la lista completa de valores",
-            tool_output=output,
-        )
     claims = build_claims(
         EvidenceContext(
             dataset_id=rendered.dataset_id,
             canonical_soql=canonical_soql,
             rows=rows,
         ),
-        (*_claim_specs(plan, rendered, rows), *_distinct_count_specs(plan, rendered, rows)),
+        (*_distinct_count_specs(plan, rendered, rows), *_claim_specs(plan, rendered, rows)),
     )
     textual_facts: tuple[PreparedTextualFact, ...] = ()
     textual_rejections: tuple[TextualRejection, ...] = ()
@@ -867,6 +876,7 @@ async def execute_validated_plan(
         claims=claims,
         textual_facts=textual_facts,
         textual_rejections=textual_rejections,
+        partial_listing=plan.distinct and not plan.grouped and len(rows) >= plan.limit,
     )
 
 

@@ -36,15 +36,18 @@ from app.agent.llm_contracts import (
     materialize_query_plan,
     normalize_aggregate_intent,
     normalize_direct_quantity_lookup,
+    normalize_distinct_count,
     normalize_explicit_date_filter,
     normalize_extremum_sort_target,
     normalize_intent_for_observed_schema,
     normalize_lookup_output_columns,
     normalize_lookup_total_column,
+    normalize_missing_entity_filter,
     normalize_ranked_aggregate,
     normalize_sort_references,
     normalize_source_observation_cutoff_filters,
     normalize_system_owned_operation,
+    normalize_temporal_literals,
     normalize_temporal_year_filters,
     resolve_planned_operation,
     spanish_month_number,
@@ -75,6 +78,7 @@ from app.quality.claim_labels import (
 from app.quality.claims import BuiltClaim, ClaimsBuildResult
 from app.quality.grounded_facts import GroundedSynthesisPlan
 from app.quality.grounded_synthesis import AllowedGroundedFacts
+from app.tools.soql_parser import MAX_LIMIT
 
 
 class SynthesisIntegrityError(ValueError):
@@ -777,6 +781,18 @@ async def run_deterministic_agent(
                 validation_error = None
                 repairs = 0
                 continue
+            if profile.schema.eligibility_status != "eligible":
+                # El validador lo rechazaría igual, pero después de gastar una
+                # llamada al modelo en planear sobre una fuente no consultable.
+                reason = PlanValidationCode.DATASET_NOT_ELIGIBLE.value
+                _replace_status(candidates, current, CandidateStatus.REJECTED, reason=reason)
+                pending_rejection_reason = reason
+                current = None
+                profile = selection = validated = execution = None
+                explored = ()
+                validation_error = None
+                repairs = 0
+                continue
             # Se parte siempre de la intención original: lo que aportó el
             # esquema de un candidato descartado no vale para el siguiente.
             candidate_intent = normalize_intent_for_observed_schema(
@@ -806,6 +822,7 @@ async def run_deterministic_agent(
             # Las reglas siguientes agregan columnas: el orden se resuelve
             # antes, mientras sus posiciones son las que propuso el modelo.
             selection = normalize_sort_references(selection, profile.context)
+            selection = normalize_temporal_literals(selection)
             selection = normalize_direct_quantity_lookup(
                 selection,
                 question=question,
@@ -842,6 +859,16 @@ async def run_deterministic_agent(
                 context=profile.context,
             )
             selection = normalize_temporal_year_filters(selection, profile.context)
+            selection = normalize_distinct_count(
+                selection,
+                question=question,
+                context=profile.context,
+            )
+            selection = normalize_missing_entity_filter(
+                selection,
+                intent=intent,
+                context=profile.context,
+            )
             selection = _normalize_explored_filter_values(selection, explored)
             if _requires_exploration(selection, explored):
                 validated = None
@@ -964,7 +991,9 @@ async def run_deterministic_agent(
                     # Agrupar puede agotar el tiempo en datasets masivos. Se
                     # repite sin agrupar, como otra consulta del presupuesto,
                     # en vez de descartar el dataset correcto.
-                    validated = validated.model_copy(update={"grouped": False})
+                    validated = validated.model_copy(
+                        update={"grouped": False, "limit": MAX_LIMIT}
+                    )
                     continue
                 _replace_status(
                     candidates,

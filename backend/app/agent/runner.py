@@ -802,6 +802,19 @@ async def execute_deterministic_agent_run_async(
             )
             if source_warning is not None:
                 presentation_warnings.append(source_warning)
+            if result.execution is not None and result.execution.partial_listing:
+                presentation_warnings.append(
+                    {
+                        "claim_id": None,
+                        "evidence_id": persisted.evidence.get("evidence_id"),
+                        "code": "PARTIAL_LISTING",
+                        "message_user": (
+                            "La fuente tardó demasiado en agrupar sus registros. Esta lista sale "
+                            "de una parte de ellos: los valores son correctos, pero puede faltar "
+                            "alguno."
+                        ),
+                    }
+                )
 
         final_answer = {
             "run_id": str(run_id),

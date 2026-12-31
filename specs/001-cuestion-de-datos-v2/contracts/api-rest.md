@@ -281,9 +281,10 @@ porque sigue siendo útil y verificable, RF-211):
 - `code` es un identificador tipado extensible (no enum cerrado en este
   contrato). Valores definidos: `AMBIGUOUS_LABEL` (una cifra sin etiqueta
   verificable), `ALTERNATE_SOURCE` (respondió una fuente distinta de la que
-  mejor coincidía con la pregunta) y `REQUESTED_SOURCE_NOT_CONFIRMED` (la
-  pregunta nombra un publicador que no se pudo confirmar en la fuente usada).
-  Los dos últimos describen la evidencia completa: llevan `claim_id=null` y
+  mejor coincidía con la pregunta), `REQUESTED_SOURCE_NOT_CONFIRMED` (la
+  pregunta nombra un publicador o registro que no se pudo confirmar en la
+  fuente usada) y `PARTIAL_LISTING` (la lista sale de una parte de los
+  registros y puede faltar algún valor). Los tres últimos describen la evidencia completa: llevan `claim_id=null` y
   `evidence_id` con la evidencia a la que se refieren.
   `message_user` sigue el mismo estándar que `quality.warnings_user`
   (Art. V.5): español claro, sin nombres técnicos de checks.

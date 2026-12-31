@@ -30,7 +30,7 @@ from app.agent.query_plan import (
 )
 from app.quality.claim_labels import label_grounded_in_text
 from app.quality.claims import BuiltClaim, find_orphan_figures
-from app.tools.soql_parser import MAX_GROUP_BY_COLUMNS
+from app.tools.soql_parser import MAX_GROUP_BY_COLUMNS, MAX_LIMIT
 
 
 class _LLMOutput(BaseModel):
@@ -305,6 +305,29 @@ _SPANISH_MONTHS = {
 }
 
 
+_CLOCK_RE = re.compile(r"^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}")
+
+
+def normalize_temporal_literals(selection: EnumeratedPlanSelection) -> EnumeratedPlanSelection:
+    """Declara como DATETIME las fechas que el modelo escribió con hora.
+
+    Rechazarlas por el tipo hacía que la reparación quitara la hora y se
+    respondiera con otra medición del mismo día.
+    """
+
+    return selection.model_copy(
+        update={
+            "filters": tuple(
+                item.model_copy(update={"value_type": ScalarType.DATETIME})
+                if item.value_type is ScalarType.DATE
+                and any(_CLOCK_RE.match(value) for value in item.values)
+                else item
+                for item in selection.filters
+            )
+        }
+    )
+
+
 def normalize_explicit_date_filter(
     selection: EnumeratedPlanSelection,
     *,
@@ -333,8 +356,24 @@ def normalize_explicit_date_filter(
         if column.data_type in {ColumnDataType.DATE, ColumnDataType.DATETIME}
     ]
     temporal_indexes = {column.index for column in temporal}
-    if not temporal or any(item.column_index in temporal_indexes for item in selection.filters):
+    proposed = [item for item in selection.filters if item.column_index in temporal_indexes]
+    if not temporal:
         return selection
+    if proposed:
+        clock = f"{int(hour):02d}:{minute}" if hour is not None else None
+        if clock is None or any(clock in value for item in proposed for value in item.values):
+            return selection
+        # La pregunta fija la hora y el plan solo filtra el día: se precisa.
+        temporal = [column for column in temporal if column.index == proposed[0].column_index]
+        selection = selection.model_copy(
+            update={
+                "filters": tuple(
+                    item
+                    for item in selection.filters
+                    if item.column_index != proposed[0].column_index
+                )
+            }
+        )
     question_words = _semantic_tokens(question)
 
     def score(column: ColumnOption) -> tuple[int, int]:
@@ -1398,6 +1437,144 @@ def _filter_unambiguously_grounds_entity(entity: str, values: tuple[str, ...]) -
     return bool(values) and all(_entity_grounded_in_value(entity, value) for value in values)
 
 
+def _contains_names_entity(entity: str, value: str, column: ColumnOption) -> bool:
+    value_tokens = _semantic_tokens(value)
+    declared = _semantic_tokens(f"{column.field_name} {column.display_name}")
+    return (
+        bool(value_tokens - _GENERIC_ENTITY_TOKENS - declared)
+        and _semantic_tokens(entity) - declared <= value_tokens
+    )
+
+
+def _entity_identified_by_question_code(
+    plan: QueryPlan, question: str, columns: tuple[ColumnOption, ...]
+) -> bool:
+    """Acepta el código de la entidad que la propia pregunta escribe.
+
+    "la empresa 82, ACUEDUCTO..." queda identificada por `id_empresa = 82`;
+    exigir además el nombre descartaba la consulta correcta. Todos los filtros
+    de entidad deben ser códigos así: uno con otro nombre sigue siendo ambiguo.
+    """
+
+    question_tokens = _semantic_tokens(question)
+    entity_filters = [
+        item
+        for item in plan.filters
+        if _is_entity_designating_column(
+            columns[item.column.column_index].field_name,
+            columns[item.column.column_index].display_name,
+        )
+    ]
+    return bool(entity_filters) and all(
+        item.operator is FilterOperator.EQ
+        and any(character.isdigit() for character in item.values[0].value)
+        and _semantic_tokens(item.values[0].value) <= question_tokens
+        and _is_identifier_designating_column(
+            columns[item.column.column_index].field_name,
+            columns[item.column.column_index].display_name,
+        )
+        for item in entity_filters
+    )
+
+
+def normalize_missing_entity_filter(
+    selection: EnumeratedPlanSelection,
+    *,
+    intent: IntentExtraction,
+    context: EnumeratedPlanningContext,
+) -> EnumeratedPlanSelection:
+    """Agrega el filtro de entidad que el plan omitió, si la fuente lo admite.
+
+    Solo cuando ningún filtro nombra la entidad y hay una única columna de
+    texto que la designa. La exploración confirma después que el valor existe.
+    """
+
+    entity = (intent.entity or "").strip()
+    if not entity or selection.dataset_index >= len(context.candidates):
+        return selection
+    columns = context.candidates[selection.dataset_index].columns
+    entity_columns = [
+        column
+        for column in columns
+        if _is_entity_designating_column(column.field_name, column.display_name)
+        and not _is_identifier_designating_column(column.field_name, column.display_name)
+        and column.data_type is ColumnDataType.TEXT
+    ]
+    if len(entity_columns) != 1:
+        return selection
+    entity_tokens = _semantic_tokens(entity)
+    filtered = {item.column_index for item in selection.filters}
+    if any(
+        _is_entity_designating_column(columns[index].field_name, columns[index].display_name)
+        for index in filtered
+        if index < len(columns)
+    ) or any(
+        entity_tokens & _semantic_tokens(value) - _GENERIC_ENTITY_TOKENS
+        for item in selection.filters
+        for value in item.values
+    ):
+        return selection
+    return selection.model_copy(
+        update={
+            "filters": (
+                *selection.filters,
+                FilterChoice(
+                    column_index=entity_columns[0].index,
+                    operator=FilterOperator.EQ,
+                    value_type=ScalarType.TEXT,
+                    values=(entity,),
+                ),
+            )
+        }
+    )
+
+
+_DISTINCT_COUNT_RE = re.compile(
+    r"\bcuant[oa]s\s+([a-z]{4,})\b[^.?!]*\b(?:distint|diferent)[oa]s\b"
+    r"|\bcuant[oa]s\s+(?:distint|diferent)[oa]s\s+([a-z]{4,})\b"
+)
+
+
+def normalize_distinct_count(
+    selection: EnumeratedPlanSelection,
+    *,
+    question: str,
+    context: EnumeratedPlanningContext,
+) -> EnumeratedPlanSelection:
+    """Agrupa por el elemento contado cuando la pregunta pide los distintos.
+
+    COUNT cuenta registros: sin agrupar por la estación, "¿cuántas estaciones
+    distintas...?" respondía cuántas filas hay. Prefiere el código sobre el
+    nombre, que puede repetirse.
+    """
+
+    if selection.operation is not QueryOperation.COUNT:
+        return selection
+    match = _DISTINCT_COUNT_RE.search(_normalized_phrase(question))
+    if match is None or selection.dataset_index >= len(context.candidates):
+        return selection
+    if selection.dimension_column_indexes:
+        return selection.model_copy(update={"limit": MAX_LIMIT})
+    noun = _semantic_tokens(match.group(1) or match.group(2))
+    matching = [
+        column
+        for column in context.candidates[selection.dataset_index].columns
+        if noun & _semantic_tokens(f"{column.field_name} {column.display_name}")
+    ]
+    if not matching:
+        return selection
+    counted = min(
+        matching,
+        key=lambda column: (
+            not _is_identifier_designating_column(column.field_name, column.display_name),
+            column.index,
+        ),
+    )
+    return selection.model_copy(
+        update={"dimension_column_indexes": (counted.index,), "limit": MAX_LIMIT}
+    )
+
+
 def _require_entity_constraint_preserved(
     plan: QueryPlan,
     *,
@@ -1436,12 +1613,20 @@ def _require_entity_constraint_preserved(
         return
     # `contains` solo ancla la entidad si su texto la nombra completa: uno más
     # corto ("Justicia") dejaría pasar otras entidades.
+    # La palabra que ya declara la columna ("sector") no hace falta en el valor.
     if any(
         item.operator is FilterOperator.CONTAINS
         and item.values
-        and all(_semantic_tokens(entity) <= _semantic_tokens(value.value) for value in item.values)
+        and all(
+            _contains_names_entity(
+                entity, value.value, candidate.columns[item.column.column_index]
+            )
+            for value in item.values
+        )
         for item in plan.filters
     ):
+        return
+    if _entity_identified_by_question_code(plan, intent.topic, candidate.columns):
         return
     grounded_filters = [
         item for item in plan.filters if item.operator in {FilterOperator.EQ, FilterOperator.IN}

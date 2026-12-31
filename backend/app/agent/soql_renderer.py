@@ -21,6 +21,7 @@ from app.agent.query_plan import (
     SortDirection,
     SortTargetKind,
 )
+from app.tools.explorar_valores import accent_tolerant_like
 
 _IDENTIFIER = re.compile(r"^[a-z_][a-z0-9_]*$")
 
@@ -103,8 +104,7 @@ def _filter(item: ValidatedFilter) -> str:
     if item.operator is FilterOperator.BETWEEN:
         return f"({column} >= {values[0]} and {column} <= {values[1]})"
     if item.operator is FilterOperator.CONTAINS:
-        # QueryPlan ya rechazó los comodines de LIKE: el valor es literal.
-        needle = item.values[0].value.replace("'", "''")
+        needle = accent_tolerant_like(item.values[0].value)
         return f"upper({column}) like upper('%{needle}%')"
     if item.operator is FilterOperator.IS_NULL:
         return f"{column} is null"

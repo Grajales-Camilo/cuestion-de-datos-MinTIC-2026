@@ -7,6 +7,8 @@ esquemas y preguntas son sintéticos y ajenos a la suite golden.
 
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from app.agent.deterministic_runtime import (
@@ -25,6 +27,10 @@ from app.agent.llm_contracts import (
     MetricChoice,
     SortChoice,
     materialize_query_plan,
+    normalize_distinct_count,
+    normalize_explicit_date_filter,
+    normalize_missing_entity_filter,
+    normalize_temporal_literals,
     requested_top_n,
     superlative_direction,
 )
@@ -41,6 +47,7 @@ from app.agent.query_plan import (
     EnumeratedPlanningContext,
 )
 from app.quality.claim_labels import build_source_warning
+from app.tools.explorar_valores import accent_tolerant_like
 
 COLUMNS = {
     "a_o": "number",
@@ -376,6 +383,7 @@ EVIDENCE = {
         ("¿Cuántos casos hubo según el IDEAM?", None, None, "REQUESTED_SOURCE_NOT_CONFIRMED"),
         ("¿Cuántos casos hubo?", "Otra", "SOCRATA_TIMEOUT", "ALTERNATE_SOURCE"),
         ("¿Cuántos casos hubo?", "Otra", "PII_BLOCKED", "ALTERNATE_SOURCE"),
+        ("¿Cuántos casos hubo?", "Otra", "EXPLORATION_NO_VALUES", None),
     ],
 )
 def test_source_warning(question, best, reason, code) -> None:
@@ -388,3 +396,208 @@ def test_source_warning(question, best, reason, code) -> None:
         assert "Homicidios" in warning["message_user"]
     if reason == "PII_BLOCKED":
         assert "«Otra»" not in warning["message_user"]
+
+
+def test_a_date_written_with_time_keeps_the_time() -> None:
+    selection = _lookup_by_date("2024-03-05 14:20:00")
+    literal = normalize_temporal_literals(selection).filters[0]
+    assert literal.value_type.value == "datetime" and literal.values == ("2024-03-05 14:20:00",)
+
+
+@pytest.mark.parametrize(
+    ("clock", "operators"), [("a las 14:20", ["gte", "lt"]), ("en la tarde", ["eq"])]
+)
+def test_explicit_clock_time_narrows_a_whole_day_filter(clock, operators) -> None:
+    normalized = normalize_explicit_date_filter(
+        _lookup_by_date("2024-03-05"),
+        question=f"¿Qué nivel registró la boya el 5 de marzo de 2024 {clock}?",
+        context=DATED_CONTEXT,
+    )
+    assert [item.operator.value for item in normalized.filters] == operators
+    if len(operators) == 2:
+        assert normalized.filters[0].values == ("2024-03-05T14:20:00",)
+
+
+DATED_CONTEXT = EnumeratedPlanningContext(
+    candidates=(
+        DatasetOption(
+            index=0,
+            dataset_id="boya-0001",
+            title="Niveles",
+            publisher="Entidad sintética",
+            columns=(
+                ColumnOption(
+                    index=0,
+                    field_name="fecha",
+                    display_name="Fecha",
+                    data_type="date",
+                    pii_risk_level="low",
+                ),
+            ),
+        ),
+    )
+)
+
+
+def _lookup_by_date(value: str) -> EnumeratedPlanSelection:
+    return EnumeratedPlanSelection(
+        dataset_index=0,
+        operation="lookup",
+        dimension_column_indexes=(0,),
+        filters=(
+            FilterChoice(column_index=0, operator="eq", value_type="date", values=(value,)),
+        ),
+    )
+
+
+def _materialize(filters, *, topic="q", entity):
+    return materialize_query_plan(
+        _sum(filters=filters),
+        intent=IntentExtraction(topic=topic, operation="sum", entity=entity),
+        context=EnumeratedPlanningContext(candidates=(_profile().option,)),
+    )
+
+
+def test_word_already_declared_by_the_column_is_not_required_in_the_value() -> None:
+    assert _materialize((_filter("puerto", "contains", "Tumaco"),), entity="puerto Tumaco").filters
+    with pytest.raises(ValueError, match="entidad"):
+        _materialize((_filter("barco", "contains", "Tumaco"),), entity="puerto Tumaco")
+
+
+@pytest.mark.parametrize(("code", "accepted"), [("82", True), ("83", False)])
+def test_entity_code_written_in_the_question_identifies_it(code, accepted) -> None:
+    option = DatasetOption(
+        index=0,
+        dataset_id="code-0001",
+        title="Empresas",
+        publisher="Entidad sintética",
+        columns=(
+            ColumnOption(
+                index=0,
+                field_name="id_empresa",
+                display_name="Id empresa",
+                data_type="number",
+                pii_risk_level="low",
+            ),
+        ),
+    )
+    selection = EnumeratedPlanSelection(
+        dataset_index=0,
+        operation="lookup",
+        dimension_column_indexes=(0,),
+        filters=(FilterChoice(column_index=0, operator="eq", value_type="number", values=(code,)),),
+    )
+
+    def materialize():
+        return materialize_query_plan(
+            selection,
+            intent=IntentExtraction(
+                topic="¿Qué registro tiene la empresa 82, NAVIERA DEL SUR?",
+                operation="lookup",
+                entity="NAVIERA DEL SUR",
+            ),
+            context=EnumeratedPlanningContext(candidates=(option,)),
+        )
+
+    if accepted:
+        assert materialize().filters
+    else:
+        with pytest.raises(ValueError, match="entidad"):
+            materialize()
+
+
+def test_omitted_entity_filter_is_added_but_never_replaces_another() -> None:
+    context = EnumeratedPlanningContext(candidates=(_profile().option,))
+    intent = IntentExtraction(topic="q", operation="sum", entity="Naviera del Sur")
+
+    def values(*filters):
+        completed = normalize_missing_entity_filter(
+            _sum(filters=filters), intent=intent, context=context
+        )
+        return [(item.column_index, item.values[0]) for item in completed.filters]
+
+    assert values() == [(INDEX["entidad"], "Naviera del Sur")]
+    assert values(_filter("entidad", "eq", "Otra")) == [(INDEX["entidad"], "Otra")]
+    assert values(_filter("barco", "eq", "Naviera Sur")) == [(INDEX["barco"], "Naviera Sur")]
+
+
+@pytest.mark.parametrize(
+    ("question", "dimensions"),
+    [
+        ("¿Cuántos barcos distintos atracaron?", (INDEX["barco"],)),
+        ("¿Cuántos barcos atracaron?", ()),
+    ],
+)
+def test_distinct_count_groups_by_the_counted_element(question, dimensions) -> None:
+    selection = EnumeratedPlanSelection(
+        dataset_index=0, operation="count", metrics=(MetricChoice(operation="count"),)
+    )
+    normalized = normalize_distinct_count(
+        selection,
+        question=question,
+        context=EnumeratedPlanningContext(candidates=(_profile().option,)),
+    )
+    assert normalized.dimension_column_indexes == dimensions
+
+
+def test_like_pattern_finds_names_stored_without_accents() -> None:
+    assert accent_tolerant_like("Astillero Marítimo Ltda.") == "Astillero Mar_timo Ltda"
+    assert accent_tolerant_like("50%_o'") == "50\\%\\_o''"
+
+
+@pytest.mark.parametrize(
+    ("question", "warned"),
+    [
+        ("¿Qué código tiene Tumaco en el registro ABC?", True),
+        ("¿Qué código tiene Tumaco en las estadísticas portuarias marítimas de 2024?", True),
+        ("¿Cuántos casos hay en el registro de homicidios de 2024?", False),
+    ],
+)
+def test_requested_record_is_confirmed_against_the_source(question, warned) -> None:
+    warning = build_source_warning(
+        question=question, evidence=EVIDENCE, best_match_name=None, rejection_reason=None
+    )
+    assert (warning is not None) is warned
+
+
+@pytest.mark.asyncio
+async def test_ineligible_source_is_discarded_before_asking_the_model() -> None:
+    profiles = iter(
+        (
+            replace(
+                _profile(),
+                schema=_profile().schema.model_copy(update={"eligibility_status": "ineligible"}),
+            ),
+            _profile(),
+        )
+    )
+    planned = 0
+
+    async def extract(question):
+        return IntentExtraction(topic=question, operation="sum")
+
+    async def retrieve(_intent):
+        return MultiQueryRetrievalResult(queries=("q",), candidates=(_candidate(), _candidate()))
+
+    async def profile(_dataset_id):
+        return next(profiles)
+
+    async def plan(*_args):
+        nonlocal planned
+        planned += 1
+        return _sum()
+
+    async def execute(validated):
+        raise _Executed(validated)
+
+    async def unused(*_args):
+        raise AssertionError("no debe invocarse")
+
+    with pytest.raises(_Executed):
+        await run_deterministic_agent(
+            "¿Cuánta cantidad se movió?",
+            dependencies=DeterministicRuntimeDependencies(
+                extract, retrieve, profile, plan, unused, execute, unused
+            ),
+        )
+    assert planned == 1

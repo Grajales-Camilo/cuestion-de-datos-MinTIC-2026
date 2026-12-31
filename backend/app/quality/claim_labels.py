@@ -346,8 +346,26 @@ _REQUESTED_SOURCE_RE = re.compile(
     r"|Superintendencia|Polic[ií]a|Fiscal[ií]a|Contralor[ií]a|Alcald[ií]a|Gobernaci[oó]n"
     r"|Agencia|Unidad)\b[^,.;?¿]*)"
 )
+#: Registro o publicación citado como lugar del dato: "en el registro EVA",
+#: "en las estadísticas educativas municipales de 2024".
+_REQUESTED_RECORD_RE = re.compile(
+    r"\ben\s+(?:el|la|los|las)\s+((?:registro|estad[ií]stica|encuesta|censo|inventario|bolet[ií]n)s?"
+    r"\s+[^,.;?¿]+)"
+)
+_RECORD_FILLER_TOKENS = frozenset(
+    {"registro", "registros", "estadistica", "estadisticas", "historico", "para", "sobre"}
+)
 _UNPUBLISHABLE_REJECTIONS = frozenset(
     {"DATASET_NOT_ELIGIBLE", "PII_BLOCKED", "PII_REQUIRES_AGGREGATION"}
+)
+#: El dataset mejor clasificado no trata de lo preguntado: no era otra fuente
+#: de la misma respuesta y mencionarlo solo confunde.
+_UNSUITABLE_REJECTIONS = frozenset(
+    {
+        "EXPLORATION_NO_VALUES",
+        "REQUESTED_OUTPUT_SEMANTICS_MISMATCH",
+        "plan incompatible con esquema",
+    }
 )
 _UNAVAILABLE_REJECTIONS = frozenset({"SOCRATA_TIMEOUT", "SOCRATA_ERROR"})
 
@@ -369,6 +387,23 @@ def _publisher_matches(requested: str, publisher: str, dataset_name: str) -> boo
     return _source_tokens(requested) <= _source_tokens(observed)
 
 
+def _record_matches(requested: str, observed: str) -> bool:
+    """La fuente responde por el registro citado si comparte la mayoría de sus términos."""
+
+    words = [
+        word
+        for word in re.findall(r"[^\W\d_]+", requested)
+        if len(word) >= 5 or (word.isupper() and len(word) >= 3)
+    ]
+    terms = {_normalize(word) for word in words} - _RECORD_FILLER_TOKENS
+    available = re.findall(r"[a-z]+", _normalize(observed))
+    # Cinco letras igualan "educativas" con "educación" y "municipales" con "municipio".
+    found = {
+        term for term in terms if any(word.startswith(term[:5]) for word in available)
+    }
+    return not terms or len(found) * 2 > len(terms)
+
+
 def build_source_warning(
     *,
     question: str,
@@ -387,6 +422,7 @@ def build_source_warning(
     publisher = evidence.get("publisher") or "un publicador no informado"
     origin = f"Esta respuesta viene de «{dataset_name}», publicado por {publisher}."
     requested = _REQUESTED_SOURCE_RE.search(question)
+    record = _REQUESTED_RECORD_RE.search(question)
     code = message = None
     if requested is not None and not _publisher_matches(
         requested.group(1), str(publisher), str(dataset_name)
@@ -396,7 +432,13 @@ def build_source_warning(
             f"{origin} Preguntaste por «{requested.group(1).strip()}»: "
             "comprueba que sea la fuente que necesitas."
         )
-    elif best_match_name is not None:
+    elif record is not None and not _record_matches(record.group(1), f"{dataset_name} {publisher}"):
+        code = "REQUESTED_SOURCE_NOT_CONFIRMED"
+        message = (
+            f"{origin} Preguntaste por «{record.group(1).strip()}»: "
+            "comprueba que sea la fuente que necesitas."
+        )
+    elif best_match_name is not None and rejection_reason not in _UNSUITABLE_REJECTIONS:
         code = "ALTERNATE_SOURCE"
         if rejection_reason in _UNPUBLISHABLE_REJECTIONS:
             other = "Otra fuente coincidía más con tu pregunta, pero no se puede consultar aquí"

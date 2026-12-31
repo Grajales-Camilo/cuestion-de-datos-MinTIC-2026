@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import sys
 import uuid
 
 from sqlalchemy import select
@@ -60,7 +61,10 @@ def main() -> None:
     parser.add_argument("--suite", default="golden-v3")
     args = parser.parse_args()
     suite = load_golden_suite(default_suite_path(args.suite))
-    answers = asyncio.run(_load_answers(args.eval_run_id))
+    # psycopg asíncrono no funciona con el bucle por defecto de Windows.
+    loop_factory = asyncio.SelectorEventLoop if sys.platform == "win32" else None
+    with asyncio.Runner(loop_factory=loop_factory) as runner:
+        answers = runner.run(_load_answers(args.eval_run_id))
     if not answers:
         raise SystemExit("La corrida no existe o no tiene resultados.")
     results = rescore(suite, answers)

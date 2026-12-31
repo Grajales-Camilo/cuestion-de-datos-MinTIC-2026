@@ -360,11 +360,15 @@ def _row_matches(
     if not unresolved_metrics:
         return True
 
+    # Con margen, el tamaño del grupo puede parecerse a la cifra pedida: es un
+    # dato auxiliar y no compite con ella.
     candidates_by_key = {
         key: [
             column
             for column, value in remaining_row.items()
-            if _is_numeric(value) and _value_matches(value, expected, allowed(key, expected))
+            if _is_numeric(value)
+            and not (margin and column == "group_count")
+            and _value_matches(value, expected, allowed(key, expected))
         ]
         for key, expected in unresolved_metrics.items()
     }
@@ -377,6 +381,9 @@ def _row_matches(
 #: Margen con el que se señala una cifra cercana cuando la suite no la aprueba.
 REVIEW_MARGIN = 0.05
 _EXACT_KEY_RE = re.compile(r"(?:^|_)(?:c_?o?_?d|codigo|id|nit|a_?o|anio|ano|vigencia|mes|dia)")
+
+
+_CLOCK_TIME_RE = re.compile(r"\ba\s+las?\s+\d{1,2}:\d{2}\b")
 
 
 def _relaxed_match(
@@ -392,6 +399,9 @@ def _relaxed_match(
             if _verify_expected_facts(case, evidence)
             else None
         )
+    # Una medición a una hora fija no "se actualiza": otra cifra es otra lectura.
+    if _CLOCK_TIME_RE.search(case.question):
+        return None
     if _verify_expected_facts(case, evidence, margin=margin):
         return (
             f"La cifra queda dentro del {margin:.0%} de la referencia: la fuente pudo actualizarse"

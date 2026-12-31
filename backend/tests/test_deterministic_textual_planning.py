@@ -1034,7 +1034,7 @@ async def test_full_page_without_filter_or_order_is_not_an_answer() -> None:
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("complete", [True, False])
-async def test_ungrouped_listing_retry_only_answers_when_complete(complete: bool) -> None:
+async def test_ungrouped_listing_retry_declares_when_it_may_be_incomplete(complete: bool) -> None:
     listing = _lookup_plan(limit=3).model_copy(update={"distinct": True})
     plan = _validated(listing).model_copy(update={"grouped": False})
     names = ["Medellín", "Bogotá"] if complete else ["Medellín", "Bogotá", "Medellín"]
@@ -1047,16 +1047,29 @@ async def test_ungrouped_listing_retry_only_answers_when_complete(complete: bool
             "rows": [{"dim_1": name} for name in names],
         }
 
-    async def run():
-        return await execute_validated_plan(
-            plan, executor=executor, metadata=metadata(), textual_facts_enabled=True
-        )
+    result = await execute_validated_plan(
+        plan, executor=executor, metadata=metadata(), textual_facts_enabled=True
+    )
+    assert [f.spec.operation for f in result.textual_facts] == [
+        TextualFactOperation.CANONICAL_TEXT_SET
+    ]
+    assert result.partial_listing is not complete
 
-    if complete:
-        result = await run()
-        assert [f.spec.operation for f in result.textual_facts] == [
-            TextualFactOperation.CANONICAL_TEXT_SET
-        ]
-    else:
-        with pytest.raises(DeterministicExecutionError, match="VALUE_LISTING_TRUNCATED"):
-            await run()
+
+@pytest.mark.asyncio
+async def test_codes_with_leading_zeros_never_become_figures() -> None:
+    async def executor(payload: dict) -> dict:
+        return {
+            "ok": True,
+            "canonical_soql": payload["soql"],
+            "rows": [{"dim_1": "05"}, {"dim_1": "11"}],
+        }
+
+    result = await execute_validated_plan(
+        _validated(_lookup_plan(limit=100)),
+        executor=executor,
+        metadata=metadata(),
+        textual_facts_enabled=True,
+    )
+    assert not result.claims.claims
+    assert len(result.textual_facts) == 2

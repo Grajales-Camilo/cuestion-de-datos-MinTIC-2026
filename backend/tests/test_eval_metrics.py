@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from eval.diagnostics import StageObservation, build_stage_diagnostics
@@ -772,3 +774,21 @@ def test_relaxed_match_requires_a_completed_answer() -> None:
 @pytest.mark.parametrize("key", ["codigo_dane", "a_o", "id_empresa"])
 def test_margin_never_applies_to_codes_or_periods(key: str) -> None:
     assert _assess({key: 15104}, {key: 15106}, acceptance=GOLDEN_V3).passed is False
+
+
+def test_margin_ignores_the_auxiliary_group_size() -> None:
+    row = {"municipio": "Tumaco", "metric_sum_1": 103, "group_count": 99}
+    assert _assess({"municipio": "Tumaco", "total": 100}, row, acceptance=GOLDEN_V3).passed
+
+
+def test_margin_never_accepts_the_reading_of_another_hour() -> None:
+    case = replace(
+        _positive_case(expected_facts=({"expected_value": {"valor": 15.8}, "tolerance": 0},)),
+        question="¿Qué valor registró la boya el 5 de marzo de 2024 a las 14:20?",
+    )
+    answer = {
+        "status": "completed",
+        "evidence": [{"dataset_id": "abcd-1234", "rows": [{"valor": 16.0}]}],
+        "claims": [],
+    }
+    assert assess_case(case, answer, acceptance=GOLDEN_V3).passed is False
