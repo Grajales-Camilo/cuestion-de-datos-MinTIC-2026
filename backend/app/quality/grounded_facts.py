@@ -11,7 +11,14 @@ from enum import StrEnum
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, JsonValue, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    JsonValue,
+    WithJsonSchema,
+    model_validator,
+)
 
 
 class _ClosedModel(BaseModel):
@@ -236,9 +243,27 @@ class TextualFactReference(_ClosedModel):
     id: UUID
 
 
+#: `langchain-google-genai` 2.1.12 no traduce uniones discriminadas (`oneOf`):
+#: declaraba cada referencia como texto y el modelo nunca podia enviar el
+#: objeto que exige el contrato (T-617, 2026-12-31: 21 de 21 planes invalidos).
+#: Este esquema describe la misma forma sin union; la validacion no cambia.
+_FACT_REFERENCE_JSON_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "fact_kind": {
+            "type": "string",
+            "enum": [QuantitativeFactKind.QUANTITATIVE.value, TextualFactKind.TEXTUAL.value],
+        },
+        "id": {"type": "string", "format": "uuid"},
+    },
+    "required": ["fact_kind", "id"],
+    "additionalProperties": False,
+}
+
 GroundedFactReference = Annotated[
     QuantitativeFactReference | TextualFactReference,
     Field(discriminator="fact_kind"),
+    WithJsonSchema(_FACT_REFERENCE_JSON_SCHEMA),
 ]
 
 
