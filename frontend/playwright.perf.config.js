@@ -22,7 +22,7 @@ export default defineConfig({
   retries: 0,
   reporter: "list",
   webServer: process.env.CDT_E2E_SERVER_MANAGED ? undefined : {
-    command: "node ./node_modules/next/dist/bin/next dev -p 3101",
+    command: "node ./node_modules/next/dist/bin/next dev --webpack -p 3101",
     url: "http://localhost:3101",
     reuseExistingServer: false,
     timeout: 60_000,

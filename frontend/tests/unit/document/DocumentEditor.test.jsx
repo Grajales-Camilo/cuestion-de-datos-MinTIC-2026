@@ -128,7 +128,12 @@ describe("DocumentEditor — F5-02, RF-103/RNF-007", () => {
 
     await user.click(textbox);
     await user.click(screen.getByRole("button", { name: label }));
-    await user.type(textbox, "Texto marcado");
+    // Tiptap devuelve el foco al editor en un `requestAnimationFrame` posterior
+    // al clic. Sin esperarlo, las teclas llegan al botón y el texto se pierde.
+    await waitFor(() => expect(textbox).toHaveFocus());
+    // Sin el clic previo de `user.type`: jsdom no tiene geometría y ese clic
+    // reubica el cursor, lo que descarta la marca recién activada.
+    await user.type(textbox, "Texto marcado", { skipClick: true });
 
     await waitFor(() => {
       expect(ref.current.getJSON().content[0].content[0].marks).toContainEqual({ type: markType });
@@ -212,7 +217,7 @@ describe("DocumentEditor — F5-02, RF-103/RNF-007", () => {
     await waitFor(() => expect(document.activeElement).toBe(textbox));
 
     const typedText = "Texto escrito justo despues de insertar la cita.";
-    await user.type(textbox, typedText);
+    await user.type(textbox, typedText, { skipClick: true });
 
     await waitFor(() => {
       const json = ref.current.getJSON();
@@ -249,7 +254,7 @@ describe("DocumentEditor — F5-02, RF-103/RNF-007", () => {
     await waitFor(() => expect(document.activeElement).toBe(textbox));
 
     const typedText = "Texto escrito justo despues del aporte manual.";
-    await user.type(textbox, typedText);
+    await user.type(textbox, typedText, { skipClick: true });
 
     await waitFor(() => {
       const json = ref.current.getJSON();

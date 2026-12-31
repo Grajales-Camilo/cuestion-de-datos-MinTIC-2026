@@ -33,7 +33,7 @@ Scripts confirmados en `package.json` (verificados con ejecución real, F0):
 | `npm run dev` | Servidor local de Next.js | Disponible |
 | `npm run build` | Build de producción | Disponible; verde (~24 s, ver `docs/frontend-baseline-2026-07.md`) |
 | `npm run start` | Ejecutar el build de producción | Disponible |
-| `npm run lint` | ESLint (`next lint`, `.eslintrc.json`) | Disponible; verde dentro del alcance aprobado (ver nota de alcance abajo) |
+| `npm run lint` | ESLint (CLI de ESLint 9, `eslint.config.mjs`) | Disponible; verde dentro del alcance aprobado (ver nota de alcance abajo) |
 | `npm run test` | Vitest en modo único (`vitest run`, no watch) | Disponible; verde (897 pruebas) |
 | `npm run test:e2e:functional` | Suite E2E funcional en paralelo (Playwright, `playwright.config.js`) | Disponible; verde |
 | `npm run test:e2e:perf` | RNF-008 dedicado, aislado (Playwright, `playwright.perf.config.js`: 1 worker, sin paralelismo, 3 repeticiones con tiempos registrados por consola) | Disponible; verde. Ver `docs/frontend-v2/release/f8-01-automated-gates.md` §4 |
@@ -49,7 +49,8 @@ al retirar esos módulos.
 ## Requisitos locales
 
 - Windows 11 y PowerShell 7, o un entorno compatible.
-- Node.js 20 o superior. CI usa Node 20.
+- Node.js 24, la versión que usan CI y Vercel (`engines.node` en
+  `package.json`).
 - npm y el `package-lock.json` del repositorio.
 - Para integración real: backend local determinista y PostgreSQL según el
   `quickstart.md` del paquete de especificaciones.
