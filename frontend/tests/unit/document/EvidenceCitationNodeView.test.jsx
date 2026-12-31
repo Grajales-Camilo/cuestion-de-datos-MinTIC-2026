@@ -90,21 +90,21 @@ describe("EvidenceCitationNodeView — F5-02", () => {
     payload.evidence.citation.dataset_name = hostile;
 
     const { container } = await insertPayload(payload);
-    expect(screen.getByText(hostile)).toBeInTheDocument();
+    expect(await screen.findByText(hostile)).toBeInTheDocument();
     expect(container.querySelector("img, script, iframe")).toBeNull();
     expect(globalThis.__xss).toBeUndefined();
   });
 
   it("solo crea enlace para la sourceUrl HTTPS ya validada", async () => {
     await insertPayload(fixturePayload());
-    const link = screen.getByRole("link", { name: /Abrir fuente original/ });
+    const link = await screen.findByRole("link", { name: /Abrir fuente original/ });
     expect(link).toHaveAttribute("href", fixture.answer.evidence[0].citation.source_url);
     expect(link).toHaveAttribute("rel", "noopener noreferrer");
   });
 
   it("round-trip JSON conserva warningRequired:true y la advertencia visible", async () => {
     const first = await insertPayload(syntheticNotRecommendedPayload());
-    expect(screen.getByText("Evidencia no recomendada: úsala con cautela.")).toBeVisible();
+    expect(await screen.findByText("Evidencia no recomendada: úsala con cautela.")).toBeVisible();
     const json = first.ref.current.getJSON();
     const citation = json.content.find((node) => node.type === "evidenceCitation");
     expect(citation.attrs.warningRequired).toBe(true);
