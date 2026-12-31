@@ -31,7 +31,7 @@ jobs:
     env:
       DATABASE_URL: postgresql://usuario:clave@localhost:5432/cuestion_de_datos
       LLM_PROVIDER: google
-      LLM_MODEL: gemini-2.5-flash
+      LLM_MODEL: gemini-3.6-flash
       AGENT_MAX_STEPS: "10"
       RUN_MAX_DURATION_S: "600"
       RUN_HEARTBEAT_TIMEOUT_S: "120"

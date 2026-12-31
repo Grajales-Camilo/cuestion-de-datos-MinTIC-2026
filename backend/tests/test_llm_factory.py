@@ -424,3 +424,11 @@ def test_sum_usage_no_admite_mezclar_proveedores() -> None:
 def test_sum_usage_lista_vacia_lanza_value_error() -> None:
     with pytest.raises(ValueError):
         sum_usage([])
+
+
+def test_modelo_por_defecto_tiene_tarifa_configurada() -> None:
+    """Sin tarifa, la primera llamada real termina en `LLMPricingError`."""
+
+    modelo = Settings.model_fields["llm_model"].default
+
+    assert estimate_cost_usd(modelo, input_tokens=1000, output_tokens=1000) > 0
