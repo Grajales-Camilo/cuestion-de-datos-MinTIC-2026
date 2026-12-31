@@ -422,18 +422,20 @@ def _unsupported_question(question: str) -> bool:
     )
 
 
-def _require_count_was_asked(selection: EnumeratedPlanSelection, question: str) -> None:
-    """Contar todas las filas no responde "¿cómo se compone...?" ni "¿qué...?"."""
+def _reject_total_for_a_breakdown(selection: EnumeratedPlanSelection, question: str) -> None:
+    """Contar todas las filas no responde cómo se compone o distribuye algo."""
 
     if (
         selection.operation is QueryOperation.COUNT
         and not selection.dimension_column_indexes
-        and not re.search(
-            r"\b(cuant[oa]s?|numero|cantidad|total|conteo|contar)\b", _fold_text(question)
+        and re.search(
+            r"\b(compone|componen|composicion|distribuye|distribuyen|distribucion|desglose)\b",
+            _fold_text(question),
         )
     ):
         raise ValueError(
-            "la pregunta no pide un conteo: agrupa por la categoría pedida o consulta sus columnas"
+            "la pregunta pide un desglose y no un conteo total: "
+            "agrupa por la categoría pedida o consulta sus columnas"
         )
 
 
@@ -895,7 +897,7 @@ async def run_deterministic_agent(
                 validation_error = None
                 continue
             try:
-                _require_count_was_asked(selection, question)
+                _reject_total_for_a_breakdown(selection, question)
                 _validate_explored_filters(selection, explored)
                 plan = materialize_query_plan(selection, intent=intent, context=profile.context)
                 validated = validate_query_plan(

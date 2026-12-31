@@ -17,7 +17,7 @@ from app.agent.deterministic_runtime import (
     ExploredColumnValues,
     ProfiledCandidate,
     _normalize_explored_filter_values,
-    _require_count_was_asked,
+    _reject_total_for_a_breakdown,
     _unsupported_question,
     run_deterministic_agent,
 )
@@ -632,14 +632,18 @@ def test_planner_may_count_when_the_question_asks_how_many(question, operation) 
 
 @pytest.mark.parametrize(
     ("question", "allowed"),
-    [("¿Cómo se compone la carga por tipo?", False), ("¿Cuántos barcos hay?", True)],
+    [
+        ("¿Cómo se compone la carga por tipo?", False),
+        ("¿Cuántos barcos hay?", True),
+        ("¿Hay muchos barcos?", True),
+    ],
 )
-def test_counting_every_row_only_answers_questions_about_quantity(question, allowed) -> None:
+def test_a_grand_total_does_not_answer_a_breakdown(question, allowed) -> None:
     selection = EnumeratedPlanSelection(
         dataset_index=0, operation="count", metrics=(MetricChoice(operation="count"),)
     )
     if allowed:
-        _require_count_was_asked(selection, question)
+        _reject_total_for_a_breakdown(selection, question)
     else:
         with pytest.raises(ValueError, match="conteo"):
-            _require_count_was_asked(selection, question)
+            _reject_total_for_a_breakdown(selection, question)
