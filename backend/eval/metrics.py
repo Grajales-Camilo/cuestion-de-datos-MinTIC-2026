@@ -17,7 +17,7 @@ from app.quality.grounded_synthesis import (
     GroundedSynthesisValidationError,
     render_grounded_synthesis,
 )
-from eval.loader import GoldenCase
+from eval.loader import STRICT_ACCEPTANCE, AcceptancePolicy, GoldenCase
 
 
 @dataclass(frozen=True)
@@ -67,6 +67,8 @@ class CaseAssessment:
     orphan_figures: tuple[str, ...] = ()
     recall_hit: bool | None = None
     textual_integrity: TextualIntegrityAssessment | None = None
+    #: Motivo cuando aprueba sin coincidencia exacta (solo golden-v3).
+    accepted_by: str | None = None
 
 
 def assess_textual_integrity(
@@ -372,28 +374,29 @@ def _row_matches(
     return len(set(used_columns)) == len(used_columns)
 
 
-#: Margen del diagnóstico `_near_miss_note`. No decide si un caso pasa: solo
-#: separa una cifra que pudo moverse por actualización de la fuente de una
-#: respuesta equivocada.
-NEAR_MISS_MARGIN = 0.05
+#: Margen con el que se señala una cifra cercana cuando la suite no la aprueba.
+REVIEW_MARGIN = 0.05
 _EXACT_KEY_RE = re.compile(r"(?:^|_)(?:c_?o?_?d|codigo|id|nit|a_?o|anio|ano|vigencia|mes|dia)")
 
 
-def _near_miss_note(case: GoldenCase, evidence: list[dict[str, Any]], *, same_source: bool) -> str:
-    """Explica un fallo cercano sin aprobarlo; vacío si no hay ninguno."""
+def _relaxed_match(
+    case: GoldenCase, evidence: list[dict[str, Any]], *, same_source: bool, margin: float
+) -> str | None:
+    """Explica una coincidencia no exacta; ``None`` si la respuesta es otra."""
 
     if not case.expected_facts:
-        return ""
+        return None
     if not same_source:
-        if _verify_expected_facts(case, evidence):
-            return " Los hechos esperados coinciden, pero en otra fuente (requiere revisión)."
-        return ""
-    if _verify_expected_facts(case, evidence, margin=NEAR_MISS_MARGIN):
         return (
-            f" La cifra queda dentro del {NEAR_MISS_MARGIN:.0%} de la referencia: la fuente "
-            "pudo actualizarse (requiere revisión)."
+            "Los hechos esperados coinciden, pero en otra fuente"
+            if _verify_expected_facts(case, evidence)
+            else None
         )
-    return ""
+    if _verify_expected_facts(case, evidence, margin=margin):
+        return (
+            f"La cifra queda dentro del {margin:.0%} de la referencia: la fuente pudo actualizarse"
+        )
+    return None
 
 
 def _verify_expected_facts(
@@ -488,6 +491,7 @@ def assess_case(
     final_answer: dict[str, Any],
     *,
     textual_integrity: TextualIntegrityAssessment | None = None,
+    acceptance: AcceptancePolicy = STRICT_ACCEPTANCE,
 ) -> CaseAssessment:
     """Evalúa el desenlace mínimo sin reinterpretar la respuesta del LLM."""
 
@@ -501,17 +505,27 @@ def assess_case(
         expected_hit = bool(set(dataset_ids) & set(case.expected_dataset_ids))
         facts_verified = _verify_expected_facts(case, evidence) if expected_hit else False
         passed = status == "completed" and expected_hit and facts_verified
-        if passed:
-            reason = None
-        elif not expected_hit:
-            reason = "No completó con un dataset esperado como evidencia." + _near_miss_note(
-                case, evidence, same_source=False
+        accepted_by = reason = None
+        if not passed:
+            tolerated = acceptance.outdated_figure_margin
+            relaxed = _relaxed_match(
+                case,
+                evidence,
+                same_source=expected_hit,
+                margin=tolerated or REVIEW_MARGIN,
             )
-        else:
-            reason = (
-                "El dataset esperado apareció pero expected_facts no coincide "
-                "(tolerancia excedida)." + _near_miss_note(case, evidence, same_source=True)
-            )
+            allowed = tolerated > 0 if expected_hit else acceptance.alternate_source
+            if relaxed is not None and allowed and status == "completed":
+                passed, accepted_by = True, relaxed
+            else:
+                reason = (
+                    "El dataset esperado apareció pero expected_facts no coincide "
+                    "(tolerancia excedida)."
+                    if expected_hit
+                    else "No completó con un dataset esperado como evidencia."
+                )
+                if relaxed is not None:
+                    reason += f" {relaxed} (requiere revisión)."
         return CaseAssessment(
             passed,
             expected_hit,
@@ -522,6 +536,7 @@ def assess_case(
             facts_verified,
             orphan_figures,
             textual_integrity=textual_integrity,
+            accepted_by=accepted_by,
         )
 
     fabrication = bool(claims or evidence or final_answer.get("narrative"))

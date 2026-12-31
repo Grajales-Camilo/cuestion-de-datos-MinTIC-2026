@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
@@ -38,6 +38,17 @@ class GoldenCase:
 
 
 @dataclass(frozen=True)
+class AcceptancePolicy:
+    """Criterios que aprueban un positivo sin coincidencia exacta (golden-v3)."""
+
+    outdated_figure_margin: float = 0.0
+    alternate_source: bool = False
+
+
+STRICT_ACCEPTANCE = AcceptancePolicy()
+
+
+@dataclass(frozen=True)
 class GoldenSuite:
     name: str
     version: str
@@ -45,14 +56,17 @@ class GoldenSuite:
     cases: tuple[GoldenCase, ...]
     source_path: Path
     schema_version: str = "golden-v1"
+    acceptance: AcceptancePolicy = STRICT_ACCEPTANCE
 
 
 def default_suite_path(name: str, *, base_dir: Path | None = None) -> Path:
     """Resuelve el nombre público de una suite sin aceptar rutas arbitrarias."""
 
-    allowed = {"golden-v1", "golden-v2"}
+    allowed = {"golden-v1", "golden-v2", "golden-v3"}
     if not name or Path(name).name != name or name not in allowed:
-        raise GoldenSuiteError("Solo se admiten las suites congeladas golden-v1 y golden-v2.")
+        raise GoldenSuiteError(
+            "Solo se admiten las suites congeladas golden-v1, golden-v2 y golden-v3."
+        )
     root = base_dir or Path(__file__).resolve().parent / "golden"
     return root / f"{name}.yaml"
 
@@ -124,6 +138,37 @@ def _validate_v2_fact(case_id: str, fact: dict[str, Any], expected_ids: list[str
         _require(fact.get("tie_policy") == "reject", f"{case_id}: extremo sin desempate.")
 
 
+def _load_derived_suite(path: Path, raw: dict[str, Any]) -> GoldenSuite:
+    """golden-v3: los casos de golden-v2, verificados por huella, con otra aceptación."""
+
+    suite, base, policy = raw.get("suite"), raw.get("base"), raw.get("acceptance")
+    _require(
+        isinstance(suite, dict) and isinstance(base, dict) and isinstance(policy, dict),
+        "golden-v3 exige los bloques suite, base y acceptance.",
+    )
+    _require(suite.get("status") == "congelado", "La suite debe estar congelada.")
+    _require(suite.get("name") == "golden-v3", "suite.name debe coincidir con schema_version.")
+    _require(base.get("suite") == "golden-v2", "golden-v3 solo puede derivar de golden-v2.")
+    margin, alternate = policy.get("outdated_figure_margin"), policy.get("alternate_source")
+    _require(
+        isinstance(margin, float) and 0 <= margin <= 0.05 and isinstance(alternate, bool),
+        "acceptance inválido: el margen aprobado es como máximo 0.05.",
+    )
+    base_path = path.with_name("golden-v2.yaml")
+    # `read_text` normaliza CRLF: la huella no depende del sistema operativo.
+    digest = hashlib.sha256(base_path.read_text(encoding="utf-8").encode()).hexdigest()
+    _require(base.get("sha256") == f"sha256:{digest}", "La huella de golden-v2 no coincide.")
+    return replace(
+        load_golden_suite(base_path),
+        name=suite["name"],
+        version=suite["version"],
+        snapshot_at=suite["snapshot_at"],
+        source_path=path,
+        schema_version="golden-v3",
+        acceptance=AcceptancePolicy(margin, alternate),
+    )
+
+
 def load_golden_suite(path: Path) -> GoldenSuite:
     """Lee una suite congelada y aplica las puertas estructurales de T-601."""
 
@@ -132,6 +177,8 @@ def load_golden_suite(path: Path) -> GoldenSuite:
     except (OSError, yaml.YAMLError) as exc:
         raise GoldenSuiteError(f"No fue posible leer la suite golden: {exc}") from exc
     _require(isinstance(raw, dict), "La suite golden debe ser un objeto YAML.")
+    if raw.get("schema_version") == "golden-v3":
+        return _load_derived_suite(path, raw)
     suite = raw.get("suite")
     cases_raw = raw.get("cases")
     _require(isinstance(suite, dict), "Falta el bloque suite.")

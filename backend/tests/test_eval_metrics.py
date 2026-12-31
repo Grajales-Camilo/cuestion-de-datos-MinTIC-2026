@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from eval.diagnostics import StageObservation, build_stage_diagnostics
-from eval.loader import GoldenCase
+from eval.loader import AcceptancePolicy, GoldenCase
 from eval.metrics import assess_case, recall_hit_at_10
 
 
@@ -729,44 +729,46 @@ def test_diagnostics_provider_error_outranks_golden_ambiguous() -> None:
     assert diagnostics["failure_owner"] != "golden"
 
 
+GOLDEN_V3 = AcceptancePolicy(outdated_figure_margin=0.05, alternate_source=True)
+
+
+def _assess(expected: dict, row: dict, *, dataset_id="abcd-1234", status="completed", **kwargs):
+    case = _positive_case(expected_facts=({"expected_value": expected, "tolerance": 0},))
+    answer = {
+        "status": status,
+        "evidence": [{"dataset_id": dataset_id, "rows": [row]}],
+        "claims": [],
+    }
+    return assess_case(case, answer, **kwargs)
+
+
 @pytest.mark.parametrize(
-    ("dataset_id", "row", "note"),
+    ("dataset_id", "total", "note"),
     [
-        ("abcd-1234", {"municipio": "Tumaco", "total": 103}, "pudo actualizarse"),
-        ("abcd-1234", {"municipio": "Tumaco", "total": 120}, None),
-        ("wxyz-9876", {"municipio": "Tumaco", "total": 100}, "en otra fuente"),
-        ("wxyz-9876", {"municipio": "Tumaco", "total": 103}, None),
+        ("abcd-1234", 103, "pudo actualizarse"),
+        ("abcd-1234", 120, None),
+        ("wxyz-9876", 100, "en otra fuente"),
+        ("wxyz-9876", 103, None),
     ],
 )
-def test_near_misses_are_explained_but_never_approved(dataset_id, row, note) -> None:
-    case = _positive_case(
-        expected_facts=(
-            {"expected_value": {"municipio": "Tumaco", "total": 100}, "tolerance": 0},
-        ),
-    )
-    result = assess_case(
-        case,
-        {
-            "status": "completed",
-            "evidence": [{"dataset_id": dataset_id, "rows": [row]}],
-            "claims": [],
-        },
-    )
+def test_relaxed_matches_pass_only_when_the_suite_allows_them(dataset_id, total, note) -> None:
+    expected = {"municipio": "Tumaco", "total": 100}
+    row = {"municipio": "Tumaco", "total": total}
+
+    strict = _assess(expected, row, dataset_id=dataset_id)
+    assert strict.passed is False and strict.accepted_by is None
+    assert ("requiere revisión" in strict.failure_reason) is (note is not None)
+
+    relaxed = _assess(expected, row, dataset_id=dataset_id, acceptance=GOLDEN_V3)
+    assert relaxed.passed is (note is not None)
+    assert note is None or note in relaxed.accepted_by
+
+
+def test_relaxed_match_requires_a_completed_answer() -> None:
+    result = _assess({"total": 100}, {"total": 103}, status="no_evidence", acceptance=GOLDEN_V3)
     assert result.passed is False
-    assert ("requiere revisión" in result.failure_reason) is (note is not None)
-    assert note is None or note in result.failure_reason
 
 
-def test_near_miss_margin_never_applies_to_codes_or_years() -> None:
-    case = _positive_case(
-        expected_facts=({"expected_value": {"codigo_dane": 15104}, "tolerance": 0},),
-    )
-    result = assess_case(
-        case,
-        {
-            "status": "completed",
-            "evidence": [{"dataset_id": "abcd-1234", "rows": [{"codigo_dane": 15106}]}],
-            "claims": [],
-        },
-    )
-    assert "requiere revisión" not in result.failure_reason
+@pytest.mark.parametrize("key", ["codigo_dane", "a_o", "id_empresa"])
+def test_margin_never_applies_to_codes_or_periods(key: str) -> None:
+    assert _assess({key: 15104}, {key: 15106}, acceptance=GOLDEN_V3).passed is False

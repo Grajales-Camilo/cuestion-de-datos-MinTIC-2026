@@ -78,3 +78,45 @@ def test_rejects_tampered_golden_v2_facts_even_when_shape_is_valid(tmp_path: Pat
 
     with pytest.raises(GoldenSuiteError, match="huella de acceptable_facts"):
         load_golden_suite(candidate)
+
+
+def test_golden_v3_reuses_golden_v2_cases_with_the_approved_acceptance() -> None:
+    base = load_golden_suite(default_suite_path("golden-v2"))
+    suite = load_golden_suite(default_suite_path("golden-v3"))
+
+    assert suite.name == suite.schema_version == "golden-v3"
+    assert suite.cases == base.cases
+    assert suite.acceptance.outdated_figure_margin == 0.05
+    assert suite.acceptance.alternate_source is True
+    assert base.acceptance.outdated_figure_margin == 0
+    assert base.acceptance.alternate_source is False
+
+
+@pytest.mark.parametrize(
+    ("old", "new", "message"),
+    [
+        ("sha256:761b", "sha256:0000", "huella"),
+        ("margin: 0.05", "margin: 0.2", "margen"),
+    ],
+)
+def test_golden_v3_rejects_another_base_or_margin(tmp_path: Path, old, new, message) -> None:
+    source = default_suite_path("golden-v3")
+    base = source.with_name("golden-v2.yaml")
+    (tmp_path / base.name).write_text(base.read_text(encoding="utf-8"), encoding="utf-8")
+    candidate = tmp_path / source.name
+    candidate.write_text(source.read_text(encoding="utf-8").replace(old, new), encoding="utf-8")
+    with pytest.raises(GoldenSuiteError, match=message):
+        load_golden_suite(candidate)
+
+
+def test_rescore_applies_the_suite_acceptance_to_stored_answers() -> None:
+    from eval.rescore import rescore
+
+    suite = load_golden_suite(default_suite_path("golden-v3"))
+    negative = next(case for case in suite.cases if case.case_type == "negative")
+    graded = {
+        case_id: item
+        for case_id, _kind, item in rescore(suite, {negative.seed: {"status": "no_evidence"}})
+    }
+    assert graded[negative.case_id].passed is True
+    assert sum(item is not None for item in graded.values()) == 1

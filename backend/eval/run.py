@@ -294,6 +294,7 @@ def _case_result_model(
         metrics={
             "fabrication": assessment.fabrication,
             "facts_verified": assessment.facts_verified,
+            "accepted_by": assessment.accepted_by,
             "orphan_figures": list(assessment.orphan_figures),
             "recall_hit": assessment.recall_hit,
             "usage": final.get("usage", {}),
@@ -485,6 +486,8 @@ def _write_report(
         f"- Commit: {_md(record.git_commit)}",
         f"- Casos ejecutados: {len(results)}",
         f"- Casos aprobados (todos): {passed}",
+        "- Aprobados sin coincidencia exacta: "
+        f"{sum(item.accepted_by is not None for _, item, _ in results)}",
         f"- Éxito de positivos (RNF-002): {_pct(aggregate.success_rate)}",
     ]
     lines.extend(_gate_summary_lines(aggregate, verdict))
@@ -521,7 +524,7 @@ def _write_report(
         f"| {_md(case_id)} | {_md(diag.get('agent_run_id'))} | {'sí' if item.passed else 'no'} | "
         f"{_md(diag['last_successful_stage'])} | {_md(diag['failure_stage'])} | "
         f"{_md(diag['failure_code'])} | "
-        f"{_md(diag['failure_owner'])} | {_md(item.failure_reason)} |"
+        f"{_md(diag['failure_owner'])} | {_md(item.failure_reason or item.accepted_by)} |"
         for case_id, item, diag in results
     )
     stage_counts: dict[str, int] = {}
@@ -798,6 +801,7 @@ async def run_suite(
                     case,
                     final,
                     textual_integrity=textual_integrity,
+                    acceptance=suite.acceptance,
                 )
                 search_dataset_ids = await _planner_search_dataset_ids(engine, agent_run_id)
                 assessment = dataclasses.replace(
