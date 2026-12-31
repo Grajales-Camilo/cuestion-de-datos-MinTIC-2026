@@ -107,7 +107,9 @@ async def test_explorar_valores_returns_matching_distinct_values(http_client) ->
 async def test_explorar_valores_marks_truncated_when_over_limit(http_client) -> None:
     rows = [{"col": f"valor{i}"} for i in range(21)]
     respx.get(f"{SOCRATA_RESOURCE_BASE_URL}{PATH}").mock(
-        return_value=httpx.Response(200, json=rows)
+        side_effect=lambda request: httpx.Response(
+            200, json=rows if "LIKE" in request.url.params["$where"] else []
+        )
     )
 
     result = await explorar_valores(
@@ -246,3 +248,93 @@ async def test_explorar_valores_unknown_column_is_soql_unknown_column(
 
     assert result["ok"] is False
     assert result["error"]["code"] == "SOQL_UNKNOWN_COLUMN"
+
+
+# --- Hallazgo T-617 (2026-12-31): LIKE '%...%' supera el timeout en datasets
+# masivos; la igualdad sin GROUP BY responde en ~0,5 s. ----------------------
+
+
+def _where(request: httpx.Request) -> str:
+    return request.url.params["$where"]
+
+
+async def _explore(http_client, term: str) -> dict:
+    return await explorar_valores(
+        {"dataset_id": DATASET_ID, "columna": "col", "termino_busqueda": term},
+        engine=None,
+        http_client=http_client,
+    )
+
+
+@respx.mock
+async def test_exact_value_resolves_even_when_like_would_time_out(http_client) -> None:
+    def responder(request: httpx.Request) -> httpx.Response:
+        if "LIKE" in _where(request) or "$group" in request.url.params:
+            raise httpx.ReadTimeout("escaneo completo", request=request)
+        assert request.url.params["$limit"] == "1"
+        return httpx.Response(200, json=[{"col": "0054050010"}])
+
+    route = respx.get(f"{SOCRATA_RESOURCE_BASE_URL}{PATH}").mock(side_effect=responder)
+
+    result = await _explore(http_client, "0054050010")
+
+    assert result == {"ok": True, "values": ["0054050010"], "truncated": False}
+    assert len(route.calls) == 1  # sin variantes de mayúsculas que sondear
+
+
+@respx.mock
+async def test_exact_probe_returns_every_coexisting_spelling(http_client) -> None:
+    stored = {"sector justicia", "Sector Justicia"}
+
+    def responder(request: httpx.Request) -> httpx.Response:
+        value = _where(request).split("'")[1]
+        return httpx.Response(200, json=[{"col": value}] if value in stored else [])
+
+    respx.get(f"{SOCRATA_RESOURCE_BASE_URL}{PATH}").mock(side_effect=responder)
+
+    result = await _explore(http_client, "Sector Justicia")
+
+    assert set(result["values"]) == stored
+    assert result["truncated"] is False
+
+
+@respx.mock
+async def test_like_fallback_runs_only_when_no_spelling_exists(http_client) -> None:
+    def responder(request: httpx.Request) -> httpx.Response:
+        if "LIKE" in _where(request):
+            return httpx.Response(200, json=[{"col": "T.T. DE CALI"}])
+        return httpx.Response(200, json=[])
+
+    route = respx.get(f"{SOCRATA_RESOURCE_BASE_URL}{PATH}").mock(side_effect=responder)
+
+    result = await _explore(http_client, "Cali")
+
+    assert result["values"] == ["T.T. DE CALI"]
+    assert ["LIKE" in _where(call.request) for call in route.calls].count(True) == 1
+
+
+@respx.mock
+async def test_failed_probe_marks_partial_result_as_truncated(http_client) -> None:
+    def responder(request: httpx.Request) -> httpx.Response:
+        if _where(request) == "col = 'CALI'":
+            return httpx.Response(200, json=[{"col": "CALI"}])
+        raise httpx.ReadTimeout("lento", request=request)
+
+    respx.get(f"{SOCRATA_RESOURCE_BASE_URL}{PATH}").mock(side_effect=responder)
+
+    assert await _explore(http_client, "Cali") == {
+        "ok": True,
+        "values": ["CALI"],
+        "truncated": True,
+    }
+
+
+@respx.mock
+async def test_exact_probe_escapes_single_quotes(http_client) -> None:
+    route = respx.get(f"{SOCRATA_RESOURCE_BASE_URL}{PATH}").mock(
+        return_value=httpx.Response(200, json=[])
+    )
+
+    await _explore(http_client, "x' OR '1'='1")
+
+    assert _where(route.calls[0].request) == "col = 'x'' OR ''1''=''1'"
