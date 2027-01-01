@@ -83,10 +83,11 @@ en `specs/constitution.md` Art. I y `spec.md` RF-205/RF-208.
 ## Brand Commitments
 
 Nombre del producto: **Cuestión de Datos** (dominio existente
-cuestiondedatos.com). No existe todavía guía de marca, logo formal ni tono de
-voz documentado más allá del nombre; confirmado explícitamente por Juan
-Camilo Grajales B. (2026-07-27) — no inventar identidad visual de marca más
-allá de este hecho. Los tokens visuales normativos (paleta monocromática de
+cuestiondedatos.com). Logo aprobado por Juan Camilo Grajales B. (2027-01-01):
+tres columnas blancas y el trazo amarillo del agente sobre azul
+(`frontend/public/images/favicon_io/icon.svg`). No existe todavía guía de
+marca ni tono de voz documentado (confirmado el 2026-07-27) — no inventar
+identidad visual de marca más allá de estos hechos. Los tokens visuales normativos (paleta monocromática de
 azules, tipografía única, iconografía Lucide) ya están fijados en
 `specs/001-cuestion-de-datos-v2/plan.md` §7 y `constitution.md` Art. V; son
 requisitos, no decisiones de marca abiertas.
