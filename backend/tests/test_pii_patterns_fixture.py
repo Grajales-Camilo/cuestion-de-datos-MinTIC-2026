@@ -1,6 +1,9 @@
 import re
 
-from app.quality.pii_classifier import classify_column, load_pii_patterns
+import pytest
+
+from app.quality.eligibility import compute_dataset_eligibility
+from app.quality.pii_classifier import classify_column, classify_dataset, load_pii_patterns
 
 
 def test_fixture_loads() -> None:
@@ -47,7 +50,7 @@ def test_pattern_ids_are_unique_within_each_list() -> None:
 def test_reviewed_dataset_columns_have_provenance_and_no_duplicates() -> None:
     fixture = load_pii_patterns()
 
-    assert len(fixture.reviewed_dataset_columns) == 115
+    assert len(fixture.reviewed_dataset_columns) == 117
     for dataset_id, review in fixture.reviewed_dataset_columns.items():
         assert re.fullmatch(r"[a-z0-9]{4}-[a-z0-9]{4}", dataset_id)
         assert review.risk_level in {"low", "medium", "high"}
@@ -79,3 +82,24 @@ def test_sources_with_personal_data_are_not_enabled_by_review() -> None:
 
     reviewed = load_pii_patterns().reviewed_dataset_columns
     assert not {"6vbg-yxvj", "t8ux-wikm"} & set(reviewed)
+
+
+@pytest.mark.parametrize("dataset_id", ["65ge-hi8s", "ktzy-x8mu"])
+def test_sources_held_after_row_review_stay_blocked(dataset_id: str) -> None:
+    """Aun con la entidad verificada, y aunque se renombre una columna."""
+
+    fixture = load_pii_patterns()
+    columns = sorted(fixture.reviewed_dataset_columns[dataset_id].columns)
+
+    for renamed in [None, *columns]:
+        classified = [
+            classify_column(
+                "columna_nueva" if name == renamed else name, None, None, fixture,
+                dataset_id=dataset_id,
+            )
+            for name in columns
+        ]
+        dataset = classify_dataset(classified, "Fuente", None, None, fixture)
+        status = compute_dataset_eligibility("verified", dataset.risk_level, True)
+        assert dataset.risk_level == "high"
+        assert status.eligibility_status == "blocked"
