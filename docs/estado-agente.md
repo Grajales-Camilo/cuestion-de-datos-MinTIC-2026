@@ -13,8 +13,8 @@ fusione, mida o despliegue algo, y separa lo comprobado de lo supuesto.
 | Rama de trabajo | `v2`, con los PR 38 a 51 fusionados |
 | Modelo | `gemini-3.5-flash-lite`, elegido por Juan Camilo por costo |
 | Staging | Render, rama `v2`, despliegue manual tras cada fusión. Commit activo: `94b651c` (PR 45), con una consulta real correcta. Vuelta atrás: `943a128`. Es lo que ven los visitantes: www.cuestiondedatos.com enlaza a preview.cuestiondedatos.com |
-| Producción | Sin cambios. T-702 depende de T-701 y T-617 |
-| T-617 | Abierta. `golden-v3` superada con tres corridas; el cierre lo decide Juan Camilo con el acta |
+| Producción | Sin cambios. T-702 depende de T-701, que aún no empieza |
+| T-617 | Cerrada el 1 de enero de 2027 con aprobación de Juan Camilo. Acta: `backend/eval/reports/t617-acta-cierre.md` |
 
 ## Mediciones
 
