@@ -127,6 +127,22 @@ def _tokens(value: str) -> set[str]:
     return set(re.findall(r"[a-z0-9]+", plain)) - STOPWORDS
 
 
+#: Socrata cambia cada letra acentuada o "ñ" por "_" en el nombre técnico.
+_MANGLED_WORDS: tuple[tuple[re.Pattern[str], str], ...] = tuple(
+    (re.compile(rf"(?<![a-z0-9]){pattern}(?![a-z0-9])"), word)
+    for pattern, word in (
+        (r"([a-z]+[cgsx])i_n", r"\1ión"),
+        ("a_o", "año"),
+        ("a_os", "años"),
+        ("c_digo", "código"),
+        ("c_digos", "códigos"),
+        ("g_nero", "género"),
+        ("n_mero", "número"),
+        ("categor_a", "categoría"),
+    )
+)
+
+
 def looks_like_internal_alias(value: str) -> bool:
     """Detecta si `value` tiene la forma de un alias interno de ejecución
     (`dim_N`, `metric_<op>_N`, `group_count`) que nunca debe filtrarse como
@@ -140,9 +156,10 @@ def humanize_field_name(field_name: str) -> str | None:
 
     Solo actúa sobre identificadores con la forma típica de columnas
     Socrata (minúsculas, dígitos, guion bajo) y nunca sobre algo que ya
-    parezca un alias interno. No reconstruye tildes ni infiere significado:
-    es una transformación mecánica del nombre ya existente, nunca una
-    invención de contenido nuevo.
+    parezca un alias interno. No infiere significado: es una transformación
+    mecánica del nombre ya existente, nunca una invención de contenido nuevo.
+    Solo repone la letra que Socrata cambió por "_" cuando la palabra tiene
+    una única lectura posible ("reprobaci_n").
     """
 
     if field_name == COUNT_FIELD_SENTINEL:
@@ -151,6 +168,8 @@ def humanize_field_name(field_name: str) -> str | None:
         return None
     if not _SAFE_FIELD_NAME_RE.match(field_name):
         return None
+    for mangled, word in _MANGLED_WORDS:
+        field_name = mangled.sub(word, field_name)
     words = [word for word in field_name.split("_") if word]
     if not words:
         return None
@@ -472,12 +491,16 @@ def build_source_warning(
     evidence: dict,
     best_match_name: str | None,
     rejection_reason: str | None,
+    unconfirmed_years: tuple[str, ...] = (),
 ) -> dict | None:
     """Avisa que la respuesta es verificable pero viene de otra fuente (RF-211).
 
     `best_match_name` es el dataset que mejor coincidía con la pregunta cuando
     no fue el que respondió; ``None`` si la respuesta viene de él. El aviso
     describe la evidencia entera y por eso no referencia ningún claim.
+
+    `unconfirmed_years` son los años pedidos que no aparecen en la consulta ni
+    en la fuente. Basta con eso para avisar, aunque la fuente sea la mejor.
     """
 
     dataset_name = evidence.get("dataset_name") or "un dataset sin nombre"
@@ -512,16 +535,17 @@ def build_source_warning(
                 "pero no se pudo responder con ella"
             )
         message = f"{origin} {other}. Las cifras corresponden a la fuente citada."
+    if unconfirmed_years and evidence.get("soql_query"):
+        years = ", ".join(unconfirmed_years)
+        if message is None:
+            code = "PERIOD_NOT_CONFIRMED"
+            message = (
+                f"{origin} La consulta no permite confirmar que los datos correspondan a {years}."
+            )
+        else:
+            message += f" La consulta no permite confirmar que correspondan a {years}."
     if message is None:
         return None
-    consulted = f"{evidence.get('soql_query')} {evidence.get('rows')}"
-    unconfirmed = [
-        year
-        for year in dict.fromkeys(re.findall(r"\b(?:19|20)\d{2}\b", question))
-        if year not in consulted
-    ]
-    if unconfirmed and evidence.get("soql_query"):
-        message += f" La consulta no permite confirmar que correspondan a {', '.join(unconfirmed)}."
     return {
         "claim_id": None,
         "evidence_id": evidence.get("evidence_id"),

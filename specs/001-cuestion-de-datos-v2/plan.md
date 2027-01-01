@@ -327,6 +327,7 @@ Estas variables son la fuente para construir `backend/.env.example`. No se fijan
 | `MAX_CONCURRENT_RUNS` | Límite global de corridas activas por proceso | int | `3` | Sí | dev/prod | Mayor que 0; no persiste IP | RNF-009, RNF-011 |
 | `CORS_ALLOWED_ORIGINS` | Orígenes frontend permitidos | lista CSV de URLs | `http://localhost:3000` | Sí | dev/prod | Sin `*`; previews Vercel solo origen exacto temporal | RF-204, RNF-011 |
 | `ADMIN_TOKEN` | Token para endpoints administrativos | string secreto | ninguno | Sí en prod; opcional en dev local | dev/prod/eval | Longitud mínima 32 bytes aleatorios; header `X-Admin-Token` | RF-701, RF-702 |
+| `DEPLOYMENT_VERSION` | Identifica el despliegue en `/v2/admin/metrics` | string | `RENDER_GIT_COMMIT` si existe | No; sin valor T-703 no puede dar `PASS` | prod | Sin secretos | RNF-001, RNF-009 |
 | `EVAL_MODE` | Habilita overrides de modelo y corridas `eval` | boolean | `false` | Sí | dev/prod/eval | `true` solo en entorno controlado de evaluación | RF-601, RF-603 |
 
 ## 13. Enmienda: arquitectura dual y migración al núcleo determinista
@@ -391,7 +392,7 @@ T-615G expone hechos textuales verificados sin anticipar la síntesis de T-615H:
 
 La ruta ejecutable es T-610 → T-611 → T-612 → T-613 → T-614 → T-615 → T-616 → T-617. El primer incremento modifica exclusivamente pruebas y clasificación de suites. Las mejoras de recuperación empiezan únicamente después de disponer de aceptación E2E, matriz diagnóstica y smoke reproducible.
 
-Cuando el determinista cumpla simultáneamente aceptación E2E verde, integraciones compartidas verdes, negativos 100%, `golden-v2` ≥ 80%, cero fabricaciones, cero cifras huérfanas, persistencia/durabilidad verificadas y límites de latencia/costo satisfechos, queda certificado como default técnico y autorizado para el canary de T-701. Las corridas controladas de T-617 no se presentan como tráfico real.
+Cuando el determinista cumpla simultáneamente aceptación E2E verde, integraciones compartidas verdes, negativos 100%, `golden-v3` ≥ 80% (con la nota estricta de `golden-v2` informada al lado), cero fabricaciones, cero cifras huérfanas, persistencia/durabilidad verificadas y límites de latencia/costo satisfechos, queda certificado como default técnico y autorizado para el canary de T-701. Las corridas controladas de T-617 no se presentan como tráfico real.
 
 T-701 hace efectivo `AGENT_RUNTIME=deterministic` en el entorno desplegado, comprueba el rollback explícito a `legacy` y el retorno al determinista, y da inicio a la ventana de una versión durante la cual el legado permanece congelado como emergencia. T-703 verifica RNF-001/RNF-009 sobre los primeros siete días consecutivos de tráfico real, separando y excluyendo las corridas sintéticas de evaluación y canary. Una muestra incompleta produce `INSUFFICIENT_EVIDENCE` y extiende la observación; no autoriza a mezclar tráfico controlado con tráfico de usuarios. Solo después de cerrar esa validación operativa se eliminan el selector y el código legado mediante una fase independiente y reversible.
 

@@ -244,3 +244,38 @@ def restore_dropped_filters(
     if not restored:
         return selection
     return selection.model_copy(update={"filters": (*selection.filters, *restored)})
+
+
+def names_a_topic_value(
+    question: str,
+    *,
+    intent: IntentExtraction,
+    columns: Sequence[ColumnOption],
+    observed: Iterable[tuple[int, Sequence[str]]],
+) -> bool:
+    """¿La fuente contiene, tal cual, algo específico por lo que se pregunta?
+
+    Un valor de varias palabras escrito en la pregunta ("intoxicación por
+    plaguicidas") prueba que la fuente trata del tema aunque su título sea
+    genérico. Un lugar no lo prueba: está en casi cualquier tabla.
+    """
+
+    asked = _words(question) - _words(intent.territory or "")
+    return any(
+        len(words := _name_words(value)) >= 2 and words <= asked
+        for index, values in observed
+        if index < len(columns)
+        and not _is_temporal(columns[index])
+        and not _column_words(columns[index]) & _PLACE_WORDS
+        for value in values
+    )
+
+
+def unconfirmed_years(
+    question: str, *, dataset_name: str, soql: str | None, rows: object
+) -> tuple[str, ...]:
+    """Años pedidos que ni la consulta, ni sus filas, ni el título de la fuente mencionan."""
+
+    asked = _SOURCE_OBSERVATION_DATE_RE.sub(" ", _normalized_phrase(question))
+    shown = f"{soql} {rows} {dataset_name}"
+    return tuple(year for year in dict.fromkeys(_YEAR_RE.findall(asked)) if year not in shown)

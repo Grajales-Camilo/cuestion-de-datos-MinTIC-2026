@@ -16,6 +16,9 @@ from app.agent.llm_contracts import IntentExtraction
 from app.catalog.search import CatalogSearchItem, CatalogSearchSummary
 from app.quality.claim_labels import STOPWORDS
 
+#: Fuentes consultables que cada consulta puede aportar fuera del ranking general.
+RESERVED_PER_QUERY = 3
+
 CatalogSearcher = Callable[[str, int], Awaitable[CatalogSearchSummary]]
 
 
@@ -25,6 +28,9 @@ class RetrievedCandidate:
     score: float
     matched_queries: tuple[str, ...]
     best_rank: int
+    #: Solo apareció al buscar entre las fuentes consultables: no compitió con
+    #: todo el catálogo, así que su posición no prueba que trate del tema.
+    reserved: bool = False
 
 
 @dataclass(frozen=True)
@@ -116,6 +122,7 @@ async def retrieve_candidates_multiquery(
     intent: IntentExtraction,
     *,
     searcher: CatalogSearcher,
+    eligible_searcher: CatalogSearcher | None = None,
     per_query: int = 25,
     limit: int = 10,
 ) -> MultiQueryRetrievalResult:
@@ -125,6 +132,7 @@ async def retrieve_candidates_multiquery(
         raise ValueError("limit debe estar entre 1 y 25")
 
     queries = build_query_variants(intent)
+    reserved: set[str] = set()
     observed: dict[str, tuple[CatalogSearchItem, list[str], int]] = {}
     for query in queries:
         summary = await searcher(query, per_query)
@@ -139,6 +147,19 @@ async def retrieve_candidates_multiquery(
             if item.similarity > best_item.similarity:
                 best_item = item
             observed[item.dataset_id] = (best_item, matched, min(best_rank, rank))
+    if eligible_searcher is not None:
+        # El catálogo tiene miles de fuentes que no se pueden consultar y
+        # llenaban todos los cupos. Las consultables más afines entran siempre.
+        for query in queries:
+            summary = await eligible_searcher(query, RESERVED_PER_QUERY)
+            for item in summary.results:
+                previous = observed.get(item.dataset_id)
+                if previous is None:
+                    # Sin premio por posición: no compitió con el resto.
+                    observed[item.dataset_id] = (item, [query], per_query)
+                    reserved.add(item.dataset_id)
+                elif item.dataset_id in reserved and query not in previous[1]:
+                    previous[1].append(query)
 
     candidates = [
         RetrievedCandidate(
@@ -150,6 +171,7 @@ async def retrieve_candidates_multiquery(
             ),
             matched_queries=tuple(matched),
             best_rank=best_rank,
+            reserved=item.dataset_id in reserved,
         )
         for item, matched, best_rank in observed.values()
     ]
