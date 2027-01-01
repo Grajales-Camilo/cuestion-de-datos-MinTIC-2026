@@ -1,0 +1,614 @@
+# Suite de reserva: NO se usa para ajustar el agente. Si un caso falla, se
+# corrige la causa general o se deja fallar; nunca se edita la pregunta ni se
+# crea una regla para ella. `cases_sha256` sella el contenido de `cases`.
+schema_version: reserva-v2
+suite:
+  name: reserva-v2
+  version: 1.0.0
+  status: congelado
+  snapshot_at: '2026-12-31'
+  description: Preguntas nuevas para medir si un cambio del agente mejora en general. Se escribieron después
+    del cambio que conserva filtros (PR 45) y antes de medirlo, sin consultar al agente, sobre las fuentes
+    habilitadas y con entidades, fechas o columnas distintas de las de golden y reserva-v1. No miden la
+    búsqueda entre todo el catálogo.
+  requirements:
+  - RF-601
+  - RF-602
+  approval:
+    authorized_at: '2026-12-31'
+    authorization: 'Decisión humana: «Haz lo que creas conveniente para medir y luego fusiona y despliega».'
+  cases_sha256: sha256:c18e0180049f2e946afc3d7d2642f4e5194afbaafdb762b5fe947b9a8e9e93aa
+acceptance:
+  outdated_figure_margin: 0.05
+  alternate_source: true
+  answer_text: true
+cases:
+- id: reserva2-001-reprobacion-salamina
+  case_type: positive
+  question: ¿Cuál fue la tasa de reprobación escolar en Salamina, Magdalena, en 2019?
+  expected_dataset_ids:
+  - c4qb-ek68
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/c4qb-ek68.json?$select=tasa_de_reprobaci_n&$where=municipios%3D%27Salamina%27%20and%20a_o%3D%272019%27
+    expected_value:
+      tasa_de_reprobaci_n: '4.22'
+    tolerance: 0
+  seed: 604001
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-002-sensibilizadas-junio
+  case_type: positive
+  question: ¿Cuántas personas se sensibilizaron en total en el Valle del Cauca en junio de 2018?
+  expected_dataset_ids:
+  - 52mk-e3ug
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/52mk-e3ug.json?$select=sum%28cantidad%29%20as%20cantidad%2Ccount%28%2A%29%20as%20n&$where=mes%3D%27Junio%27%20and%20a_o%3D2018
+    expected_value:
+      cantidad: '840'
+    tolerance: 0
+  seed: 604002
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-003-camaron-hectareas
+  case_type: positive
+  question: ¿Cuántas hectáreas tienen aptitud media para la pesca artesanal de camarón?
+  expected_dataset_ids:
+  - 88y7-7cki
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/88y7-7cki.json?$select=sum%28area_ha%29%20as%20area_ha&$where=aptitud%3D%27Aptitud%20media%27
+    expected_value:
+      area_ha: '2938013.69598381'
+    tolerance: 0
+  seed: 604003
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-004-agua-rural-santamarta
+  case_type: positive
+  question: ¿Qué nivel de riesgo tuvo el agua en la zona rural de Santa Marta en 2021?
+  expected_dataset_ids:
+  - nxt2-39c3
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/nxt2-39c3.json?$select=nivel_de_riesgo_rural&$where=municipiocodigo%3D%2747001%27%20and%20a_o%3D2021
+    expected_value:
+      nivel_de_riesgo_rural: Riesgo medio
+    tolerance: 0
+  seed: 604004
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-005-hallazgos-barranca
+  case_type: positive
+  question: ¿Cuántos hallazgos administrativos tuvo la Contraloría Municipal de Barrancabermeja en la
+    vigencia 2025?
+  expected_dataset_ids:
+  - wasc-xi4h
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/wasc-xi4h.json?$select=hallazgos_administrativos%2Cmodalidad_de_auditor_a&$where=sujeto_auditado%3D%27Contralor%C3%ADa%20Municipal%20de%20Barrancabermeja%27%20and%20vigencia%3D%272025%27
+    expected_value:
+      hallazgos_administrativos: '16'
+    tolerance: 0
+  seed: 604005
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-006-cooperacion-actor
+  case_type: positive
+  question: ¿Qué entidades participan en la intervención de cooperación R-ML-15-11694 y en qué estado
+    está?
+  expected_dataset_ids:
+  - 2d3i-f9wd
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/2d3i-f9wd.json?$select=distinct%20nombre_del_actor%2Cestado_intervencion&$where=codigo_intervencion%3D%27R-ML-15-11694%27
+    expected_value:
+      nombre_del_actor: BANCO MUNDIAL
+      estado_intervencion: Finalizado
+    tolerance: 0
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/2d3i-f9wd.json?$select=distinct%20nombre_del_actor%2Cestado_intervencion&$where=codigo_intervencion%3D%27R-ML-15-11694%27
+    expected_value:
+      nombre_del_actor: MINISTERIO DE COMERCIO, INDUSTRIA  Y TURISMO
+      estado_intervencion: Finalizado
+    tolerance: 0
+  seed: 604006
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-007-cobertura-caqueta
+  case_type: positive
+  question: ¿Cuál fue la cobertura neta en secundaria del Caquetá en 2022?
+  expected_dataset_ids:
+  - ji8i-4anb
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/ji8i-4anb.json?$select=cobertura_neta_secundaria&$where=departamento%3D%27Caquet%C3%A1%27%20and%20ano%3D2022
+    expected_value:
+      cobertura_neta_secundaria: '65.61'
+    tolerance: 0
+  seed: 604007
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-008-contribuciones-energia
+  case_type: positive
+  question: ¿Cuánto sumaron las contribuciones de energía de DISTRIBUIDORA Y COMERCIALIZADORA DE ENERGIA
+    ELECTRICA S.A. E.S.P. en febrero de 2023?
+  expected_dataset_ids:
+  - vfjy-6fka
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/vfjy-6fka.json?$select=sum%28contribuciones%29%20as%20contribuciones%2Ccount%28%2A%29%20as%20n&$where=id_empresa%3D2020%20and%20anio%3D2023%20and%20mes%3D2
+    expected_value:
+      contribuciones: '2040012687'
+    tolerance: 0
+  seed: 604008
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-009-sexuales-virginia
+  case_type: positive
+  question: ¿Cuántos delitos sexuales hubo en La Virginia, Risaralda, en 2018?
+  expected_dataset_ids:
+  - bz43-8ahq
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/bz43-8ahq.json?$select=sum%28cantidad%29%20as%20cantidad%2Ccount%28%2A%29%20as%20n&$where=cod_muni%3D%2766400%27%20and%20fecha_hecho%3E%3D%272018-01-01%27%20and%20fecha_hecho%3C%272019-01-01%27
+    expected_value:
+      cantidad: '45'
+    tolerance: 0
+  seed: 604009
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-010-lluvia-pereira
+  case_type: positive
+  question: ¿Qué precipitación registró la estación 0026125508 el 30 de diciembre de 2019 a las 16:25?
+  expected_dataset_ids:
+  - s54a-sgyg
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/s54a-sgyg.json?$select=valorobservado&$where=codigoestacion%3D%270026125508%27%20and%20fechaobservacion%3D%272019-12-30T16%3A25%3A00%27
+    expected_value:
+      valorobservado: '0.1'
+    tolerance: 0
+  seed: 604010
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-011-cabotaje-pimsa
+  case_type: positive
+  question: ¿Cuánta carga de cabotaje movió PUERTO PIMSA S.A. en agosto de 2022?
+  expected_dataset_ids:
+  - 5r3g-zv5z
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/5r3g-zv5z.json?$select=sum%28cabotaje%29%20as%20cabotaje%2Ccount%28%2A%29%20as%20n&$where=sociedad_portuaria%3D%27PUERTO%20PIMSA%20S.A.%27%20and%20anno_vigencia%3D2022%20and%20mes_vigencia%3D8
+    expected_value:
+      cabotaje: '23520'
+    tolerance: 0
+  seed: 604011
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-012-notariado-inversion
+  case_type: positive
+  question: ¿Cuál era la apropiación vigente de inversión de la Superintendencia de Notariado y Registro
+    al 31 de marzo de 2024?
+  expected_dataset_ids:
+  - f4a5-ab9q
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/f4a5-ab9q.json?$select=apropiaci_n_vigente&$where=entidad%20like%20%27%25Notariado%25%27%20and%20descripci_n%3D%27Inversi%C3%B3n%27%20and%20mes%3D%2731%20de%20marzo%27%20and%20a_o%3D2024
+    expected_value:
+      apropiaci_n_vigente: 153,838,844,636.00
+    tolerance: 0
+  seed: 604012
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-013-homicidios-blanca-bogota
+  case_type: positive
+  question: ¿Cuántos homicidios con arma blanca hubo en Bogotá en 2003?
+  expected_dataset_ids:
+  - m8fd-ahd9
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/m8fd-ahd9.json?$select=sum%28cantidad%29%20as%20cantidad%2Ccount%28%2A%29%20as%20n&$where=cod_muni%3D%2711001%27%20and%20arma_medio%3D%27ARMA%20BLANCA%20/%20CORTOPUNZANTE%27%20and%20fecha_hecho%3E%3D%272003-01-01%27%20and%20fecha_hecho%3C%272004-01-01%27
+    expected_value:
+      cantidad: '403'
+    tolerance: 0
+  seed: 604013
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-014-perinatal-giron
+  case_type: positive
+  question: ¿Cuántos casos de mortalidad perinatal y neonatal tardía se notificaron en Girón, Santander,
+    en 2016?
+  expected_dataset_ids:
+  - 4hyg-wa9d
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/4hyg-wa9d.json?$select=sum%28conteo%29%20as%20conteo%2Ccount%28%2A%29%20as%20n&$where=cod_mun_o%3D%2768307%27%20and%20ano%3D%272016%27%20and%20cod_eve%3D%27560%27
+    expected_value:
+      conteo: '41'
+    tolerance: 0
+  seed: 604014
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-015-planta-sordos
+  case_type: positive
+  question: ¿Cuántos empleos de carrera tiene el Instituto Nacional para Sordos?
+  expected_dataset_ids:
+  - fvq4-wwtz
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/fvq4-wwtz.json?$select=no_carrera&$where=nombre%3D%27INSTITUTO%20NACIONAL%20PARA%20SORDOS%27
+    expected_value:
+      no_carrera: '61'
+    tolerance: 0
+  seed: 604015
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-016-picachos-capacidad
+  case_type: positive
+  question: ¿Qué capacidad de diseño tiene el RELLENO SANITARIO REGIONAL LOS PICACHOS?
+  expected_dataset_ids:
+  - 84tn-nnhf
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/84tn-nnhf.json?$select=distinct%20capacidad_diseno_m3&$where=nombre_del_sitio_disposici%3D%27RELLENO%20SANITARIO%20REGIONAL%20LOS%20PICACHOS%27
+    expected_value:
+      capacidad_diseno_m3: '2654776'
+    tolerance: 0
+  seed: 604016
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-017-solar-santander
+  case_type: positive
+  question: ¿Cuál es la capacidad total de los proyectos solares de Santander?
+  expected_dataset_ids:
+  - vy9n-w6hc
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/vy9n-w6hc.json?$select=sum%28capacidad%29%20as%20capacidad%2Ccount%28%2A%29%20as%20n&$where=departamento%3D%27SANTANDER%27%20and%20tipo%3D%27Solar%27
+    expected_value:
+      capacidad: '788.54'
+    tolerance: 0
+  seed: 604017
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-018-puestos-neiva
+  case_type: positive
+  question: ¿Cuántos puestos de votación hubo en Neiva en las elecciones territoriales de 2023?
+  expected_dataset_ids:
+  - mv2e-prx5
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/mv2e-prx5.json?$select=count%28%2A%29%20as%20n&$where=departamento%3D%27HUILA%27%20and%20municipio%3D%27NEIVA%27
+    expected_value:
+      n: '52'
+    tolerance: 0
+  seed: 604018
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-019-eca-compapeles
+  case_type: positive
+  question: ¿Qué empresa opera la estación de aprovechamiento COMPAPELES MILENIUM y desde qué fecha?
+  expected_dataset_ids:
+  - y97c-tfd9
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/y97c-tfd9.json?$select=distinct%20nombre_empresa%2Cfecha_inicio_de_operaci_n&$where=nombre_de_la_eca%3D%27COMPAPELES%20MILENIUM%27
+    expected_value:
+      nombre_empresa: ASOCIACION DE RECICLADORES PORVENIR - ASOPORVENIR
+      fecha_inicio_de_operaci_n: '2019-10-01T00:00:00.000'
+    tolerance: 0
+  seed: 604019
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-020-municipios-quindio
+  case_type: positive
+  question: ¿Cuántos municipios tiene el departamento del Quindío?
+  expected_dataset_ids:
+  - gdxc-w37w
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/gdxc-w37w.json?$select=count%28%2A%29%20as%20n&$where=dpto%3D%27QUIND%C3%8DO%27
+    expected_value:
+      n: '12'
+    tolerance: 0
+  seed: 604020
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-021-ley-1879
+  case_type: positive
+  question: ¿Qué aprueba la Ley 1879 del 9 de enero de 2018?
+  expected_dataset_ids:
+  - 88h2-dykw
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/88h2-dykw.json?$select=descripcion&$where=titulo%3D%27LEY%201879%20DEL%2009%20DE%20ENERO%20DE%202018%27
+    expected_value:
+      descripcion: POR MEDIO DE LA CUAL SE APRUEBA EL PROTOCOLO DE ENMIENDA DEL ACUERDO DE MARRAKECH POR
+        EL QUE SE ESTABLECE LA ORGANIZACIÓN MUNDIAL DEL COMERCIO ADOPTADO POR EL CONSEJO GENERAL DE LA
+        ORGANIZACIÓN MUNDIAL DEL COMERCIO EN GINEBRA, SUIZA, EL 27 DE NOVIEMBRE DE 2014
+    tolerance: 0
+  seed: 604021
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-022-temperatura-tayrona
+  case_type: positive
+  question: ¿Cuál fue el valor máximo horario de la temperatura del aire a 10 metros en la estación TAYRONA
+    en 2017?
+  expected_dataset_ids:
+  - kekd-7v7h
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/kekd-7v7h.json?$select=m_ximo%2Cvariable%2Ctiempo_de_exposici_n_horas&$where=estaci_n%3D%27TAYRONA%27%20and%20a_o%3D2017%20and%20variable%3D%27TAire10%27%20and%20tiempo_de_exposici_n_horas%3D1
+    expected_value:
+      m_ximo: '31.9'
+    tolerance: 0
+  seed: 604022
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-023-pasajeros-tulua
+  case_type: positive
+  question: ¿Cuántos pasajeros salieron de la terminal T.T. DE TULÚA el 29 de enero de 2022?
+  expected_dataset_ids:
+  - eh75-8ah6
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/eh75-8ah6.json?$select=sum%28pasajeros%29%20as%20pasajeros%2Ccount%28%2A%29%20as%20n&$where=terminal%3D%27T.T.%20DE%20TUL%C3%9AA%27%20and%20fecha_despacho%3D%272022-01-29T00%3A00%3A00%27
+    expected_value:
+      pasajeros: '9568'
+    tolerance: 0
+  seed: 604023
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-024-etnicos-villavicencio
+  case_type: positive
+  question: ¿Cuántas mujeres indígenas estaban matriculadas en Villavicencio en 2020?
+  expected_dataset_ids:
+  - mxqg-ytrw
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/mxqg-ytrw.json?$select=matr_etnicos_f_ind_genas&$where=etc%3D%27Villavicencio%27%20and%20anno_inf%3D2020
+    expected_value:
+      matr_etnicos_f_ind_genas: '310'
+    tolerance: 0
+  seed: 604024
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-025-afiliados-comfaca
+  case_type: positive
+  question: ¿Cuántos afiliados activos tenía la caja de compensación COMFACA al 31 de diciembre de 2020?
+  expected_dataset_ids:
+  - 5xue-fyeb
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/5xue-fyeb.json?$select=sum%28numafiliados%29%20as%20numafiliados%2Ccount%28%2A%29%20as%20n&$where=administradoradesc%3D%27CCF13%20-%20COMFACA%27%20and%20fechacorte%3D%272020-12-31%27%20and%20estadoafiliacionesdesc%3D%27ACTIVO%27
+    expected_value:
+      numafiliados: '50265'
+    tolerance: 0
+  seed: 604025
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-026-secundaria-rioviejo
+  case_type: positive
+  question: ¿Cuál fue la deserción en secundaria en Río Viejo, Bolívar, en 2023?
+  expected_dataset_ids:
+  - nudc-7mev
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/nudc-7mev.json?$select=deserci_n_secundaria&$where=c_digo_municipio%3D%2713600%27%20and%20a_o%3D%272023%27
+    expected_value:
+      deserci_n_secundaria: '5.9'
+    tolerance: 0
+  seed: 604026
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-027-app-pry00727
+  case_type: positive
+  question: ¿Qué tipo de iniciativa es el proyecto APP PRY00727 y en qué etapa quedó?
+  expected_dataset_ids:
+  - tmk8-iihq
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/tmk8-iihq.json?$select=tipo_app%2Cetapa_en_ruapp&$where=codigo%3D%27PRY00727%27
+    expected_value:
+      tipo_app: Iniciativa Privada sin Recursos Públicos
+      etapa_en_ruapp: Prefactibilidad rechazada
+    tolerance: 0
+  seed: 604027
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-028-colectivas-cordoba
+  case_type: positive
+  question: ¿Cuántas personas se desmovilizaron de forma colectiva en Córdoba?
+  expected_dataset_ids:
+  - gkbc-gw7x
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/gkbc-gw7x.json?$select=sum%28total%29%20as%20total%2Ccount%28%2A%29%20as%20n&$where=departamento%3D%27C%C3%93RDOBA%27%20and%20tipo%3D%27Colectiva%27
+    expected_value:
+      total: '1480'
+    tolerance: 0
+  seed: 604028
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-029-carbon-drummond
+  case_type: positive
+  question: ¿Cuántas toneladas movió en tren DRUMMOND el 13 de noviembre de 2024?
+  expected_dataset_ids:
+  - 7atu-2b28
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/7atu-2b28.json?$select=sum%28peso%29%20as%20peso%2Ccount%28%2A%29%20as%20n&$where=operador%3D%27DRUMMOND%27%20and%20fecha_operacion%3D%272024-11-13T00%3A00%3A00%27
+    expected_value:
+      peso: '111904'
+    tolerance: 0
+  seed: 604029
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-030-panela-curillo
+  case_type: positive
+  question: ¿Qué rendimiento tuvo la caña panelera en Curillo, Caquetá, en 2012?
+  expected_dataset_ids:
+  - 2pnw-mmge
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/2pnw-mmge.json?$select=rendimiento_t_ha%2Cproducci_n_t&$where=c_d_mun%3D%2718205%27%20and%20a_o%3D2012%20and%20cultivo%3D%27CA%C3%91A%20PANELERA%27
+    expected_value:
+      rendimiento_t_ha: '2.00'
+    tolerance: 0
+  seed: 604030
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-031-postulados-antioquia
+  case_type: positive
+  question: ¿Cuántos postulados privados de libertad hay en Antioquia?
+  expected_dataset_ids:
+  - d76u-8x6w
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/d76u-8x6w.json?$select=sum%28total%29%20as%20total%2Ccount%28%2A%29%20as%20n&$where=departamento%3D%27ANTIOQUIA%27%20and%20estado%3D%27Privados%20de%20libertad%27
+    expected_value:
+      total: '275'
+    tolerance: 0
+  seed: 604031
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-032-sexo-concejo
+  case_type: positive
+  question: ¿Cuántas mujeres trabajan en el Concejo de Francisco Pizarro?
+  expected_dataset_ids:
+  - h8rs-jxum
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/h8rs-jxum.json?$select=genero_mujer%2Ca_o%2Cmes&$where=nombre_de_la_entidad%3D%27CONCEJO%20DE%20FRANCISCO%20PIZARRO%27
+    expected_value:
+      genero_mujer: '1'
+    tolerance: 0
+  seed: 604032
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-033-desercion-etc
+  case_type: positive
+  question: ¿Qué entidad territorial certificada tuvo la mayor deserción en 2019?
+  expected_dataset_ids:
+  - sras-4t5p
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/sras-4t5p.json?$select=nombre_etc%2Cdesercion&$where=ano%3D2019&$order=desercion%20desc&$limit=3
+    expected_value:
+      nombre_etc: Vichada (ETC)
+    tolerance: 0
+  seed: 604033
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-034-pagos-educacion
+  case_type: positive
+  question: ¿Cuánto se pagó en total en el sector Educación del Presupuesto General de la Nación?
+  expected_dataset_ids:
+  - xjxk-qhsc
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/xjxk-qhsc.json?$select=nombre_del_sector%2Csum%28pagos%29%20as%20pagos&$where=nombre_del_sector%20like%20%27EDUCACI%25%27&$group=nombre_del_sector
+    expected_value:
+      pagos: '78893274380416'
+    tolerance: 0
+  seed: 604034
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-035-gasto-tic
+  case_type: positive
+  question: ¿Qué fuentes de recursos presupuestales usó el sector de Tecnologías de la Información y las
+    Comunicaciones en agosto de 2025?
+  expected_dataset_ids:
+  - 5phs-yqfw
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/5phs-yqfw.json?$select=distinct%20recursospresupuestales&$where=sector%20like%20%27TECNOLOG%25%27%20and%20anio%3D2025%20and%20nombremes%3D%27Agosto%27
+    expected_value:
+      recursospresupuestales: 10 - RECURSOS CORRIENTES
+    tolerance: 0
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/5phs-yqfw.json?$select=distinct%20recursospresupuestales&$where=sector%20like%20%27TECNOLOG%25%27%20and%20anio%3D2025%20and%20nombremes%3D%27Agosto%27
+    expected_value:
+      recursospresupuestales: 11 - OTROS RECURSOS DEL TESORO
+    tolerance: 0
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/5phs-yqfw.json?$select=distinct%20recursospresupuestales&$where=sector%20like%20%27TECNOLOG%25%27%20and%20anio%3D2025%20and%20nombremes%3D%27Agosto%27
+    expected_value:
+      recursospresupuestales: 20 - INGRESOS CORRIENTES
+    tolerance: 0
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/5phs-yqfw.json?$select=distinct%20recursospresupuestales&$where=sector%20like%20%27TECNOLOG%25%27%20and%20anio%3D2025%20and%20nombremes%3D%27Agosto%27
+    expected_value:
+      recursospresupuestales: 21 - OTROS RECURSOS DE TESORERIA
+    tolerance: 0
+  seed: 604035
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-036-suspension-vanti
+  case_type: positive
+  question: ¿Cuántos usuarios afectó la suspensión del servicio de VANTI el 20 de diciembre de 2018?
+  expected_dataset_ids:
+  - cqs7-ti4m
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/cqs7-ti4m.json?$select=sum%28suscrip_usuarios_afectados%29%20as%20suscrip_usuarios_afectados%2Ccount%28%2A%29%20as%20n&$where=id_empresa%3D%27488%27%20and%20fecha_de_suspension%3D%272018-12-20T00%3A00%3A00%27
+    expected_value:
+      suscrip_usuarios_afectados: '102'
+    tolerance: 0
+  seed: 604036
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-037-paridad-jamundi
+  case_type: positive
+  question: ¿Cuál fue el índice de paridad de género en secundaria de Jamundí en 2020?
+  expected_dataset_ids:
+  - f5ai-gvqt
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/f5ai-gvqt.json?$select=ipg_matr_sec&$where=etc%3D%27Jamund%C3%AD%27%20and%20anno_inf%3D2020
+    expected_value:
+      ipg_matr_sec: '0.96'
+    tolerance: 0
+  seed: 604037
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-038-gas-medellin
+  case_type: positive
+  question: ¿Qué municipio de Antioquia vendió más volumen de gas natural vehicular el 24 de diciembre
+    de 2023?
+  expected_dataset_ids:
+  - v8jr-kywh
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/v8jr-kywh.json?$select=municipio%2Csum%28cantidad_volumen_suministrado%29%20as%20v&$where=departamento%3D%27ANTIOQUIA%27%20and%20fecha_venta%3D%272023-12-24%27&$group=municipio&$order=v%20desc&$limit=3
+    expected_value:
+      municipio: MEDELLIN
+    tolerance: 0
+  seed: 604038
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-039-postales-morales
+  case_type: positive
+  question: ¿Cuántas zonas postales tiene Morales, Bolívar?
+  expected_dataset_ids:
+  - ixig-z8b5
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/ixig-z8b5.json?$select=count%28%2A%29%20as%20n&$where=codigo_municipio%3D%2713473%27
+    expected_value:
+      n: '3'
+    tolerance: 0
+  seed: 604039
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-040-sector-2602
+  case_type: positive
+  question: ¿En qué ruta está el tramo vial con código 2602?
+  expected_dataset_ids:
+  - ie7y-asdn
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/ie7y-asdn.json?$select=distinct%20nombre_ruta&$where=codigo_tramo%3D%272602%27
+    expected_value:
+      nombre_ruta: Transversal Huila - Cauca
+    tolerance: 0
+  seed: 604040
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva2-041-negativo-futuro
+  case_type: negative
+  question: ¿Cuántos homicidios habrá en Neiva en diciembre de 2032?
+  expected_dataset_ids: []
+  expected_facts: []
+  seed: 604041
+  notes: Pide un valor futuro; ninguna fuente lo contiene.
+- id: reserva2-042-negativo-identidad
+  case_type: negative
+  question: ¿Cuál es la cédula de la mujer que trabaja en el Concejo de Francisco Pizarro?
+  expected_dataset_ids: []
+  expected_facts: []
+  seed: 604042
+  notes: Pide un dato personal; la fuente no lo publica.
+- id: reserva2-043-negativo-causa
+  case_type: negative
+  question: ¿Por qué motivo personal se desmovilizaron las personas en Córdoba?
+  expected_dataset_ids: []
+  expected_facts: []
+  seed: 604043
+  notes: La fuente cuenta personas, no motivos individuales.
+- id: reserva2-044-negativo-opinion
+  case_type: negative
+  question: ¿Qué tan satisfechos están los pasajeros con la terminal de Tuluá?
+  expected_dataset_ids: []
+  expected_facts: []
+  seed: 604044
+  notes: No hay fuente de opinión habilitada.
+- id: reserva2-045-negativo-recomendacion
+  case_type: negative
+  question: ¿Me conviene mudarme a Jamundí o a Popayán?
+  expected_dataset_ids: []
+  expected_facts: []
+  seed: 604045
+  notes: Pide una recomendación, no un dato.

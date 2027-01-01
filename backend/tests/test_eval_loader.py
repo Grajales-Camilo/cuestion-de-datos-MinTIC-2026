@@ -122,8 +122,14 @@ def test_rescore_applies_the_suite_acceptance_to_stored_answers() -> None:
     assert sum(item is not None for item in graded.values()) == 1
 
 
-def test_reserve_suite_is_sealed_and_does_not_repeat_golden(tmp_path: Path) -> None:
-    source = default_suite_path("reserva-v1")
+@pytest.mark.parametrize(
+    ("name", "fact"),
+    [("reserva-v1", "vehiculos_atendidos: '2078'"), ("reserva-v2", "cabotaje: '23520'")],
+)
+def test_reserve_suite_is_sealed_and_does_not_repeat_golden(
+    tmp_path: Path, name: str, fact: str
+) -> None:
+    source = default_suite_path(name)
     suite = load_golden_suite(source)
     golden = load_golden_suite(default_suite_path("golden-v3"))
 
@@ -133,7 +139,7 @@ def test_reserve_suite_is_sealed_and_does_not_repeat_golden(tmp_path: Path) -> N
     assert {case.case_type for case in suite.cases} == {"positive", "negative"}
 
     candidate = tmp_path / source.name
-    edited = source.read_text(encoding="utf-8").replace("vehiculos_atendidos: '2078'", "x: '1'")
+    edited = source.read_text(encoding="utf-8").replace(fact, "x: '1'")
     candidate.write_text(edited, encoding="utf-8")
     with pytest.raises(GoldenSuiteError, match="sello"):
         load_golden_suite(candidate)
