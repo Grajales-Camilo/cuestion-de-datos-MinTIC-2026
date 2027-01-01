@@ -49,6 +49,9 @@ class AcceptancePolicy:
 
 STRICT_ACCEPTANCE = AcceptancePolicy()
 
+#: Preguntas selladas antes de cambiar el agente; no certifican ninguna puerta.
+RESERVE_SUITE = "reserva-v1"
+
 
 @dataclass(frozen=True)
 class GoldenSuite:
@@ -64,10 +67,10 @@ class GoldenSuite:
 def default_suite_path(name: str, *, base_dir: Path | None = None) -> Path:
     """Resuelve el nombre público de una suite sin aceptar rutas arbitrarias."""
 
-    allowed = {"golden-v1", "golden-v2", "golden-v3"}
+    allowed = {"golden-v1", "golden-v2", "golden-v3", RESERVE_SUITE}
     if not name or Path(name).name != name or name not in allowed:
         raise GoldenSuiteError(
-            "Solo se admiten las suites congeladas golden-v1, golden-v2 y golden-v3."
+            "Solo se admiten las suites congeladas golden-v1, golden-v2, golden-v3 y reserva-v1."
         )
     root = base_dir or Path(__file__).resolve().parent / "golden"
     return root / f"{name}.yaml"
@@ -140,24 +143,32 @@ def _validate_v2_fact(case_id: str, fact: dict[str, Any], expected_ids: list[str
         _require(fact.get("tie_policy") == "reject", f"{case_id}: extremo sin desempate.")
 
 
-def _load_derived_suite(path: Path, raw: dict[str, Any]) -> GoldenSuite:
-    """golden-v3: los casos de golden-v2, verificados por huella, con otra aceptación."""
+def _acceptance_policy(policy: Any, schema_version: str) -> AcceptancePolicy:
+    """Valida los criterios de aceptación aprobados el 2026-12-31."""
 
-    suite, base, policy = raw.get("suite"), raw.get("base"), raw.get("acceptance")
-    _require(
-        isinstance(suite, dict) and isinstance(base, dict) and isinstance(policy, dict),
-        "golden-v3 exige los bloques suite, base y acceptance.",
-    )
-    _require(suite.get("status") == "congelado", "La suite debe estar congelada.")
-    _require(suite.get("name") == "golden-v3", "suite.name debe coincidir con schema_version.")
-    _require(base.get("suite") == "golden-v2", "golden-v3 solo puede derivar de golden-v2.")
+    _require(isinstance(policy, dict), f"{schema_version} exige el bloque acceptance.")
     margin, alternate = policy.get("outdated_figure_margin"), policy.get("alternate_source")
     answer_text = policy.get("answer_text")
     _require(
         isinstance(margin, float) and 0 <= margin <= 0.05 and isinstance(alternate, bool),
         "acceptance inválido: el margen aprobado es como máximo 0.05.",
     )
-    _require(answer_text is True, "golden-v3 exige revisar el texto de la respuesta.")
+    _require(answer_text is True, f"{schema_version} exige revisar el texto de la respuesta.")
+    return AcceptancePolicy(margin, alternate, answer_text)
+
+
+def _load_derived_suite(path: Path, raw: dict[str, Any]) -> GoldenSuite:
+    """golden-v3: los casos de golden-v2, verificados por huella, con otra aceptación."""
+
+    suite, base = raw.get("suite"), raw.get("base")
+    _require(
+        isinstance(suite, dict) and isinstance(base, dict),
+        "golden-v3 exige los bloques suite y base.",
+    )
+    _require(suite.get("status") == "congelado", "La suite debe estar congelada.")
+    _require(suite.get("name") == "golden-v3", "suite.name debe coincidir con schema_version.")
+    _require(base.get("suite") == "golden-v2", "golden-v3 solo puede derivar de golden-v2.")
+    acceptance = _acceptance_policy(raw.get("acceptance"), "golden-v3")
     base_path = path.with_name("golden-v2.yaml")
     # `read_text` normaliza CRLF: la huella no depende del sistema operativo.
     digest = hashlib.sha256(base_path.read_text(encoding="utf-8").encode()).hexdigest()
@@ -169,7 +180,7 @@ def _load_derived_suite(path: Path, raw: dict[str, Any]) -> GoldenSuite:
         snapshot_at=suite["snapshot_at"],
         source_path=path,
         schema_version="golden-v3",
-        acceptance=AcceptancePolicy(margin, alternate, answer_text),
+        acceptance=acceptance,
     )
 
 
@@ -189,8 +200,8 @@ def load_golden_suite(path: Path) -> GoldenSuite:
     _require(isinstance(cases_raw, list), "Falta la lista cases.")
     schema_version = raw.get("schema_version")
     _require(
-        schema_version in {"golden-v1", "golden-v2"},
-        "schema_version debe ser golden-v1 o golden-v2.",
+        schema_version in {"golden-v1", "golden-v2", RESERVE_SUITE},
+        "schema_version debe ser golden-v1, golden-v2 o reserva-v1.",
     )
     _require(suite.get("status") == "congelado", "La suite debe estar congelada.")
     _require(isinstance(suite.get("name"), str), "suite.name es obligatorio.")
@@ -200,6 +211,15 @@ def load_golden_suite(path: Path) -> GoldenSuite:
         suite.get("name") == schema_version,
         "suite.name debe coincidir con schema_version.",
     )
+
+    acceptance = STRICT_ACCEPTANCE
+    if schema_version == RESERVE_SUITE:
+        acceptance = _acceptance_policy(raw.get("acceptance"), RESERVE_SUITE)
+        payload = json.dumps(cases_raw, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
+        _require(
+            suite.get("cases_sha256") == f"sha256:{hashlib.sha256(payload.encode()).hexdigest()}",
+            "El sello de reserva-v1 no coincide: sus casos no se editan.",
+        )
 
     cases: list[GoldenCase] = []
     for index, item in enumerate(cases_raw, start=1):
@@ -302,15 +322,17 @@ def load_golden_suite(path: Path) -> GoldenSuite:
             )
         )
 
-    _require(len(cases) == 50, f"{schema_version} debe contener exactamente 50 casos.")
-    _require(
-        sum(case.case_type == "positive" for case in cases) == 40,
-        "Deben existir 40 positivos.",
-    )
-    _require(
-        sum(case.case_type == "negative" for case in cases) == 10,
-        "Deben existir 10 negativos.",
-    )
+    # La reserva la fija su sello; las golden, la composición aprobada en T-601.
+    if schema_version != RESERVE_SUITE:
+        _require(len(cases) == 50, f"{schema_version} debe contener exactamente 50 casos.")
+        _require(
+            sum(case.case_type == "positive" for case in cases) == 40,
+            "Deben existir 40 positivos.",
+        )
+        _require(
+            sum(case.case_type == "negative" for case in cases) == 10,
+            "Deben existir 10 negativos.",
+        )
     _require(len({case.case_id for case in cases}) == len(cases), "Hay IDs de caso repetidos.")
     _require(len({case.seed for case in cases}) == len(cases), "Hay semillas repetidas.")
     return GoldenSuite(
@@ -320,4 +342,5 @@ def load_golden_suite(path: Path) -> GoldenSuite:
         cases=tuple(cases),
         source_path=path,
         schema_version=schema_version,
+        acceptance=acceptance,
     )

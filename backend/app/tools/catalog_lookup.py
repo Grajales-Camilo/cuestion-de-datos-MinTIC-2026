@@ -23,6 +23,8 @@ class ColumnCatalogRow:
     pii_risk_level: str
     eligibility_status: str
     display_name: str | None = None
+    description: str | None = None
+    sample_values: tuple[object, ...] | None = None
 
 
 async def fetch_dataset_catalog_info(
@@ -75,7 +77,7 @@ async def fetch_columns_catalog(
             await connection.execute(
                 text(
                     "SELECT field_name, data_type, pii_risk_level, eligibility_status, "
-                    "display_name "
+                    "display_name, description, sample_values "
                     "FROM catalog_columns WHERE dataset_id = :id"
                 ),
                 {"id": dataset_id},
@@ -88,9 +90,35 @@ async def fetch_columns_catalog(
             pii_risk_level=row.pii_risk_level,
             eligibility_status=row.eligibility_status,
             display_name=row.display_name,
+            description=row.description,
+            sample_values=(
+                tuple(row.sample_values) if isinstance(row.sample_values, list) else None
+            ),
         )
         for row in rows
     ]
+
+
+async def store_sample_values(
+    engine: AsyncEngine, dataset_id: str, samples: dict[str, list[str]]
+) -> None:
+    """Guarda ejemplos de columnas `low` sin pisar los que ya existan."""
+
+    async with engine.begin() as connection:
+        for field_name, values in samples.items():
+            await connection.execute(
+                text(
+                    "UPDATE catalog_columns SET sample_values = CAST(:values AS jsonb) "
+                    "WHERE dataset_id = :dataset_id AND field_name = :field_name "
+                    "AND pii_risk_level = 'low' "
+                    "AND (sample_values IS NULL OR sample_values = '[]'::jsonb)"
+                ),
+                {
+                    "dataset_id": dataset_id,
+                    "field_name": field_name,
+                    "values": json.dumps(values, ensure_ascii=False),
+                },
+            )
 
 
 @dataclass(frozen=True)

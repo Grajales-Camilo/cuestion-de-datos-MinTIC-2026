@@ -1,6 +1,8 @@
+import dataclasses
 import inspect
 from types import SimpleNamespace
 
+import httpx
 import pytest
 
 from app.agent.deterministic_dependencies import (
@@ -9,6 +11,7 @@ from app.agent.deterministic_dependencies import (
     _column_type,
     _exploration_terms,
     _model,
+    _planning_view,
     build_real_runtime_dependencies,
 )
 from app.agent.deterministic_runtime import DeterministicToolInfrastructureError
@@ -23,6 +26,7 @@ from app.agent.persistence import DatasetEvidenceMetadata
 from app.agent.query_plan import (
     MAX_COLUMNS_PER_CANDIDATE,
     ColumnDataType,
+    EnumeratedPlanningContext,
     FilterOperator,
     QueryOperation,
     ScalarType,
@@ -158,6 +162,64 @@ def _fake_columns(count: int) -> tuple[ColumnCatalogRow, ...]:
     )
 
 
+def _soda_client(handler) -> httpx.AsyncClient:
+    return httpx.AsyncClient(
+        base_url="https://www.datos.gov.co", transport=httpx.MockTransport(handler)
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("dataset_pii", "status", "expected"),
+    [("low", 200, ("CUNDINAMARCA", "HUILA")), ("low", 503, ()), ("medium", 200, ())],
+)
+async def test_planner_sees_descriptions_and_only_non_sensitive_samples(
+    monkeypatch, dataset_pii, status, expected
+) -> None:
+    requests: list[str] = []
+    stored: list[dict] = []
+
+    async def fake_metadata(_engine, dataset_id):
+        return dataclasses.replace(_fake_metadata(dataset_id), pii_risk_level=dataset_pii)
+
+    async def fake_columns(_engine, _dataset_id):
+        return [
+            ColumnCatalogRow("depto", "text", "low", "eligible", "Depto", "Lugar  del hecho"),
+            ColumnCatalogRow("nombre", "text", "medium", "eligible", "Nombre", "Nombre"),
+        ]
+
+    async def fake_store(_engine, _dataset_id, samples):
+        stored.append(samples)
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        requests.append(request.url.params["$select"])
+        rows = [{"depto": "CUNDINAMARCA"}, {"depto": "CUNDINAMARCA"}, {"depto": "HUILA"}, {}]
+        return httpx.Response(status, json=rows)
+
+    module = "app.agent.deterministic_dependencies"
+    monkeypatch.setattr(f"{module}.load_dataset_evidence_metadata", fake_metadata)
+    monkeypatch.setattr(f"{module}.fetch_columns_catalog", fake_columns)
+    monkeypatch.setattr(f"{module}.store_sample_values", fake_store)
+    monkeypatch.setattr(f"{module}._model", lambda *_args, **_kwargs: object())
+    dependencies = build_real_runtime_dependencies(
+        settings=settings(),
+        engine=object(),  # type: ignore[arg-type]
+        http_client=_soda_client(handler),
+        embedding_client=object(),  # type: ignore[arg-type]
+        usage=RuntimeLLMUsage(),
+    )
+
+    profiled = await dependencies.profile("abcd-1234")
+    view = _planning_view(EnumeratedPlanningContext(candidates=(profiled.option,)))
+    depto, nombre = view["columns"]
+
+    assert depto["description"] == "Lugar del hecho"
+    assert tuple(depto.get("sample_values", ())) == expected
+    assert "description" not in nombre and "sample_values" not in nombre
+    assert set(requests) <= {"depto"}
+    assert stored == ([{"depto": list(expected)}] if expected else [])
+
+
 @pytest.mark.asyncio
 async def test_profile_rejects_a_schema_wider_than_the_supported_maximum(monkeypatch) -> None:
     """golden-v2 pilot-016-codigos-postales: `kg4b-vx7j` publica 317 columnas,
@@ -226,7 +288,7 @@ async def test_profile_accepts_a_schema_at_the_supported_maximum(monkeypatch) ->
     dependencies = build_real_runtime_dependencies(
         settings=settings(),
         engine=object(),  # type: ignore[arg-type]
-        http_client=object(),  # type: ignore[arg-type]
+        http_client=_soda_client(lambda _request: httpx.Response(200, json=[])),
         embedding_client=object(),  # type: ignore[arg-type]
         usage=RuntimeLLMUsage(),
     )

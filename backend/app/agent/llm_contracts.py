@@ -1146,6 +1146,34 @@ def normalize_intent_for_observed_schema(
 _COUNT_QUESTION_RE = re.compile(r"\bcuant[oa]s\b|\bnumero\s+de\b|\bcantidad\s+de\b")
 
 
+def normalize_metric_operation(selection: EnumeratedPlanSelection) -> EnumeratedPlanSelection:
+    """La métrica manda sobre la etiqueta general del plan cuando discrepan.
+
+    "¿Quién suma más?" llega a veces como `max` con una métrica `sum`: la
+    métrica nombra la columna y el cálculo, así que es la propuesta concreta.
+    """
+
+    operations = {metric.operation for metric in selection.metrics}
+    if selection.operation is QueryOperation.LOOKUP or len(operations) != 1:
+        return selection
+    return selection.model_copy(update={"operation": operations.pop()})
+
+
+def normalize_contains_value_type(selection: EnumeratedPlanSelection) -> EnumeratedPlanSelection:
+    """`contains` siempre compara texto, aunque el valor parezca número o fecha."""
+
+    return selection.model_copy(
+        update={
+            "filters": tuple(
+                item.model_copy(update={"value_type": ScalarType.TEXT})
+                if item.operator is FilterOperator.CONTAINS
+                else item
+                for item in selection.filters
+            )
+        }
+    )
+
+
 def resolve_planned_operation(
     intent: IntentExtraction,
     selection: EnumeratedPlanSelection,
@@ -1170,6 +1198,21 @@ def resolve_planned_operation(
         and publishes_requested_measure(question, context)
     ):
         operation = selection.operation
+    elif (
+        # El grupo con el mayor total es un `sum` ordenado, no un `max`: la
+        # intención solo sabe que se pide un extremo.
+        operation in {QueryOperation.MAX, QueryOperation.MIN}
+        and selection.operation is QueryOperation.SUM
+        and selection.dimension_column_indexes
+    ):
+        operation = QueryOperation.SUM
+    elif (
+        # La fuente ya publica el promedio o el extremo: leerlo es mejor que
+        # recalcularlo sobre filas que ya son un resumen.
+        operation in {QueryOperation.AVG, QueryOperation.MAX, QueryOperation.MIN}
+        and selection.operation is QueryOperation.LOOKUP
+    ):
+        operation = QueryOperation.LOOKUP
     elif (
         # La pregunta pide una cantidad que ninguna columna publica: contar
         # los registros es la única forma de responderla.

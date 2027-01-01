@@ -1415,6 +1415,25 @@ async def test_runtime_rejects_fallback_candidate_with_unrelated_dataset_name() 
 
 
 @pytest.mark.asyncio
+async def test_runtime_checks_a_fallback_answered_by_counting_rows() -> None:
+    """`count(*)` no tiene columna: la comprobación de tema no debe fallar por eso."""
+
+    dependencies = _relevance_dependencies(
+        intent=IntentExtraction(topic="paridad de género", operation=QueryOperation.COUNT),
+        claims_by_candidate=(
+            ClaimsBuildResult(claims=(_irrelevant_claim(),), rejected=()),
+            ClaimsBuildResult(claims=(_relevant_claim(),), rejected=()),
+        ),
+        dataset_names_by_candidate=(None, "Deserción escolar por departamento"),
+    )
+    result = await run_deterministic_agent(
+        "¿Cuántos registros de paridad de género hay?", dependencies=dependencies
+    )
+
+    assert result.status == "abstained"
+
+
+@pytest.mark.asyncio
 async def test_runtime_accepts_fallback_candidate_whose_dataset_name_matches_topic() -> None:
     """Control: el mismo candidato de repliegue completa normalmente cuando
     su dataset publicado sí comparte tema con la intención."""

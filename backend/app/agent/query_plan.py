@@ -121,6 +121,9 @@ class ColumnOption(_ClosedModel):
     display_name: str = Field(min_length=1, max_length=500)
     data_type: ColumnDataType
     pii_risk_level: PiiRiskLevel
+    #: Lo que publica la fuente sobre la columna; orienta, no certifica nada.
+    description: str | None = Field(default=None, max_length=300)
+    sample_values: tuple[str, ...] = Field(default=(), max_length=3)
 
 
 class DatasetOption(_ClosedModel):

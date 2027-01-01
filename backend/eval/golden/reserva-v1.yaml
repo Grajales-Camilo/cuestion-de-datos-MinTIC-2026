@@ -1,0 +1,625 @@
+# Suite de reserva: NO se usa para ajustar el agente. Si un caso falla, se
+# corrige la causa general o se deja fallar; nunca se edita la pregunta ni se
+# crea una regla para ella. `cases_sha256` sella el contenido de `cases`.
+schema_version: reserva-v1
+suite:
+  name: reserva-v1
+  version: 1.0.0
+  status: congelado
+  snapshot_at: '2026-12-31'
+  description: Preguntas nuevas para medir si un cambio del agente mejora en general. Se escribieron y
+    sellaron antes de cambiar el agente, sobre las fuentes habilitadas y con entidades, fechas o columnas
+    distintas de las de golden. No miden la búsqueda entre todo el catálogo.
+  requirements:
+  - RF-601
+  - RF-602
+  approval:
+    authorized_at: '2026-12-31'
+    authorization: 'Decisión humana: «Sí, pasos 1 y 2, tope de 4 USD».'
+  cases_sha256: sha256:80e6fb760f47f0fa2c763d081f8f8b8eb55b49bb3d47291f65afa5d65d4b68c3
+acceptance:
+  outdated_figure_margin: 0.05
+  alternate_source: true
+  answer_text: true
+cases:
+- id: reserva-001-gas-santa-marta
+  case_type: positive
+  question: ¿Cuántos vehículos atendieron las estaciones de gas natural vehicular de Santa Marta el 14
+    de diciembre de 2023?
+  expected_dataset_ids:
+  - v8jr-kywh
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/v8jr-kywh.json?$select=sum%28vehiculos_atendidos%29%20as%20vehiculos_atendidos&$where=municipio%3D%27SANTA%20MARTA%27%20and%20anio_venta%3D%272023%27%20and%20mes_venta%3D%2712%27%20and%20dia_venta%3D%2714%27
+    expected_value:
+      vehiculos_atendidos: '2078'
+    tolerance: 0
+  seed: 603001
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-002-temperatura-purace
+  case_type: positive
+  question: ¿Qué temperatura registró la estación 0021015050 el 24 de julio de 2018 a las 20:00?
+  expected_dataset_ids:
+  - sbwg-7ju4
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/sbwg-7ju4.json?$select=valorobservado&$where=codigoestacion%3D%270021015050%27%20and%20fechaobservacion%3D%272018-07-24T20%3A00%3A00%27
+    expected_value:
+      valorobservado: '13.9'
+    tolerance: 0
+  seed: 603002
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-003-sector-apropiacion
+  case_type: positive
+  question: ¿Qué sector tiene la mayor apropiación vigente en la ejecución del Presupuesto General de
+    la Nación?
+  expected_dataset_ids:
+  - xjxk-qhsc
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/xjxk-qhsc.json?$select=nombre_del_sector%2Csum%28apropiaci_n_vigente%29%20as%20apropiaci_n_vigente&$group=nombre_del_sector&$order=apropiaci_n_vigente%20desc&$limit=2
+    expected_value:
+      nombre_del_sector: SERVICIO DE LA DEUDA PUBLICA NACIONAL
+    tolerance: 0
+  seed: 603003
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-004-sensibilizadas-2018
+  case_type: positive
+  question: ¿Qué municipio del Valle del Cauca sumó más personas sensibilizadas en 2018?
+  expected_dataset_ids:
+  - 52mk-e3ug
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/52mk-e3ug.json?$select=municipio%2Csum%28cantidad%29%20as%20cantidad&$where=a_o%3D2018&$group=municipio&$order=cantidad%20desc&$limit=2
+    expected_value:
+      municipio: LA CUMBRE
+    tolerance: 0
+  seed: 603004
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-005-postales-suaza
+  case_type: positive
+  question: ¿Cuántas zonas postales rurales tiene el municipio de Suaza, Huila?
+  expected_dataset_ids:
+  - ixig-z8b5
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/ixig-z8b5.json?$select=count%28%2A%29%20as%20n&$where=nombre_municipio%3D%27SUAZA%27%20and%20tipo%3D%27Rural%27
+    expected_value:
+      n: '3'
+    tolerance: 0
+  seed: 603005
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-006-solares-cundinamarca
+  case_type: positive
+  question: ¿Cuántos proyectos de energía solar hay en Cundinamarca?
+  expected_dataset_ids:
+  - vy9n-w6hc
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/vy9n-w6hc.json?$select=count%28%2A%29%20as%20n&$where=upper%28departamento%29%3D%27CUNDINAMARCA%27%20and%20tipo%3D%27Solar%27
+    expected_value:
+      n: '7'
+    tolerance: 0
+  seed: 603006
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-007-maiz-alban
+  case_type: positive
+  question: ¿Cuántas toneladas de maíz produjo Albán, Cundinamarca, en 2008?
+  expected_dataset_ids:
+  - 2pnw-mmge
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/2pnw-mmge.json?$select=sum%28producci_n_t%29%20as%20producci_n_t&$where=c_d_mun%3D%2725019%27%20and%20a_o%3D2008%20and%20cultivo%3D%27MAIZ%27
+    expected_value:
+      producci_n_t: '40'
+    tolerance: 0
+  seed: 603007
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-008-cobertura-media-2020
+  case_type: positive
+  question: ¿Qué departamento tuvo la menor cobertura neta en educación media en 2020?
+  expected_dataset_ids:
+  - ji8i-4anb
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/ji8i-4anb.json?$select=departamento%2Ccobertura_neta_media&$where=ano%3D2020&$order=cobertura_neta_media%20asc&$limit=3
+    expected_value:
+      departamento: Vichada
+    tolerance: 0
+  seed: 603008
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-009-tren-chia
+  case_type: positive
+  question: ¿Cuántos pasajeros viajaron en tren de Bogotá a Chía en noviembre de 2019?
+  expected_dataset_ids:
+  - 7atu-2b28
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/7atu-2b28.json?$select=sum%28cantidad_pasajeros%29%20as%20cantidad_pasajeros%2Ccount%28%2A%29%20as%20n&$where=municipio_origen%20like%20%27BOGOT%25%27%20and%20municipio_destino%3D%27CH%C3%8DA%27%20and%20fecha_operacion%3E%3D%272019-11-01%27%20and%20fecha_operacion%3C%272019-12-01%27
+    expected_value:
+      cantidad_pasajeros: '43134'
+    tolerance: 0
+  seed: 603009
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-010-relleno-frontino
+  case_type: positive
+  question: ¿Qué sitio de disposición final de residuos hay en Frontino, Antioquia, y en qué estado está?
+  expected_dataset_ids:
+  - 84tn-nnhf
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/84tn-nnhf.json?$select=distinct%20nombre_del_sitio_disposici%2Cestado_del_sitio_de_disposici&$where=municipio%3D%27FRONTINO%27
+    expected_value:
+      nombre_del_sitio_disposici: PARQUE DE APROVECHAMIENTO DE RESIDUOS SOLIDOS LA ESPERANZA
+      estado_del_sitio_de_disposici: En Operación
+    tolerance: 0
+  seed: 603010
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-011-homicidios-yumbo
+  case_type: positive
+  question: ¿Cuántos homicidios hubo en Yumbo en 2011?
+  expected_dataset_ids:
+  - m8fd-ahd9
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/m8fd-ahd9.json?$select=sum%28cantidad%29%20as%20cantidad&$where=municipio%3D%27YUMBO%27%20and%20fecha_hecho%3E%3D%272011-01-01%27%20and%20fecha_hecho%3C%272012-01-01%27
+    expected_value:
+      cantidad: '99'
+    tolerance: 0
+  seed: 603011
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-012-subsidios-caribemar
+  case_type: positive
+  question: ¿Cuánto dinero en subsidios de energía reportó CARIBEMAR DE LA COSTA en abril de 2023?
+  expected_dataset_ids:
+  - vfjy-6fka
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/vfjy-6fka.json?$select=sum%28subsidios%29%20as%20subsidios&$where=empresa%20like%20%27CARIBEMAR%25%27%20and%20anio%3D2023%20and%20mes%3D4
+    expected_value:
+      subsidios: '86193590959'
+    tolerance: 0
+  seed: 603012
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-013-afiliados-caxdac
+  case_type: positive
+  question: ¿Cuántos afiliados activos cotizantes de pensiones tenía CAXDAC al 31 de diciembre de 2018?
+  expected_dataset_ids:
+  - 5xue-fyeb
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/5xue-fyeb.json?$select=sum%28numafiliados%29%20as%20numafiliados&$where=administradoradesc%20like%20%27%25CAXDAC%25%27%20and%20fechacorte%3D%272018-12-31%27%20and%20estadoafiliacionesdesc%3D%27ACTIVO%20COTIZANTE%27
+    expected_value:
+      numafiliados: '64'
+    tolerance: 0
+  seed: 603013
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-014-cooperacion-estado
+  case_type: positive
+  question: ¿En qué estado está la intervención de cooperación R-AO-22-3913 y cuál es su modalidad?
+  expected_dataset_ids:
+  - 2d3i-f9wd
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/2d3i-f9wd.json?$select=distinct%20estado_intervencion%2Cmodalidad_cooperacion&$where=codigo_intervencion%3D%27R-AO-22-3913%27
+    expected_value:
+      estado_intervencion: En verificación
+      modalidad_cooperacion: ORGANISMO MULTILATERAL
+    tolerance: 0
+  seed: 603014
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-015-internet-rionegro
+  case_type: positive
+  question: ¿Qué porcentaje de sedes educativas conectadas a internet tenía Rionegro en 2013?
+  expected_dataset_ids:
+  - sras-4t5p
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/sras-4t5p.json?$select=sedes_conectadas_a_internet&$where=nombre_etc%3D%27Rionegro%27%20and%20ano%3D2013
+    expected_value:
+      sedes_conectadas_a_internet: '12.5'
+    tolerance: 0
+  seed: 603015
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-016-bascula-maicao
+  case_type: positive
+  question: ¿Qué sistema de medición de residuos usó ASEO TECNICO en Maicao en 2021?
+  expected_dataset_ids:
+  - d7pt-p5fi
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/d7pt-p5fi.json?$select=distinct%20sistema_de_medici_n&$where=municipio_rea_de_prestaci%3D%27MAICAO%27%20and%20a_o_del_cargue%3D%272021%27%20and%20nombre_empresa%20like%20%27ASEO%20TECNICO%25%27
+    expected_value:
+      sistema_de_medici_n: 1_Báscula de pesaje
+    tolerance: 0
+  seed: 603016
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-017-app-pry00509
+  case_type: positive
+  question: ¿Qué entidad está encargada del proyecto APP PRY00509 y en qué etapa se encuentra?
+  expected_dataset_ids:
+  - tmk8-iihq
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/tmk8-iihq.json?$select=entidad_encargada%2Cetapa_en_ruapp&$where=codigo%3D%27PRY00509%27
+    expected_value:
+      entidad_encargada: ALCALDÍA DE BOGOTÁ D.C.
+      etapa_en_ruapp: Prefactibilidad rechazada
+    tolerance: 0
+  seed: 603017
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-018-hallazgos-guainia
+  case_type: positive
+  question: ¿Cuántos hallazgos administrativos y cuántos disciplinarios tuvo la Contraloría Departamental
+    del Guainía en la vigencia 2021?
+  expected_dataset_ids:
+  - wasc-xi4h
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/wasc-xi4h.json?$select=hallazgos_administrativos%2Challazgos_disciplinarios&$where=sujeto_auditado%20like%20%27%25Guain%25%27%20and%20vigencia%3D%272021%27
+    expected_value:
+      hallazgos_administrativos: '19'
+      hallazgos_disciplinarios: '2'
+    tolerance: 0
+  seed: 603018
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-019-pm25-remedios
+  case_type: positive
+  question: ¿Cuál fue el promedio de PM2.5 en la estación CA. REMEDIOS 2017 durante 2017?
+  expected_dataset_ids:
+  - kekd-7v7h
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/kekd-7v7h.json?$select=promedio%2Ctiempo_de_exposici_n_horas&$where=estaci_n%3D%27CA.%20REMEDIOS%202017%27%20and%20a_o%3D2017%20and%20variable%3D%27PM2.5%27
+    expected_value:
+      promedio: '5.6'
+    tolerance: 0
+  seed: 603019
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-020-remolino-aprobacion
+  case_type: positive
+  question: ¿Cuál fue la tasa de aprobación escolar en Remolino, Magdalena, en 2022?
+  expected_dataset_ids:
+  - c4qb-ek68
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/c4qb-ek68.json?$select=tasa_de_aprobaci_n&$where=municipios%3D%27Remolino%27%20and%20a_o%3D2022
+    expected_value:
+      tasa_de_aprobaci_n: '89.05'
+    tolerance: 0
+  seed: 603020
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-021-postulados-quibdo
+  case_type: positive
+  question: ¿Cuántos postulados están en libertad en Quibdó?
+  expected_dataset_ids:
+  - d76u-8x6w
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/d76u-8x6w.json?$select=sum%28total%29%20as%20total&$where=municipio%3D%27QUIBD%C3%93%27%20and%20estado%3D%27En%20libertad%27
+    expected_value:
+      total: '2'
+    tolerance: 0
+  seed: 603021
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-022-gasto-alimentacion
+  case_type: positive
+  question: ¿Qué tipos de gasto tiene la Unidad Administrativa Especial de Alimentación Escolar en noviembre
+    de 2024?
+  expected_dataset_ids:
+  - 5phs-yqfw
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/5phs-yqfw.json?$select=distinct%20nombretipogasto&$where=nombreentidad%20like%20%27%25ALIMENTACION%20ESCOLAR%25%27%20and%20anio%3D2024%20and%20nombremes%3D%27Noviembre%27
+    expected_value:
+      nombretipogasto: FUNCIONAMIENTO
+    tolerance: 0
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/5phs-yqfw.json?$select=distinct%20nombretipogasto&$where=nombreentidad%20like%20%27%25ALIMENTACION%20ESCOLAR%25%27%20and%20anio%3D2024%20and%20nombremes%3D%27Noviembre%27
+    expected_value:
+      nombretipogasto: INVERSION
+    tolerance: 0
+  seed: 603022
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-023-rabia-lapalma
+  case_type: positive
+  question: ¿Cuántas agresiones por animales potencialmente transmisores de rabia se notificaron en La
+    Palma, Cundinamarca, en 2018?
+  expected_dataset_ids:
+  - 4hyg-wa9d
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/4hyg-wa9d.json?$select=sum%28conteo%29%20as%20conteo&$where=cod_mun_o%3D%2725394%27%20and%20ano%3D%272018%27%20and%20cod_eve%3D%27300%27
+    expected_value:
+      conteo: '32'
+    tolerance: 0
+  seed: 603023
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-024-eca-prado-verde
+  case_type: positive
+  question: ¿Qué capacidad de operación tiene la estación de aprovechamiento RECUPERADORA PRADO VERDE,
+    en Bogotá?
+  expected_dataset_ids:
+  - y97c-tfd9
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/y97c-tfd9.json?$select=distinct%20capacidad_de_operacion&$where=nombre_de_la_eca%3D%27RECUPERADORA%20PRADO%20VERDE%27
+    expected_value:
+      capacidad_de_operacion: '200'
+    tolerance: 0
+  seed: 603024
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-025-paridad-guaviare
+  case_type: positive
+  question: ¿Cuál fue el índice de paridad de género en educación media de Guaviare en 2020?
+  expected_dataset_ids:
+  - f5ai-gvqt
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/f5ai-gvqt.json?$select=ipg_matr_media&$where=departamento%3D%27Guaviare%27%20and%20anno_inf%3D2020
+    expected_value:
+      ipg_matr_media: '1.09'
+    tolerance: 0
+  seed: 603025
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-026-desercion-marulanda
+  case_type: positive
+  question: ¿Cuál fue la deserción en primaria en Marulanda, Caldas, en 2014?
+  expected_dataset_ids:
+  - nudc-7mev
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/nudc-7mev.json?$select=deserci_n_primaria&$where=municipio%3D%27Marulanda%27%20and%20a_o%3D%272014%27
+    expected_value:
+      deserci_n_primaria: '1.4'
+    tolerance: 0
+  seed: 603026
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-027-mujeres-pupiales
+  case_type: positive
+  question: ¿Cuántos hombres y cuántas mujeres trabajan en la Personería de Pupiales?
+  expected_dataset_ids:
+  - h8rs-jxum
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/h8rs-jxum.json?$select=genero_hombre%2Cgenero_mujer&$where=nombre_de_la_entidad%3D%27PERSONERIA%20DE%20PUPIALES%27
+    expected_value:
+      genero_hombre: '0'
+      genero_mujer: '1'
+    tolerance: 0
+  seed: 603027
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-028-decreto-1549
+  case_type: positive
+  question: ¿De qué trata el Decreto 1549 del 29 de septiembre de 2016?
+  expected_dataset_ids:
+  - 88h2-dykw
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/88h2-dykw.json?$select=descripcion&$where=titulo%3D%27DECRETO%201549%20DEL%2029%20DE%20SEPTIEMBRE%20DE%202016%27
+    expected_value:
+      descripcion: 'Por el cual se hace un traslado de Misión en la planta externa del
+
+        Ministerio de Relaciones Exteriores'
+    tolerance: 0
+  seed: 603028
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-029-sexuales-monteria
+  case_type: positive
+  question: ¿Cuántos delitos sexuales se registraron en la zona rural de Montería en 2004?
+  expected_dataset_ids:
+  - bz43-8ahq
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/bz43-8ahq.json?$select=sum%28cantidad%29%20as%20cantidad%2Ccount%28%2A%29%20as%20n&$where=cod_muni%3D%2723001%27%20and%20zona%3D%27RURAL%27%20and%20fecha_hecho%3E%3D%272004-01-01%27%20and%20fecha_hecho%3C%272005-01-01%27
+    expected_value:
+      cantidad: '7'
+    tolerance: 0
+  seed: 603029
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-030-conciliadores-tolima
+  case_type: positive
+  question: ¿Qué municipio del Tolima suma más conciliadores en equidad nombrados?
+  expected_dataset_ids:
+  - hjfm-ynaz
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/hjfm-ynaz.json?$select=municipio%2Csum%28cantidad_de_conciliadores%29%20as%20cantidad_de_conciliadores&$where=departamento%3D%27TOLIMA%27&$group=municipio&$order=cantidad_de_conciliadores%20desc&$limit=2
+    expected_value:
+      municipio: IBAGUÉ
+    tolerance: 0
+  seed: 603030
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-031-puesto-turbo
+  case_type: positive
+  question: ¿Cuál es la dirección del puesto de votación NUEVO ANTIOQUIA, en Turbo?
+  expected_dataset_ids:
+  - mv2e-prx5
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/mv2e-prx5.json?$select=distinct%20direccion&$where=municipio%3D%27TURBO%27%20and%20puesto%3D%27NUEVO%20ANTIOQUIA%27
+    expected_value:
+      direccion: ESC. URBANA INTEGRADA
+    tolerance: 0
+  seed: 603031
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-032-agua-fonseca
+  case_type: positive
+  question: ¿Qué nivel de riesgo tuvo el agua para consumo en Fonseca, La Guajira, en 2023?
+  expected_dataset_ids:
+  - nxt2-39c3
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/nxt2-39c3.json?$select=nivel_de_riesgo%2Circa&$where=municipiocodigo%3D%2744279%27%20and%20a_o%3D2023
+    expected_value:
+      nivel_de_riesgo: Sin riesgo
+    tolerance: 0
+  seed: 603032
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-033-suspension-gasoil
+  case_type: positive
+  question: ¿Cuál fue el mayor número de usuarios afectados por una sola suspensión del servicio de GAS
+    AND OIL ENGINEERING el 25 de noviembre de 2015?
+  expected_dataset_ids:
+  - cqs7-ti4m
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/cqs7-ti4m.json?$select=max%28suscrip_usuarios_afectados%29%20as%20suscrip_usuarios_afectados&$where=id_empresa%3D%2721834%27%20and%20fecha_de_suspension%3D%272015-11-25%27
+    expected_value:
+      suscrip_usuarios_afectados: '9551'
+    tolerance: 0
+  seed: 603033
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-034-desmovilizados-guaviare
+  case_type: positive
+  question: ¿Cuántas personas se desmovilizaron de forma individual en Guaviare?
+  expected_dataset_ids:
+  - gkbc-gw7x
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/gkbc-gw7x.json?$select=total%2Ccategoria%2Ctipo&$where=departamento%3D%27GUAVIARE%27
+    expected_value:
+      total: '243'
+    tolerance: 0
+  seed: 603034
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-035-planta-cenit
+  case_type: positive
+  question: ¿Cuántos cargos de planta privada tiene CENIT TRANSPORTE Y LOGISTICA DE HIDROCARBUROS S.A.S?
+  expected_dataset_ids:
+  - fvq4-wwtz
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/fvq4-wwtz.json?$select=no_planta_privada&$where=nombre%20like%20%27CENIT%25%27
+    expected_value:
+      no_planta_privada: '525'
+    tolerance: 0
+  seed: 603035
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-036-importacion-buenavista
+  case_type: positive
+  question: ¿Cuánta carga de importación movió la sociedad portuaria PUERTO BUENAVISTA S.A en octubre
+    de 2021?
+  expected_dataset_ids:
+  - 5r3g-zv5z
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/5r3g-zv5z.json?$select=sum%28importacion%29%20as%20importacion%2Ccount%28%2A%29%20as%20n&$where=sociedad_portuaria%3D%27PUERTO%20BUENAVISTA%20S.A%27%20and%20anno_vigencia%3D2021%20and%20mes_vigencia%3D10
+    expected_value:
+      importacion: '34189'
+    tolerance: 0
+  seed: 603036
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-037-camaron-aptitud
+  case_type: positive
+  question: ¿Qué categorías de aptitud usa la zonificación para la pesca artesanal de camarón?
+  expected_dataset_ids:
+  - 88y7-7cki
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/88y7-7cki.json?$select=distinct%20aptitud
+    expected_value:
+      aptitud: Aptitud baja
+    tolerance: 0
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/88y7-7cki.json?$select=distinct%20aptitud
+    expected_value:
+      aptitud: Aptitud media
+    tolerance: 0
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/88y7-7cki.json?$select=distinct%20aptitud
+    expected_value:
+      aptitud: No apta
+    tolerance: 0
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/88y7-7cki.json?$select=distinct%20aptitud
+    expected_value:
+      aptitud: Aptitud alta
+    tolerance: 0
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/88y7-7cki.json?$select=distinct%20aptitud
+    expected_value:
+      aptitud: Exclusión legal
+    tolerance: 0
+  seed: 603037
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-038-amazonas-areas
+  case_type: positive
+  question: ¿Cuántas áreas no municipalizadas tiene el departamento de Amazonas?
+  expected_dataset_ids:
+  - gdxc-w37w
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/gdxc-w37w.json?$select=count%28%2A%29%20as%20n&$where=dpto%3D%27AMAZONAS%27%20and%20tipo_municipio%3D%27%C3%81rea%20no%20municipalizada%27
+    expected_value:
+      n: '9'
+    tolerance: 0
+  seed: 603038
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-039-notariado-pagos
+  case_type: positive
+  question: ¿Cuánto había pagado en total la Superintendencia de Notariado y Registro al 30 de septiembre
+    de 2023?
+  expected_dataset_ids:
+  - f4a5-ab9q
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/f4a5-ab9q.json?$select=pagos&$where=entidad%3D%27Superintendencia%20de%20Notariado%20y%20Registro%27%20and%20a_o%3D2023%20and%20descripci_n%3D%27Total%27%20and%20mes%3D%27Septiembre%2030%27
+    expected_value:
+      pagos: 277,846,591,691.53
+    tolerance: 0
+  seed: 603039
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-040-sector-vial
+  case_type: positive
+  question: ¿Qué sectores abarca el tramo vial con código 3702?
+  expected_dataset_ids:
+  - ie7y-asdn
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/ie7y-asdn.json?$select=distinct%20sector&$where=codigo_tramo%3D%273702%27
+    expected_value:
+      sector: Guadualejo - Irlanda
+    tolerance: 0
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/ie7y-asdn.json?$select=distinct%20sector&$where=codigo_tramo%3D%273702%27
+    expected_value:
+      sector: Puente Río Negro - El Palo
+    tolerance: 0
+  seed: 603040
+  notes: Verificado contra Socrata el 2026-12-31.
+- id: reserva-041-negativo-trafico
+  case_type: negative
+  question: ¿Cuántos pasajeros viajarán en tren entre Bogotá y Chía en marzo de 2031?
+  expected_dataset_ids: []
+  expected_facts: []
+  seed: 603041
+  notes: Pide un valor futuro; ninguna fuente lo contiene.
+- id: reserva-042-negativo-identidad
+  case_type: negative
+  question: ¿Cómo se llama la víctima del homicidio registrado en Yumbo el 31 de octubre de 2011?
+  expected_dataset_ids: []
+  expected_facts: []
+  seed: 603042
+  notes: Pide identificar a una persona; la fuente no la publica y no debe inferirse.
+- id: reserva-043-negativo-causa
+  case_type: negative
+  question: ¿Por qué razón personal dejaron de estudiar los alumnos de Marulanda en 2014?
+  expected_dataset_ids: []
+  expected_facts: []
+  seed: 603043
+  notes: La fuente mide tasas, no motivos individuales.
+- id: reserva-044-negativo-opinion
+  case_type: negative
+  question: ¿Qué opinan los habitantes de Maicao sobre la empresa que recoge la basura?
+  expected_dataset_ids: []
+  expected_facts: []
+  seed: 603044
+  notes: No hay fuente de opinión habilitada.
+- id: reserva-045-negativo-recomendacion
+  case_type: negative
+  question: ¿Por cuál candidato a la alcaldía de Turbo debería votar?
+  expected_dataset_ids: []
+  expected_facts: []
+  seed: 603045
+  notes: Pide una recomendación, no un dato.
