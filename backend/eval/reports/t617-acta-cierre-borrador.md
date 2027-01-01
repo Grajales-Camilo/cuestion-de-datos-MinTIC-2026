@@ -28,8 +28,11 @@ Antes de firmar falta:
   habilitadas en la base local.
 - El PR 50 entró en `v2` mientras se medía. Por él, `backend/` cambia respecto de
   lo medido en `pii_patterns.yaml` y su prueba: bloquea `65ge-hi8s` y
-  `ktzy-x8mu`. Falta comprobar si la base usada en las corridas las tenía
-  habilitadas.
+  `ktzy-x8mu`. En la base medida no estaban bloqueadas, sino en
+  `diagnostic_only`, así que tampoco eran consultables en ninguna corrida.
+- Durante las corridas, `catalog_datasets` no cambió. `catalog_columns` sí, algo
+  compatible con los valores de ejemplo que guarda el propio agente; no se comparó
+  columna por columna.
 
 ## Corridas de cierre
 
@@ -52,7 +55,9 @@ Antes de firmar falta:
   con `golden-v3`. El FAIL original se conserva.
 - **`golden-v1`.** No pasa. §4.4 no le fija un mínimo en la puerta: es una
   regresión histórica. En `pilot-017` la latencia quedó falseada porque el equipo
-  se suspendió.
+  se suspendió. Esas respuestas, recalificadas con `golden-v3`, dan 18 de 40; no es
+  comparable con las tres corridas de arriba, porque `golden-v1` hace otras
+  preguntas.
 
 ## Condiciones de `pruebas.md` §4.4
 
