@@ -83,7 +83,8 @@ _PLACE_OR_ENTITY = re.compile(
 _DEMOGRAPHIC_NAME = re.compile(
     r"\bEDAD|\bETARIO|\bSEXO|\bGENERO\b|\bETNI|DISCAPACI|ORIENTACION SEXUAL|ESTADO CIVIL|"
     r"NACIONALIDAD|ESTRATO|ESCOLARIDAD|NIVEL EDUCATIVO|OCUPACION|NACIMIENTO|\bEPS\b|"
-    r"CURSO DE VIDA|CICLO (?:DE )?VIDA|DIAGNOSTICO|HECHO VICTIMIZANTE|GRUPO POBLACIONAL|"
+    r"CURSO DE VIDA|CICLO (?:DE )?VI(?:DA|TAL)|^ESTU\b|"
+    r"DIAGNOSTICO|HECHO VICTIMIZANTE|GRUPO POBLACIONAL|"
     r"HOMBRE|MUJER|MASCULINO|FEMENINO|INDIGENA|AFRO|\bLGBT|\bNIN[OA]S?\b|ADOLESCENTE"
 )
 _PEOPLE_NAME = re.compile(
@@ -93,7 +94,7 @@ _PEOPLE_NAME = re.compile(
 )
 _COUNT_NAME = re.compile(
     r"TOTAL|CANTIDAD|\bCANT\b|NUMERO|\bNUM\b|\bNRO\b|\bNO\b|\bN DE\b|CONTEO|FRECUENCIA|"
-    r"CASOS|POBLACION"
+    r"CASOS|POBLACION|^NUMERADOR"
 )
 _NOT_PEOPLE_COUNT = re.compile(
     r"PREDIO|VIVIENDA|CONTRATO|PROYECTO|SEDE|EVENTO|ACTIVIDAD|VEHICULO|\bKIT|\bDIAS|HORAS|AREA|"
@@ -105,13 +106,35 @@ _SENSITIVE_TOPIC = re.compile(
     r"SUICID|VIOLENCIA (?:SEXUAL|INTRAFAMILIAR|DE GENERO|CONTRA)|ABUSO SEXUAL|DELITOS? SEXUAL|"
     r"\bVIH\b|\bSIDA\b|ABORTO|TRATA DE PERSONAS|DESAPARICION|DESAPARECID|FEMINICID|SALUD MENTAL|"
     r"SUSTANCIAS PSICOACTIVAS|MORBILIDAD|\bVICTIMAS?\b|DESPLAZAMIENTO|DESPLAZAD|"
-    r"MORTALIDAD|MUERTES?\b|EMBARAZO"
+    r"MORTALIDAD|MUERTES?\b|EMBARAZO|FECUNDIDAD|DISCAPACI|INTERES EN SALUD"
 )
 _PROPERTY_ID_NAME = re.compile(
     r"NUMERO PREDIAL|NUM PRED|CEDULA CATASTRAL|CODIGO PREDIAL|MATRICULA INMOBILIARIA|^PLACA$"
 )
 # Exige una letra o un separador: un código DANE de sede también tiene 12 dígitos.
 _MAC_ADDRESS = re.compile(r"(?=.*[A-Fa-f:-])(?:[0-9A-Fa-f]{2}[:-]?){5}[0-9A-Fa-f]{2}")
+# Columnas cuyo valor cuenta personas o hechos: la fila es un grupo, no un caso.
+_GROUP_SIZE_NAME = re.compile(
+    r"^(?:TOTAL|CANTIDAD|CANT|CONTEO|FRECUENCIA|CASOS|EVENTOS|PERSONAS|POBLACION|HABITANTES|"
+    r"VICTIMAS|ESTUDIANTES|MATRICULADOS|INSCRITOS|ADMITIDOS|GRADUADOS|BENEFICIARIOS|FALLECIDOS|"
+    r"DEFUNCIONES|NACIMIENTOS|HOMBRES|MUJERES|PER (?:OCU|DECLA|UBIC|SA))\b|"
+    r"\b(?:NUMERO|NUM|NRO|NO|N) (?:DE |TOTAL DE )?(?:CASOS|PERSONAS|PACIENTES|ESTUDIANTES|"
+    r"MATRICULADOS|BENEFICIARI[OA]S|VICTIMAS|SOLICITANTES|HABITANTES|EVENTOS|REGISTROS|"
+    r"ATENCIONES|USUARIOS|AFILIADOS|INSCRITOS|HOMBRES|MUJERES|APRENDICES|GRADUADOS)\b"
+)
+# Títulos que anuncian personas: sin ninguna medida, cada fila puede ser una de ellas.
+_PEOPLE_TITLE = re.compile(
+    r"\bPERSONAS?\b|DESMOVILIZAD|REINTEGRACION|REINCORPORACION|PACIENTE|VICTIMA|BENEFICIARI|"
+    r"DOCENTE|FUNCIONARI|SERVIDORES PUBLICOS|CONTRATISTA|ESTUDIANTE|APRENDICES|GRADUAD|EGRESAD|"
+    r"ASPIRANTE|ADMITID|MATRICULAD|POBLACION"
+)
+_NOT_MEASURE_NAME = re.compile(
+    r"COD|DANE|DIVIPOL|FECHA|\bANO\b|ANIO|\bMES\b|\bDIA\b|PERIODO|VIGENCIA|SEMESTRE|\bID\b|"
+    r"RESOLUCI|RADICADO|ORDEN|CONSECUTIVO|LATITUD|LONGITUD|DOCUMENTO|IDENTIFICACI|TELEFONO|"
+    r"COMUNA|ESTRATO|\bNIT\b|^N$|^NO$|^ITEM$"
+)
+_SPLIT_NAME = re.compile(r"^(?:PRIMER |SEGUNDO )?(?:NOMBRES?|APELLIDOS?)(?: \d)?$")
+_COMPANY_ID = re.compile(r"[89]\d{8}\d?")
 _SEX_VALUES = frozenset({"F", "M", "FEMENINO", "MASCULINO", "HOMBRE", "MUJER"})
 _CIVIL_VALUES = frozenset(
     {"SOLTERO", "SOLTERA", "CASADO", "CASADA", "UNION LIBRE", "SOLTERO A", "CASADO A"}
@@ -160,6 +183,15 @@ def _mentions_person(value: str) -> bool:
     )
 
 
+def _has_known_name(value: str) -> bool:
+    return any(token in _GIVEN_NAMES or token in _SURNAMES for token in _tokens(value))
+
+
+def _is_personal_document(value: str) -> bool:
+    digits = re.sub(r"[., ]", "", value)
+    return bool(_DOCUMENT_VALUE.fullmatch(digits)) and not _COMPANY_ID.fullmatch(digits)
+
+
 def _share(values: Sequence[str], predicate) -> float:
     return sum(map(bool, map(predicate, values))) / len(values)
 
@@ -188,6 +220,9 @@ def people_count_columns(
         return []
     counts = []
     for field_name, name in names.items():
+        if _GROUP_SIZE_NAME.search(name) or (sensitive and re.search(r" [FM]$", name)):
+            counts.append(field_name)
+            continue
         if _RATE_NAME.search(name) or _NOT_PEOPLE_COUNT.search(name):
             continue
         is_count = bool(_COUNT_NAME.search(name))
@@ -219,6 +254,7 @@ def screen_rows(
     signals: list[Signal] = []
     quasi_identifiers: list[str] = []
     has_count = False
+    has_measure = False
 
     for column in columns:
         raw = [row.get(column.field_name) for row in rows]
@@ -227,11 +263,24 @@ def screen_rows(
             for value in raw
             if value not in (None, "")
         ]
-        if not values:
-            continue
         name = _name(column)
+        if not values:
+            # Vacía en la muestra no significa vacía en la fuente.
+            if _DEMOGRAPHIC_NAME.search(name) and not _GROUP_SIZE_NAME.search(name):
+                signals.append(Signal("dato_demografico_sin_muestra", column.field_name))
+            continue
         distinct = {_normalize(value) for value in values}
-        has_count = has_count or bool(_COUNT_NAME.search(name) or _RATE_NAME.search(name))
+        # Un código, un valor o un "número de solicitud" no convierten la fila en un grupo.
+        is_numeric = _share(values, lambda v: _as_number(v) is not None) > 0.5
+        has_count = has_count or (
+            is_numeric
+            and bool(_GROUP_SIZE_NAME.search(name))
+            and not re.search(r"\bHORAS\b", name)
+        )
+        # Un indicador 0/1 describe a alguien; no mide un grupo.
+        has_measure = has_measure or (
+            is_numeric and not _NOT_MEASURE_NAME.search(name) and not distinct <= {"0", "1"}
+        )
 
         if not _PLACE_OR_ENTITY.search(name):
             people = _share(values, _is_person_name)
@@ -239,6 +288,8 @@ def screen_rows(
                 signals.append(Signal("nombres_de_persona", column.field_name, blocks=True))
             elif people > 0 or _share(values, _mentions_person) > 0.02:
                 signals.append(Signal("posible_nombre_de_persona", column.field_name))
+        if _SPLIT_NAME.search(name) and _share(values, _has_known_name) >= 0.3:
+            signals.append(Signal("nombres_de_persona", column.field_name, blocks=True))
         if any(_EMAIL.search(value) for value in values):
             signals.append(Signal("correo", column.field_name))
         if column.data_type.lower() == "text" and _share(values, _MOBILE.search) > 0.1:
@@ -250,8 +301,8 @@ def screen_rows(
         if (
             _DOCUMENT_NAME.search(name)
             and "NIT" not in name.split()
-            and len(distinct) > 0.7 * len(values)
-            and _share(values, lambda v: _DOCUMENT_VALUE.fullmatch(re.sub(r"[.,]", "", v))) > 0.7
+            and len(distinct) > 1
+            and _share(values, _is_personal_document) > 0.5
         ):
             signals.append(Signal("documento_de_identidad", column.field_name, blocks=True))
 
@@ -280,6 +331,14 @@ def screen_rows(
     # Un solo dato demográfico sin conteo puede ser una fila por persona.
     if len(quasi_identifiers) == 1 and not has_count:
         signals.append(Signal("dato_demografico_sin_conteo", quasi_identifiers[0]))
+
+    if (
+        _PEOPLE_TITLE.search(_normalize(dataset_name))
+        and not has_count
+        and not has_measure
+        and not quasi_identifiers
+    ):
+        signals.append(Signal("personas_sin_conteo", ""))
 
     if any(signal.blocks for signal in signals):
         return RowScreening(BLOQUEADA, signals)

@@ -67,6 +67,40 @@ def test_one_row_per_person_is_blocked() -> None:
     assert "fila_por_persona" in _codes(screening)
 
 
+def test_codes_and_request_numbers_do_not_hide_one_row_per_person() -> None:
+    columns = _columns(
+        codigo_dane="Text", valor_matricula="Number", nro_solicitud="Number",
+        fecha_nacimiento="Text", estrato="Text",
+    )
+    rows = [{
+        "codigo_dane": "63001", "valor_matricula": "100", "nro_solicitud": "7",
+        "fecha_nacimiento": "2000-01-01", "estrato": "2",
+    }]
+
+    assert screen_rows(columns, rows).verdict == BLOQUEADA
+
+
+def test_grouped_victims_source_is_not_read_as_one_row_per_person() -> None:
+    columns = _columns(sexo="Text", ciclo_vital="Text", eventos="Number")
+    row = {"sexo": "Mujer", "ciclo_vital": "Entre 18 y 28"}
+
+    assert screen_rows(columns, [{**row, "eventos": "900"}]).verdict == APTA
+    assert screen_rows(columns, [{**row, "eventos": "1"}]).verdict == DUDOSA
+
+
+def test_split_names_and_repeated_documents_are_blocked() -> None:
+    split = screen_rows(
+        _columns(nombres="Text", apellidos="Text"),
+        [{"nombres": "MARIA", "apellidos": "LOPEZ"}],
+    )
+    documents = [{"identificacion": str(n)} for n in (12345678, 12345678, 87654321)]
+    companies = [{"identificacion": str(n)} for n in (900123456, 890123456)]
+
+    assert split.verdict == BLOQUEADA
+    assert screen_rows(_columns(identificacion="Text"), documents).verdict == BLOQUEADA
+    assert screen_rows(_columns(identificacion="Text"), companies).verdict == APTA
+
+
 def test_person_names_block_but_places_named_after_people_do_not() -> None:
     value = "MARIA FERNANDA LOPEZ GOMEZ"
 
@@ -111,3 +145,40 @@ def test_signals_never_include_row_values() -> None:
     screening = screen_rows(_columns(solicitante="Text"), [{"solicitante": value}])
 
     assert value not in repr(screening)
+
+
+def test_people_listing_without_any_count_is_never_suitable() -> None:
+    """Una fila por persona atendida, sin nombre, edad ni conteo."""
+
+    columns = _columns(municipio="Text", codigoDane="Text", tieneHijos="Text", fechaCorte="Number")
+    row = {"municipio": "X", "codigoDane": "05790", "tieneHijos": "Sí", "fechaCorte": "20261130"}
+    listing = screen_rows(columns, [row] * 3, dataset_name="Condiciones de personas desmovilizadas")
+    other = screen_rows(columns, [row] * 3, dataset_name="Estaciones de monitoreo")
+
+    assert listing.verdict == DUDOSA
+    assert _codes(listing) == {"personas_sin_conteo"}
+    assert other.verdict == APTA
+
+
+def test_measure_in_people_listing_keeps_it_suitable() -> None:
+    columns = _columns(programa="Text", matriculado="Number")
+    rows = [
+        {"programa": "Derecho", "matriculado": "120"},
+        {"programa": "Artes", "matriculado": "45"},
+    ]
+
+    assert screen_rows(columns, rows, dataset_name="Estudiantes por programa").verdict == APTA
+
+
+def test_demographic_column_empty_in_the_sample_is_flagged() -> None:
+    screening = screen_rows(_columns(barrio="Text", sexo="Text"), [{"barrio": "X"}])
+
+    assert screening.verdict == DUDOSA
+    assert _codes(screening) == {"dato_demografico_sin_muestra"}
+
+
+def test_total_hours_do_not_count_people() -> None:
+    columns = _columns(genero="Text", totalHoras="Number")
+    screening = screen_rows(columns, [{"genero": "MUJER", "totalHoras": "156"}])
+
+    assert "dato_demografico_sin_conteo" in _codes(screening)
