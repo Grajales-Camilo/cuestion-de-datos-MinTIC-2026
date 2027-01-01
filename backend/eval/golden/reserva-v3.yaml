@@ -15,8 +15,8 @@ suite:
   - RF-601
   - RF-602
   approval:
-    authorized_at: null
-    authorization: 'Pendiente: la medición requiere permiso expreso de Camilo.'
+    authorized_at: '2027-01-01T04:20:13Z'
+    authorization: 'Juan Camilo Grajales: una medición, tope 3 USD.'
   cases_sha256: sha256:6c4382a927537993fd4b90174bc387cb7a69ba7079de813dff857f0ff1d49eea
 acceptance:
   outdated_figure_margin: 0.05

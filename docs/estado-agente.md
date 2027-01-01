@@ -4,7 +4,7 @@ Registro breve para quien continúe este trabajo, persona o agente de IA. No es
 normativo: requisitos y contratos están en `specs/`. Actualízalo cuando se
 fusione, mida o despliegue algo, y separa lo comprobado de lo supuesto.
 
-Última actualización: 31 de diciembre de 2026 (hora de Bogotá), al abrir el PR de causas generales.
+Última actualización: 1 de enero de 2027 (hora de Bogotá), al medir la versión de cierre (PR 46, 47 y 51).
 
 ## Dónde está cada cosa
 
@@ -14,7 +14,7 @@ fusione, mida o despliegue algo, y separa lo comprobado de lo supuesto.
 | Modelo | `gemini-3.5-flash-lite`, elegido por Juan Camilo por costo |
 | Staging | Render, rama `v2`, despliegue manual tras cada fusión. Commit activo: `94b651c` (PR 45), con una consulta real correcta. Vuelta atrás: `943a128`. Es lo que ven los visitantes: www.cuestiondedatos.com enlaza a preview.cuestiondedatos.com |
 | Producción | Sin cambios. T-702 depende de T-701 y T-617 |
-| T-617 | Abierta |
+| T-617 | Abierta. `golden-v3` superada con tres corridas; el cierre lo decide Juan Camilo con el acta |
 
 ## Mediciones
 
@@ -27,7 +27,7 @@ Cada suite responde a algo distinto; no se suman ni se comparan entre sí.
   diagnosticar, así que una mejora en ella no es evidencia independiente.
 - `reserva-v2`: otras 40 y 5, selladas antes de medir el PR 45.
 
-### golden-v3 (una corrida por versión)
+### golden-v3 (una corrida por versión, salvo la de cierre)
 
 | Versión | golden-v3 | Estricta | Sin respuesta | Corrida |
 |---|---|---|---|---|
@@ -37,10 +37,28 @@ Cada suite responde a algo distinto; no se suman ni se comparan entre sí.
 | `feae9de` (PR 43, parcial) | 29/40 | 26/40 | 10/10 | `d96b3230` |
 | `94b53af` (PR 44) | 32/40 | 28/40 | 10/10 | `8374825e` |
 | `e1514a5` (PR 45) | 34/40 | 30/40 | 10/10 | `4eeba8eb` |
+| Cierre: PR 46 `27891d8`, 47 `d556065` y 51 `d06f393` | 32, 34 y 33 de 40 (promedio 33) | 28, 30 y 29 (promedio 29) | 10/10 las tres | `2e4b120e`, `2c216e72`, `a1bd81e1` |
 
 El umbral es 32. Entre dos corridas iguales cambian unos 4 casos. Los dos que
 gana el PR 45 (017 y 029) se deben a que Socrata no agotó el tiempo, no al
 cambio.
+
+La versión de cierre se midió con 122 fuentes consultables en la base local; las
+anteriores, con 43. Juan Camilo fijó antes de las dos últimas corridas que
+contara el promedio de las tres. Fabricaciones y cifras huérfanas: 0. Peor p95:
+7,0 s (simple) y 18,7 s (multipaso). Costo: 0,005 USD por respuesta.
+
+- Fallan siempre 004, 005, 011, 018, 036 y 037, igual que en el PR 45. En 036 la
+  referencia quedó vieja. 011, 018 y 037 salen incompletas y sin aviso.
+- Fallan una de tres veces 029, 040 y 041. En 040 sumó usuarios afectados en vez
+  de contar suspensiones, sin aviso. Con las mismas propuestas del modelo, el
+  código del PR 45 y el de cierre dan el mismo resultado en 029 y 040.
+- Smoke de 10 (`8ac29c64`): FAIL con `golden-v1`, porque 002 y 005 esperan cifras
+  que la fuente ya actualizó. Juan Camilo decidió juzgarlo con `golden-v3`, que
+  cumple (7/8 y 2/2).
+- `golden-v1` (`beb62caf`): FAIL, 19/40 y 10/10. El caso 017 quedó falseado porque
+  el equipo se suspendió. De los otros 20, 2 son referencias viejas, 9 respuestas
+  respaldadas por la fuente pero distintas de la esperada y 9 fallos del agente.
 
 ### reserva-v1 (tres corridas por versión)
 
@@ -69,6 +87,27 @@ Es la prueba independiente del PR 45. Cada pareja de corridas se hizo a la vez.
   `f32722b4` (después). Los reportes están en los worktrees `cdd-eval-v2-antes`
   y `cdd-eval-v2-despues` del equipo de Juan Camilo, sin commit.
 
+### reserva-v3 (tres corridas por versión)
+
+Es la prueba independiente del PR 46. Ya sirvió para diagnosticar.
+
+| Versión | Aciertos | Sin respuesta | Equivocadas sin aviso | Costo |
+|---|---|---|---|---|
+| v2 `33d7399` y PR 47 | 89/120 (29, 30, 30) | 9/15 | 7/120 | 0,58 USD |
+| Lo mismo y PR 46 `bcb2c52` | 94/120 (31, 33, 30) | 7/15 | 1/120 | 0,69 USD |
+
+- La diferencia de aciertos no es concluyente: cuatro preguntas suben y dos
+  bajan. Lo más claro es la baja de equivocadas sin aviso.
+- De las dos negativas perdidas, una fue un `INTERNAL`, ya corregido, y otra un
+  tiempo agotado de Socrata.
+- En las 25 preguntas sobre fuentes recién habilitadas, ambas aciertan 59/75.
+- Empeora 023: usa una fuente sin año aunque otra lo tenía; avisa.
+- 042 y 044 deberían rechazarse y casi nunca se rechazan, en ninguna versión.
+- La corrida `6f1d631d` guardó 44 de 45 casos, porque el evaluador se cayó al
+  guardar el costo de una corrida fallida (corregido). El 045 cuenta como fallo.
+- Corridas: `4ccdc2b3`, `91ae2900`, `8d6d5d62` (sin el PR 46); `6f1d631d`,
+  `5d01c417`, `d5e90a48` (con él).
+
 ## Qué se cambió
 
 - **PR 43:** las reglas completan lo que el modelo omite, sin borrar ni cambiar
@@ -81,7 +120,10 @@ Es la prueba independiente del PR 45. Cada pareja de corridas se hizo a la vez.
   se repara o se abstiene; los filtros se conservan al replanear
   (`backend/app/agent/question_constraints.py`).
 
-- **Causas generales (sin fusionar ni medir con Gemini):** ver la sección siguiente.
+- **PR 46, causas generales:** ver la sección siguiente. Además, las corridas
+  fallidas y canceladas conservan latencia y costo, y una consulta con filas pero
+  sin cifras utilizables prueba otra fuente o se abstiene en vez de dar `INTERNAL`.
+- **PR 51:** los promedios calculados se muestran con dos decimales como máximo.
 
 ## Por qué fallaban siempre 16 preguntas de reserva-v2
 
@@ -99,8 +141,7 @@ generales y el arreglo no menciona ninguna pregunta ni fuente.
 También avisa cuando la pregunta nombra un año que la fuente no permite
 confirmar, y repone las tildes que Socrata cambia por `_`.
 
-Como `reserva-v2` ya sirvió para este diagnóstico, medir este cambio exige
-preguntas nuevas.
+Se midió con preguntas nuevas: `reserva-v3`.
 
 ## Problemas conocidos
 
@@ -111,10 +152,10 @@ preguntas nuevas.
   de `reserva-036`.
 - Los casos 011, 018 y 036 de golden tienen referencias discutibles. Cambiarlas
   es decisión de Juan Camilo.
-- En la base local solo 43 de 8.399 fuentes son consultables, y 40 son las de
-  golden. Hay 7.265 bloqueadas por columnas sin clasificar, 1.076 que parecen
-  tener datos personales y 14 solo para diagnóstico. Estas notas no estiman el
-  acierto en preguntas libres.
+- En la base local son consultables 122 de 8.399 fuentes. Estas notas no estiman
+  el acierto en preguntas libres.
+- La regla de entidad toma a veces un tema («presupuesto nacional») por una
+  entidad y descarta la fuente correcta (029).
 - La clasificación se guarda en cada base: cambiar `pii_patterns.yaml` no surte
   efecto hasta ejecutar `scripts/recompute_pii_eligibility.py` en esa base.
 - Socrata tarda más de 70 s con `LIKE` en las fuentes más grandes.
