@@ -2,21 +2,21 @@
 
 **Estado: T-617 sigue abierta.** Este documento reúne la evidencia para que Juan
 Camilo Grajales decida. No cierra la tarea ni autoriza T-701. Redactado el 31 de
-diciembre de 2026 (hora de Bogotá).
+diciembre de 2026 (hora de Bogotá). El mismo día, Juan Camilo decidió que la
+puerta de §4.4 use `golden-v3` e informe siempre la nota estricta.
 
 ## Resumen
 
 La versión `e1514a5` (PR 45) pasa la puerta automática con `golden-v3`, en una
-corrida. Aún no se puede firmar el cierre por tres razones:
+corrida. Aún no se puede firmar el cierre por dos razones:
 
 1. El agente está cambiando en otro PR. La nota de `e1514a5` no certifica la
    versión que salga de él.
 2. Para la versión candidata faltan el smoke de 10 casos y `golden-v1`, que
    T-617 pide antes de la suite principal.
-3. `pruebas.md` §4.4 exige `golden-v2` ≥ 80 %. Con esa suite, la misma corrida
-   queda en 30 de 40 (75 %). Con `golden-v3`, el criterio que Juan Camilo aprobó
-   el 31 de diciembre, queda en 34 de 40 (85 %). §4.2 ya recoge `golden-v3`; §4.4
-   todavía no.
+
+La nota es 34 de 40 (85 %) con `golden-v3`, la suite de la puerta, y 30 de 40
+(75 %) con la calificación estricta de `golden-v2`. El mínimo es 32.
 
 ## Condiciones de `pruebas.md` §4.4
 
@@ -25,7 +25,7 @@ corrida. Aún no se puede firmar el cierre por tres razones:
 | Unitarias y no integración verdes | 1.389 pruebas pasan en la rama de este documento (`94b651c` más el endpoint de métricas) | Cumple; repetir en la versión candidata |
 | Aceptación determinista e integraciones compartidas | 126 de integración pasan y 2 se omiten. Una falla porque el contenedor no alcanza `api.us.socrata.com` | Falta ver esa prueba en verde con red; repetir en la candidata |
 | Negativos 100 % | 10 de 10 (`4eeba8eb`) | Cumple en `e1514a5` |
-| `golden-v2` ≥ 80 % con aprobación normativa | 30 de 40 con `golden-v2`; 34 de 40 con `golden-v3` | **Requiere decisión** |
+| `golden-v3` ≥ 80 % con aprobación normativa | 34 de 40; nota estricta (`golden-v2`), 30 de 40 | Cumple en `e1514a5`; medir la candidata |
 | Cero fabricaciones y cero cifras huérfanas | 0 y 0 (`4eeba8eb`) | Cumple en `e1514a5` |
 | Persistencia, cancelación, durabilidad y terminal único | Pruebas de integración, incluida la interrupción real del proceso | Cumple; repetir en la candidata |
 | Latencia y costo (RNF-001, RNF-009) | p95 simple 6,4 s (n=12); multipaso 13,2 s (n=38); 0,0045 USD por caso; 50 de 50 medidos | Cumple en `e1514a5` |
@@ -84,10 +84,10 @@ Las corridas de reserva no tienen veredicto de puerta:
 2. Repetir las pruebas sin Gemini sobre ese commit.
 3. Con permiso de Juan Camilo, correr smoke, `golden-v1` y tres veces
    `golden-v3`. A 0,18–0,25 USD por corrida de 50, serían cerca de 1 USD.
-4. Juan Camilo decide si §4.4 adopta `golden-v3` como suite de la puerta.
-5. Completar esta acta con la versión candidata y pedir su aprobación.
+4. Completar esta acta con la versión candidata y pedir su aprobación.
 
 ## Decisión
 
-- [ ] §4.4 adopta `golden-v3`: pendiente de Juan Camilo.
+- [x] §4.4 adopta `golden-v3`, con la nota estricta al lado: decidido por Juan
+  Camilo el 31 de diciembre de 2026.
 - [ ] Cierre de T-617: pendiente de Juan Camilo.

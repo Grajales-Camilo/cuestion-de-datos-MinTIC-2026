@@ -263,7 +263,7 @@ No se cambia el runtime predeterminado ni se retira el legado hasta cumplir simu
 - Unitarias deterministas y no integración verdes.
 - `deterministic_agent_acceptance` e integraciones compartidas verdes.
 - Negativos 100%.
-- `golden-v2` ≥ 80% con aprobación normativa.
+- `golden-v3` ≥ 80% con aprobación normativa (decisión de Juan Camilo Grajales, 2026-12-31). El reporte incluye siempre, junto a ella, la nota estricta con `golden-v2` sobre las mismas respuestas.
 - Fabricaciones = 0 y cifras huérfanas = 0.
 - Persistencia, cancelación, durabilidad y terminal único verificados.
 - Latencia y costo dentro de RNF-001/RNF-009.
