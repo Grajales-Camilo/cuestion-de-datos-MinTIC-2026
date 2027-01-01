@@ -9,7 +9,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
 from pgvector.sqlalchemy import Vector
-from sqlalchemy import bindparam, text
+from sqlalchemy import Boolean, bindparam, text
 from sqlalchemy.ext.asyncio import AsyncEngine
 
 from app.catalog.embeddings import (
@@ -132,7 +132,15 @@ async def search_catalog(
     k: int = 10,
     stale_after_days: int = 8,
     model: str = EXPECTED_EMBEDDING_MODEL,
+    eligible_only: bool = False,
 ) -> CatalogSearchSummary:
+    """Busca en el catálogo; ``eligible_only`` ordena solo fuentes consultables.
+
+    Son pocas frente al catálogo completo: filtrarlas después de cortar a los
+    primeros resultados las dejaba fuera. Ese modo las recorre todas, sin el
+    índice aproximado, que aplicaría el filtro sobre una muestra ya recortada.
+    """
+
     query = normalize_search_query(query)
     k = validate_search_k(k)
     model = require_supported_embedding_model(model)
@@ -154,6 +162,7 @@ async def search_catalog(
             JOIN catalog_datasets d ON d.id = e.dataset_id
             WHERE d.api_active = true
               AND e.model = :model
+              AND NOT :eligible_only
             ORDER BY e.embedding <=> :query_embedding
             LIMIT :candidate_limit
         ),
@@ -162,6 +171,7 @@ async def search_catalog(
             FROM catalog_datasets d
             WHERE d.api_active = true
               AND :text_query <> ''
+              AND NOT :eligible_only
               AND d.lexical_search_vector @@ to_tsquery('spanish', :text_query)
             ORDER BY ts_rank_cd(
                 d.lexical_search_vector,
@@ -173,6 +183,12 @@ async def search_catalog(
             SELECT dataset_id FROM vector_candidates
             UNION
             SELECT dataset_id FROM lexical_candidates
+            UNION
+            SELECT d.id AS dataset_id
+            FROM catalog_datasets d
+            WHERE :eligible_only
+              AND d.api_active = true
+              AND d.eligibility_status = 'eligible'
         ),
         ranked AS (
         SELECT
@@ -239,7 +255,10 @@ async def search_catalog(
             similarity + LEAST(0.25, lexical_rank * 0.02) DESC,
             similarity DESC
         """
-    ).bindparams(bindparam("query_embedding", type_=Vector(EMBEDDING_DIMENSION)))
+    ).bindparams(
+        bindparam("query_embedding", type_=Vector(EMBEDDING_DIMENSION)),
+        bindparam("eligible_only", type_=Boolean()),
+    )
 
     async with engine.connect() as connection:
         rows = (
@@ -252,6 +271,7 @@ async def search_catalog(
                     "model": model,
                     "candidate_limit": candidate_limit,
                     "k": k,
+                    "eligible_only": eligible_only,
                 },
             )
         ).all()

@@ -7,6 +7,7 @@ import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from decimal import Decimal, DecimalException
 from typing import Any
 
 import httpx
@@ -35,6 +36,7 @@ from app.quality.claims import (
     ClaimsBuildResult,
     ClaimSpec,
     EvidenceContext,
+    average_rounding,
     build_claims,
 )
 from app.quality.grounded_facts import (
@@ -192,6 +194,14 @@ def _distinct_lookup_row_indexes(
 _LEADING_ZERO_RE = re.compile(r"^0\d+$")
 
 
+def _average_rounding(value: object) -> int | None:
+    try:
+        number = Decimal(str(value).strip().replace(",", ""))
+    except DecimalException:
+        return None
+    return average_rounding(number) if number.is_finite() else None
+
+
 def _claim_specs(
     plan: ValidatedQueryPlan, rendered: RenderedQuery, rows: tuple[dict, ...]
 ) -> tuple[ClaimSpec, ...]:
@@ -220,6 +230,11 @@ def _claim_specs(
         if plan.operation is QueryOperation.LOOKUP
         else tuple(range(len(rows)))
     )
+    averages = {
+        alias
+        for metric, alias in zip(plan.metrics, rendered.metric_aliases, strict=True)
+        if metric.operation is QueryOperation.AVG
+    }
     for row_index in row_indexes:
         row = rows[row_index]
         for alias in aliases:
@@ -231,6 +246,7 @@ def _claim_specs(
                     description=f"{plan.purpose} ({alias}, fila {row_index})",
                     source_row_indexes=(row_index,),
                     columns=(alias,),
+                    rounding=_average_rounding(row[alias]) if alias in averages else None,
                     column_field_names=column_field_names,
                 )
             )
@@ -694,8 +710,9 @@ def _prepare_single_row_textual_fallback(
     El fallback no elige entre filas ni columnas por sus valores: usa
     únicamente dimensiones TEXT seleccionadas cuyo nombre real coincide con
     la intención y excluye los aliases que ya produjeron un claim
-    cuantitativo. Solicitudes textuales explícitas se procesan por la ruta
-    normal y nunca llegan aquí.
+    cuantitativo. Si el modelo ya pidió textos, solo completa las columnas que
+    olvidó en las filas que él eligió (o en la única fila): en las demás
+    filas daría datos de registros que no eligió.
 
     Hallazgo real (T-617B-C13-D2, pilot-022-red-vial, golden-v2, dataset
     `ie7y-asdn`): un LOOKUP con filas fuente duplicadas (tres filas idénticas
@@ -706,7 +723,7 @@ def _prepare_single_row_textual_fallback(
     de dimensión, nunca una sola) antes de generar el hecho por fila.
     """
 
-    if plan.textual_requests or not rows:
+    if not rows:
         return (), ()
     if plan.distinct and (len(rows) < plan.limit or not plan.grouped):
         return _prepare_value_listing_facts(
@@ -734,6 +751,9 @@ def _prepare_single_row_textual_fallback(
         if plan.operation is QueryOperation.LOOKUP
         else tuple(range(len(rows)))
     )
+    if plan.textual_requests and len(distinct_indexes) > 1:
+        chosen = {index for item in plan.textual_requests for index in item.source_row_indexes}
+        distinct_indexes = tuple(index for index in distinct_indexes if index in chosen)
     row_indexes = distinct_indexes[:_MULTI_ROW_TEXTUAL_FALLBACK_LIMIT]
     for dimension, alias in zip(
         plan.dimensions,
@@ -871,17 +891,25 @@ async def execute_validated_plan(
                     plan, rendered, canonical_soql=canonical_soql, rows=rows
                 )
                 textual_facts = _merge_prepared_textual_facts(textual_facts, listed)
-        else:
+        # Si el orden no permite afirmar cuál fila responde, completar sus
+        # columnas lo afirmaría igual.
+        if not plan.textual_requests or (
+            textual_facts and not textual_rejections and not plan.distinct
+        ):
             quantitative_aliases = frozenset(
                 alias for claim in claims.claims for alias in claim.columns_used
             )
-            textual_facts, textual_rejections = _prepare_single_row_textual_fallback(
+            completed, completed_rejections = _prepare_single_row_textual_fallback(
                 plan,
                 rendered,
                 canonical_soql=canonical_soql,
                 rows=rows,
                 quantitative_aliases=quantitative_aliases,
             )
+            textual_facts = _merge_prepared_textual_facts(textual_facts, completed)
+            if not plan.textual_requests:
+                # Un complemento que no se puede construir no es un fallo del plan.
+                textual_rejections = completed_rejections
         textual_facts = _merge_prepared_textual_facts(textual_facts, identifier_facts)
         textual_rejections = (*textual_rejections, *identifier_rejections)
     has_identifier_dimension = any(

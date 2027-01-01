@@ -13,7 +13,8 @@ tres corridas, sin fabricaciones ni cifras huérfanas.
 
 Antes de firmar falta:
 
-1. Fusionar los PR 46, 47 y 51, que forman la versión medida.
+1. Fusionar el PR 47, que trae esta acta. Los PR 46 y 51, el resto de la versión
+   medida, ya están en `v2`.
 2. Fusionar el PR 54, que archiva los reportes de estas corridas. Las cifras de
    «Corridas de cierre» ya se cotejaron con ellos y coinciden, y sus SHA-256
    también. Las pruebas de integración y el estado de la base son los que informó

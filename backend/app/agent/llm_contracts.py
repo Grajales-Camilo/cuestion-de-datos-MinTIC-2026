@@ -28,7 +28,11 @@ from app.agent.query_plan import (
     SortTargetKind,
     TextualSelection,
 )
-from app.quality.claim_labels import label_grounded_in_text
+from app.quality.claim_labels import (
+    STOPWORDS,
+    is_identifier_field_name,
+    label_grounded_in_text,
+)
 from app.quality.claims import BuiltClaim, find_orphan_figures
 from app.tools.soql_parser import MAX_GROUP_BY_COLUMNS, MAX_LIMIT
 
@@ -940,7 +944,7 @@ _NON_MEASURE_COLUMN_TOKENS = frozenset(
         "identificador",
     }
 )
-_GENERIC_QUANTITY_COLUMN_TOKENS = frozenset({"cantidad", "total", "numero"})
+_GENERIC_QUANTITY_COLUMN_TOKENS = frozenset({"cantidad", "conteo", "total", "numero"})
 _INSTITUTION_HEAD_TOKENS = frozenset(
     {
         "agencia",
@@ -968,6 +972,13 @@ _QUANTITY_TARGET_STOP_TOKENS = frozenset(
     {
         "se",
         "hay",
+        # El lugar y el momento ya no nombran lo que se cuenta.
+        "en",
+        "hubo",
+        "habia",
+        "habian",
+        "tenia",
+        "tenian",
         "existe",
         "existen",
         "existieron",
@@ -998,7 +1009,31 @@ def _quantity_target_tokens(question: str) -> set[str]:
         if token in _QUANTITY_TARGET_STOP_TOKENS:
             break
         target.append(token)
-    return _semantic_tokens(" ".join(target))
+    return _semantic_tokens(" ".join(target)) - STOPWORDS
+
+
+def _names_quantity(word: str, token: str) -> bool:
+    """"visitante" nombra también la columna pegada `numvisitantes`."""
+
+    return word == token or (len(word) >= 6 and token.endswith(word))
+
+
+_PLAIN_QUANTITY_RE = re.compile(r"(?:0|[1-9]\d*)(?:[.,]\d+)*")
+
+
+def _holds_quantities(column: ColumnOption) -> bool:
+    """Columna numérica, o de texto cuyos ejemplos son todos cantidades.
+
+    Muchas fuentes publican cifras como texto. Un cero inicial delata un código.
+    """
+
+    if column.data_type in {ColumnDataType.NUMBER, ColumnDataType.INTEGER}:
+        return True
+    return (
+        column.data_type is ColumnDataType.TEXT
+        and bool(column.sample_values)
+        and all(_PLAIN_QUANTITY_RE.fullmatch(value.strip()) for value in column.sample_values)
+    )
 
 
 def _direct_quantity_column(
@@ -1024,10 +1059,12 @@ def _direct_quantity_column(
     columns = context.candidates[0].columns
     candidates: list[tuple[ColumnOption, set[str]]] = []
     for column in columns:
-        if column.data_type not in {ColumnDataType.NUMBER, ColumnDataType.INTEGER}:
+        if not _holds_quantities(column):
             continue
         tokens = _semantic_tokens(f"{column.field_name} {column.display_name}")
-        if tokens.intersection(_NON_MEASURE_COLUMN_TOKENS):
+        if tokens.intersection(_NON_MEASURE_COLUMN_TOKENS) or is_identifier_field_name(
+            column.field_name
+        ):
             continue
         candidates.append((column, tokens))
     if not candidates:
@@ -1037,14 +1074,25 @@ def _direct_quantity_column(
         return None
     scored = [
         (
-            len((tokens - _GENERIC_QUANTITY_COLUMN_TOKENS).intersection(target_words)),
+            sum(
+                any(_names_quantity(word, token) for token in tokens)
+                for word in target_words - _GENERIC_QUANTITY_COLUMN_TOKENS
+            ),
             column,
         )
         for column, tokens in candidates
     ]
     best_score = max(score for score, _column in scored)
     if best_score > 0:
+        # "becas de maestría" nombra `no_maestria` y no `no_maestria_virtual`:
+        # a igual coincidencia gana la columna sin conceptos que nadie pidió.
+        extra = {
+            column.index: len(_semantic_tokens(column.field_name) - target_words)
+            for column, _tokens in candidates
+        }
         best = [column for score, column in scored if score == best_score]
+        fewest = min(extra[column.index] for column in best)
+        best = [column for column in best if extra[column.index] == fewest]
         return best[0] if len(best) == 1 else None
 
     generic = [
@@ -1146,6 +1194,9 @@ def normalize_intent_for_observed_schema(
 _COUNT_QUESTION_RE = re.compile(r"\bcuant[oa]s\b|\bnumero\s+de\b|\bcantidad\s+de\b")
 
 
+_AMOUNT_QUESTION_RE = re.compile(r"\bcuant[oa]\b")
+
+
 def normalize_metric_operation(selection: EnumeratedPlanSelection) -> EnumeratedPlanSelection:
     """La métrica manda sobre la etiqueta general del plan cuando discrepan.
 
@@ -1226,6 +1277,15 @@ def resolve_planned_operation(
         operation is QueryOperation.LOOKUP
         and selection.operation is QueryOperation.SUM
         and any(item.column_index is not None for item in selection.metrics)
+    ):
+        operation = QueryOperation.SUM
+    elif (
+        # "¿Cuánto se pagó?" pide un monto: contar filas nunca lo responde y el
+        # plan, que sí ve las columnas, ya eligió cuál sumar.
+        operation is QueryOperation.COUNT
+        and selection.operation is QueryOperation.SUM
+        and any(item.column_index is not None for item in selection.metrics)
+        and _AMOUNT_QUESTION_RE.search(_normalized_phrase(question))
     ):
         operation = QueryOperation.SUM
     columns = context.candidates[selection.dataset_index].columns
