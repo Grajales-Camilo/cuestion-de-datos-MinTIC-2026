@@ -1,6 +1,9 @@
 import re
 
-from app.quality.pii_classifier import load_pii_patterns
+import pytest
+
+from app.quality.eligibility import compute_dataset_eligibility
+from app.quality.pii_classifier import classify_column, classify_dataset, load_pii_patterns
 
 
 def test_fixture_loads() -> None:
@@ -47,10 +50,49 @@ def test_pattern_ids_are_unique_within_each_list() -> None:
 def test_reviewed_dataset_columns_have_provenance_and_no_duplicates() -> None:
     fixture = load_pii_patterns()
 
-    assert len(fixture.reviewed_dataset_columns) == 38
+    assert len(fixture.reviewed_dataset_columns) == 119
     for dataset_id, review in fixture.reviewed_dataset_columns.items():
         assert re.fullmatch(r"[a-z0-9]{4}-[a-z0-9]{4}", dataset_id)
         assert review.risk_level in {"low", "medium", "high"}
         assert review.columns
         assert review.source.startswith("https://")
         assert review.reason
+
+
+def test_metadata_only_batch_cannot_lower_sensitive_signals() -> None:
+    """El lote de 79 fuentes se revisó sin mirar filas: nunca rebaja high/medium."""
+
+    fixture = load_pii_patterns()
+    review = fixture.reviewed_dataset_columns["i7af-xzdr"]
+
+    assert review.override_medium is False
+    low = classify_column("corregimiento", "Corregimiento", None, fixture, dataset_id="i7af-xzdr")
+    medium = classify_column("vereda", "Vereda", None, fixture, dataset_id="i7af-xzdr")
+    high = classify_column(
+        "corregimiento", "Corregimiento", "Telefono de contacto", fixture, dataset_id="i7af-xzdr"
+    )
+    added = classify_column("responsable", "Responsable", None, fixture, dataset_id="i7af-xzdr")
+    assert [item.risk_level for item in (low, medium, high, added)] == [
+        "low", "medium", "high", "unknown",
+    ]
+
+
+@pytest.mark.parametrize("dataset_id", ["65ge-hi8s", "ktzy-x8mu"])
+def test_sources_held_after_row_review_stay_blocked(dataset_id: str) -> None:
+    """Aun con la entidad verificada, y aunque se renombre una columna."""
+
+    fixture = load_pii_patterns()
+    columns = sorted(fixture.reviewed_dataset_columns[dataset_id].columns)
+
+    for renamed in [None, *columns]:
+        classified = [
+            classify_column(
+                "columna_nueva" if name == renamed else name, None, None, fixture,
+                dataset_id=dataset_id,
+            )
+            for name in columns
+        ]
+        dataset = classify_dataset(classified, "Fuente", None, None, fixture)
+        status = compute_dataset_eligibility("verified", dataset.risk_level, True)
+        assert dataset.risk_level == "high"
+        assert status.eligibility_status == "blocked"
