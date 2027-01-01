@@ -1159,6 +1159,21 @@ def normalize_metric_operation(selection: EnumeratedPlanSelection) -> Enumerated
     return selection.model_copy(update={"operation": operations.pop()})
 
 
+def normalize_contains_value_type(selection: EnumeratedPlanSelection) -> EnumeratedPlanSelection:
+    """`contains` siempre compara texto, aunque el valor parezca número o fecha."""
+
+    return selection.model_copy(
+        update={
+            "filters": tuple(
+                item.model_copy(update={"value_type": ScalarType.TEXT})
+                if item.operator is FilterOperator.CONTAINS
+                else item
+                for item in selection.filters
+            )
+        }
+    )
+
+
 def resolve_planned_operation(
     intent: IntentExtraction,
     selection: EnumeratedPlanSelection,
@@ -1191,6 +1206,13 @@ def resolve_planned_operation(
         and selection.dimension_column_indexes
     ):
         operation = QueryOperation.SUM
+    elif (
+        # La fuente ya publica el promedio o el extremo: leerlo es mejor que
+        # recalcularlo sobre filas que ya son un resumen.
+        operation in {QueryOperation.AVG, QueryOperation.MAX, QueryOperation.MIN}
+        and selection.operation is QueryOperation.LOOKUP
+    ):
+        operation = QueryOperation.LOOKUP
     elif (
         # La pregunta pide una cantidad que ninguna columna publica: contar
         # los registros es la única forma de responderla.

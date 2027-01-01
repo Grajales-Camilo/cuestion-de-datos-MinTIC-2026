@@ -35,6 +35,7 @@ from app.agent.llm_contracts import (
     ground_intent_topic_in_question,
     materialize_query_plan,
     normalize_aggregate_intent,
+    normalize_contains_value_type,
     normalize_direct_quantity_lookup,
     normalize_distinct_count,
     normalize_explicit_date_filter,
@@ -842,6 +843,7 @@ async def run_deterministic_agent(
             )
             llm_calls += 1
             selection = normalize_metric_operation(selection)
+            selection = normalize_contains_value_type(selection)
             intent = resolve_planned_operation(
                 candidate_intent,
                 selection,

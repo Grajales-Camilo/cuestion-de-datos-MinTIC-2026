@@ -28,6 +28,7 @@ from app.agent.llm_contracts import (
     MetricChoice,
     SortChoice,
     materialize_query_plan,
+    normalize_contains_value_type,
     normalize_distinct_count,
     normalize_explicit_date_filter,
     normalize_metric_operation,
@@ -740,3 +741,31 @@ def test_the_largest_total_is_a_ranked_sum(label, grouped, expected) -> None:
     )
     assert selection.operation == "sum"
     assert resolved.operation == expected
+
+
+@pytest.mark.parametrize(("intended", "expected"), [("avg", "lookup"), ("sum", "sum")])
+def test_planner_may_read_an_average_the_source_already_publishes(intended, expected) -> None:
+    question = "¿Cuál fue el calado promedio del muelle?"
+    resolved = resolve_planned_operation(
+        IntentExtraction(topic=question, operation=intended),
+        EnumeratedPlanSelection(
+            dataset_index=0, operation="lookup", dimension_column_indexes=(0,)
+        ),
+        question=question,
+        context=DATED_CONTEXT,
+    )
+    assert resolved.operation == expected
+
+
+def test_contains_always_compares_text() -> None:
+    selection = EnumeratedPlanSelection(
+        dataset_index=0,
+        operation="lookup",
+        dimension_column_indexes=(0,),
+        filters=(
+            FilterChoice(column_index=0, operator="contains", value_type="number", values=("15",)),
+            FilterChoice(column_index=0, operator="eq", value_type="number", values=("15",)),
+        ),
+    )
+    types = [item.value_type for item in normalize_contains_value_type(selection).filters]
+    assert types == ["text", "number"]
