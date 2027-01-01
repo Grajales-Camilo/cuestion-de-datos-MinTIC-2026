@@ -231,8 +231,13 @@ def column_satisfies_named_output_system(
     `display_name` -- otro código de la misma familia administrativa
     (`nuap` para una pregunta de `NUSD`) no basta."""
 
+    # "Código DANE" es el nombre corriente del código DIVIPOLA.
+    if _fold_ascii(named_system) in {_DIVIPOLA_SYSTEM, "dane"} and _is_territorial_code_column(
+        field_name, display_name
+    ):
+        return True
     if _fold_ascii(named_system) == _DIVIPOLA_SYSTEM:
-        return _is_territorial_code_column(field_name, display_name)
+        return False
     token = _fold_ascii(named_system)
     tokens = _name_tokens(field_name) | _name_tokens(display_name or "")
     return token in tokens

@@ -1,0 +1,29 @@
+# golden-v3 conserva los 50 casos de golden-v2 sin editarlos y solo cambia
+# cómo se aprueba un positivo. golden-v1 y golden-v2 permanecen intactos.
+schema_version: golden-v3
+suite:
+  name: golden-v3
+  version: 3.1.0
+  status: congelado
+  snapshot_at: '2026-07-18'
+  description: >-
+    Casos de golden-v2 con dos criterios de aceptación adicionales: cifras que
+    difieren de la referencia hasta un 5 % y hechos esperados que coinciden
+    exactamente en una fuente distinta de la esperada. Además, el texto que
+    lee el usuario debe dar el dato esperado.
+  requirements:
+  - RF-601
+  - RF-602
+  approval:
+    authorized_at: '2026-12-31'
+    authorization: 'Decisión humana: «Contarlas como aprobadas»; «Sí, revisar también el texto».'
+base:
+  suite: golden-v2
+  # SHA-256 del archivo con finales de línea LF.
+  sha256: sha256:761b29ce016f7d4fb72bd7567d45b0a67c7d81bcf5f6d45340e5ae802f5d45fc
+acceptance:
+  # Nunca se aplica a códigos, identificadores, años ni otros periodos.
+  outdated_figure_margin: 0.05
+  alternate_source: true
+  # Las filas correctas no bastan si la respuesta escrita no contiene el dato.
+  answer_text: true

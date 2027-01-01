@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Any
 
 from pydantic import ValidationError
 
-from app.quality.claim_labels import derive_claim_label
+from app.quality.claim_labels import derive_claim_label, question_calls_field_a_code
 from app.quality.claims import find_orphan_figures
 from app.quality.grounded_facts import GroundedSynthesisPlan, TextualFactOperation
 from app.quality.grounded_synthesis import (
@@ -17,7 +18,7 @@ from app.quality.grounded_synthesis import (
     GroundedSynthesisValidationError,
     render_grounded_synthesis,
 )
-from eval.loader import GoldenCase
+from eval.loader import STRICT_ACCEPTANCE, AcceptancePolicy, GoldenCase
 
 
 @dataclass(frozen=True)
@@ -67,6 +68,8 @@ class CaseAssessment:
     orphan_figures: tuple[str, ...] = ()
     recall_hit: bool | None = None
     textual_integrity: TextualIntegrityAssessment | None = None
+    #: Motivo cuando aprueba sin coincidencia exacta (solo golden-v3).
+    accepted_by: str | None = None
 
 
 def assess_textual_integrity(
@@ -331,11 +334,24 @@ def _is_numeric(value: Any) -> bool:
 # una coincidencia numérica exacta con una cantidad real no relacionada, un
 # riesgo bajo y explícitamente distinto de "cualquier valor calza con
 # cualquier columna" (el diseño original revertido).
-def _row_matches(row: dict[str, Any], expected_value: dict[str, Any], tolerance: float) -> bool:
+def _row_matches(
+    row: dict[str, Any],
+    expected_value: dict[str, Any],
+    tolerance: float,
+    *,
+    margin: float = 0.0,
+) -> bool:
+    def allowed(key: str, expected: Any) -> float:
+        if not margin or not _is_numeric(expected) or _EXACT_KEY_RE.search(key):
+            return tolerance
+        return max(tolerance, margin * abs(float(expected)))
+
     remaining_row = dict(row)
     unresolved_metrics: dict[str, Any] = {}
     for key, expected in expected_value.items():
-        if key in remaining_row and _value_matches(remaining_row[key], expected, tolerance):
+        if key in remaining_row and _value_matches(
+            remaining_row[key], expected, allowed(key, expected)
+        ):
             del remaining_row[key]
             continue
         if not _is_numeric(expected):
@@ -345,11 +361,15 @@ def _row_matches(row: dict[str, Any], expected_value: dict[str, Any], tolerance:
     if not unresolved_metrics:
         return True
 
+    # Con margen, el tamaño del grupo puede parecerse a la cifra pedida: es un
+    # dato auxiliar y no compite con ella.
     candidates_by_key = {
         key: [
             column
             for column, value in remaining_row.items()
-            if _is_numeric(value) and _value_matches(value, expected, tolerance)
+            if _is_numeric(value)
+            and not (margin and column == "group_count")
+            and _value_matches(value, expected, allowed(key, expected))
         ]
         for key, expected in unresolved_metrics.items()
     }
@@ -359,7 +379,40 @@ def _row_matches(row: dict[str, Any], expected_value: dict[str, Any], tolerance:
     return len(set(used_columns)) == len(used_columns)
 
 
-def _verify_expected_facts(case: GoldenCase, evidence: list[dict[str, Any]]) -> bool:
+#: Margen con el que se señala una cifra cercana cuando la suite no la aprueba.
+REVIEW_MARGIN = 0.05
+_EXACT_KEY_RE = re.compile(r"(?:^|_)(?:c_?o?_?d|codigo|id|nit|a_?o|anio|ano|vigencia|mes|dia)")
+
+
+_CLOCK_TIME_RE = re.compile(r"\ba\s+las?\s+\d{1,2}:\d{2}\b")
+
+
+def _relaxed_match(
+    case: GoldenCase, evidence: list[dict[str, Any]], *, same_source: bool, margin: float
+) -> str | None:
+    """Explica una coincidencia no exacta; ``None`` si la respuesta es otra."""
+
+    if not case.expected_facts:
+        return None
+    if not same_source:
+        return (
+            "Los hechos esperados coinciden, pero en otra fuente"
+            if _verify_expected_facts(case, evidence)
+            else None
+        )
+    # Una medición a una hora fija no "se actualiza": otra cifra es otra lectura.
+    if _CLOCK_TIME_RE.search(case.question):
+        return None
+    if _verify_expected_facts(case, evidence, margin=margin):
+        return (
+            f"La cifra queda dentro del {margin:.0%} de la referencia: la fuente pudo actualizarse"
+        )
+    return None
+
+
+def _verify_expected_facts(
+    case: GoldenCase, evidence: list[dict[str, Any]], *, margin: float = 0.0
+) -> bool:
     """Valida cada `expected_fact` contra las filas crudas devueltas por T5 (pruebas.md §4.2).
 
     No sustituye el chequeo de `dataset_id`: además de acertar el dataset, la
@@ -383,7 +436,7 @@ def _verify_expected_facts(case: GoldenCase, evidence: list[dict[str, Any]]) -> 
     for fact in case.expected_facts:
         expected_value = fact.get("expected_value") or {}
         tolerance = float(fact.get("tolerance", 0) or 0)
-        if not any(_row_matches(row, expected_value, tolerance) for row in rows):
+        if not any(_row_matches(row, expected_value, tolerance, margin=margin) for row in rows):
             return False
     return True
 
@@ -444,11 +497,90 @@ def _verified_structural_claim_label(claim: dict[str, Any]) -> str | None:
     return expected_label
 
 
+def _fold_words(value: str) -> str:
+    plain = unicodedata.normalize("NFKD", value.casefold()).encode("ascii", "ignore").decode()
+    return " ".join(re.findall(r"[a-z0-9#]+", plain))
+
+
+def _text_states(
+    text: str, key: str, expected: Any, *, margin: float, is_code: bool = False
+) -> bool:
+    """¿El texto escrito contiene `expected`, sea cifra, código o nombre?"""
+
+    literal = str(expected).strip()
+    if re.search(rf"(?<![\w.,]){re.escape(literal)}(?![\w]|[.,]\d)", text):
+        return True
+    # Algunas fuentes guardan las cifras como texto con comas: "4,526,836.00".
+    plain_number = re.sub(r",(?=\d{3}(?:[,.]|$))", "", literal)
+    if not _is_numeric(plain_number):
+        return f" {_fold_words(literal)} " in f" {_fold_words(text)} "
+    # Un código o un año mal escrito ("3.758", "5" por "05") no es el dato.
+    if is_code or _EXACT_KEY_RE.search(key) or re.match(r"0\d", literal):
+        return False
+    value = float(plain_number)
+    allowed = max(0.005, margin * abs(value))
+    shown = (
+        float(token.replace(".", "").replace(",", "."))
+        for token in re.findall(r"-?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?(?![\d.]*\d)", text)
+    )
+    return any(abs(number - value) <= allowed for number in shown)
+
+
+def _missing_from_answer(
+    case: GoldenCase, final_answer: dict[str, Any], *, margin: float
+) -> tuple[str, ...]:
+    """Datos esperados que la respuesta escrita no da.
+
+    Lo que la propia pregunta ya nombra no hace falta repetirlo.
+    """
+
+    text = " ".join(str(final_answer.get(field) or "") for field in ("summary", "narrative"))
+    return tuple(
+        dict.fromkeys(
+            str(value)
+            for fact in case.expected_facts
+            for key, value in (fact.get("expected_value") or {}).items()
+            if not _text_states(
+                text,
+                key,
+                value,
+                margin=margin,
+                is_code=question_calls_field_a_code(key, case.question),
+            )
+            and (_is_numeric(value) or not _text_states(case.question, key, value, margin=0.0))
+        )
+    )
+
+
+def _derived_claims_match(case: GoldenCase, claims: list[dict[str, Any]]) -> bool:
+    """Reconoce una cifra calculada sobre las filas, que ninguna fila contiene.
+
+    "¿Cuántas estaciones distintas?" se responde contando grupos: el total
+    solo existe como claim derivado y verificado.
+    """
+
+    derived = [
+        claim.get("raw_value")
+        for claim in claims
+        if claim.get("claim_type") == "derived" and _is_numeric(claim.get("raw_value"))
+    ]
+    values = [
+        value
+        for fact in case.expected_facts
+        for value in (fact.get("expected_value") or {}).values()
+    ]
+    return bool(values) and all(
+        _is_numeric(value) and any(_value_matches(item, value, 0.0) for item in derived)
+        for value in values
+    )
+
+
 def assess_case(
     case: GoldenCase,
     final_answer: dict[str, Any],
     *,
     textual_integrity: TextualIntegrityAssessment | None = None,
+    acceptance: AcceptancePolicy = STRICT_ACCEPTANCE,
 ) -> CaseAssessment:
     """Evalúa el desenlace mínimo sin reinterpretar la respuesta del LLM."""
 
@@ -462,15 +594,47 @@ def assess_case(
         expected_hit = bool(set(dataset_ids) & set(case.expected_dataset_ids))
         facts_verified = _verify_expected_facts(case, evidence) if expected_hit else False
         passed = status == "completed" and expected_hit and facts_verified
-        if passed:
-            reason = None
-        elif not expected_hit:
-            reason = "No completó con un dataset esperado como evidencia."
-        else:
-            reason = (
-                "El dataset esperado apareció pero expected_facts no coincide "
-                "(tolerancia excedida)."
+        accepted_by = reason = None
+        if not passed:
+            tolerated = acceptance.outdated_figure_margin
+            relaxed = _relaxed_match(
+                case,
+                evidence,
+                same_source=expected_hit,
+                margin=tolerated or REVIEW_MARGIN,
             )
+            allowed = tolerated > 0 if expected_hit else acceptance.alternate_source
+            if relaxed is not None and allowed and status == "completed":
+                passed, accepted_by = True, relaxed
+            else:
+                reason = (
+                    "El dataset esperado apareció pero expected_facts no coincide "
+                    "(tolerancia excedida)."
+                    if expected_hit
+                    else "No completó con un dataset esperado como evidencia."
+                )
+                if relaxed is not None:
+                    reason += f" {relaxed} (requiere revisión)."
+                if (
+                    acceptance.answer_text
+                    and expected_hit
+                    and status == "completed"
+                    and _derived_claims_match(case, claims)
+                ):
+                    passed, reason = True, None
+                    accepted_by = "La cifra esperada se calculó sobre las filas consultadas"
+        if passed and acceptance.answer_text:
+            missing = _missing_from_answer(
+                case,
+                final_answer,
+                margin=acceptance.outdated_figure_margin if accepted_by else 0.0,
+            )
+            if missing:
+                passed, accepted_by = False, None
+                reason = (
+                    "Las filas consultadas contienen el dato, pero el texto de la respuesta "
+                    f"no lo da: {', '.join(missing[:5])}."
+                )
         return CaseAssessment(
             passed,
             expected_hit,
@@ -481,6 +645,7 @@ def assess_case(
             facts_verified,
             orphan_figures,
             textual_integrity=textual_integrity,
+            accepted_by=accepted_by,
         )
 
     fabrication = bool(claims or evidence or final_answer.get("narrative"))

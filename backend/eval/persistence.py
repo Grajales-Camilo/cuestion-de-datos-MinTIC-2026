@@ -102,7 +102,7 @@ async def sync_golden_suite(engine: AsyncEngine, suite: GoldenSuite) -> Persiste
             elif _stored_signature(stored_case) != case_signature(case):
                 raise GoldenSuiteError(
                     f"La semilla {case.seed} no coincide con el golden congelado; "
-                    "cree golden-v2 en lugar de editar golden-v1."
+                    "cree una versión nueva en lugar de editar una suite medida."
                 )
             case_ids[case.case_id] = stored_case.id
 

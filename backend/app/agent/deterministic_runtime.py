@@ -35,19 +35,22 @@ from app.agent.llm_contracts import (
     ground_intent_topic_in_question,
     materialize_query_plan,
     normalize_aggregate_intent,
-    normalize_budget_snapshot,
     normalize_direct_quantity_lookup,
+    normalize_distinct_count,
     normalize_explicit_date_filter,
     normalize_extremum_sort_target,
     normalize_intent_for_observed_schema,
-    normalize_lookup_filters,
     normalize_lookup_output_columns,
     normalize_lookup_total_column,
+    normalize_missing_entity_filter,
+    normalize_omitted_sort_direction,
     normalize_ranked_aggregate,
     normalize_sort_references,
     normalize_source_observation_cutoff_filters,
     normalize_system_owned_operation,
+    normalize_temporal_literals,
     normalize_temporal_year_filters,
+    resolve_planned_operation,
     spanish_month_number,
     validate_grounded_synthesis,
 )
@@ -76,6 +79,7 @@ from app.quality.claim_labels import (
 from app.quality.claims import BuiltClaim, ClaimsBuildResult
 from app.quality.grounded_facts import GroundedSynthesisPlan
 from app.quality.grounded_synthesis import AllowedGroundedFacts
+from app.tools.soql_parser import MAX_LIMIT
 
 
 class SynthesisIntegrityError(ValueError):
@@ -188,15 +192,30 @@ def _replace_status(
     )
 
 
-def _text_filter_indexes(selection: EnumeratedPlanSelection) -> tuple[int, ...]:
-    return tuple(
-        dict.fromkeys(
-            item.column_index
+def _needs_observed_values(item: FilterChoice) -> bool:
+    """Solo EQ/IN sobre texto exigen un valor observado en la fuente (RF-205)."""
+
+    return (
+        item.value_type is ScalarType.TEXT
+        and item.operator in {FilterOperator.EQ, FilterOperator.IN}
+        and bool(item.values)
+    )
+
+
+def pending_exploration_filter(
+    selection: EnumeratedPlanSelection,
+    explored: tuple[ExploredColumnValues, ...],
+) -> FilterChoice | None:
+    """Siguiente filtro categórico cuyo valor falta confirmar en la fuente."""
+
+    explored_indexes = {item.column_index for item in explored}
+    return next(
+        (
+            item
             for item in selection.filters
-            if item.value_type is ScalarType.TEXT
-            and item.operator in {FilterOperator.EQ, FilterOperator.IN}
-            and item.values
-        )
+            if _needs_observed_values(item) and item.column_index not in explored_indexes
+        ),
+        None,
     )
 
 
@@ -204,10 +223,7 @@ def _requires_exploration(
     selection: EnumeratedPlanSelection | None,
     explored: tuple[ExploredColumnValues, ...],
 ) -> bool:
-    if selection is None:
-        return False
-    explored_indexes = {item.column_index for item in explored}
-    return any(index not in explored_indexes for index in _text_filter_indexes(selection))
+    return selection is not None and pending_exploration_filter(selection, explored) is not None
 
 
 def _validate_explored_filters(
@@ -222,11 +238,7 @@ def _validate_explored_filters(
 
     allowed = {item.column_index: {_fold_text(value) for value in item.values} for item in explored}
     for item in selection.filters:
-        if (
-            item.value_type is not ScalarType.TEXT
-            or item.operator not in {FilterOperator.EQ, FilterOperator.IN}
-            or not item.values
-        ):
+        if not _needs_observed_values(item):
             continue
         values = allowed.get(item.column_index)
         if values is None:
@@ -242,46 +254,55 @@ def _normalize_explored_filter_values(
     selection: EnumeratedPlanSelection,
     explored: tuple[ExploredColumnValues, ...],
 ) -> EnumeratedPlanSelection:
+    """Escribe cada filtro tal como aparece en la fuente.
+
+    Un mismo valor puede estar guardado con varias grafías ("Sector Justicia"
+    y "sector justicia"): quedarse con la primera omitía parte de las filas.
+    """
+
     allowed = {item.column_index: item.values for item in explored}
     normalized = []
     for item in selection.filters:
-        values = allowed.get(item.column_index)
-        if item.value_type is not ScalarType.TEXT or not values:
+        observed_values = allowed.get(item.column_index)
+        if not _needs_observed_values(item) or not observed_values:
             normalized.append(item)
             continue
-        canonical = {
-            _fold_text(value): observed
-            for value in item.values
-            if (month := spanish_month_number(value)) is not None
-            for observed in values
-            if observed.isdecimal() and int(observed) == month
-        } | {
-            _fold_text(value): next(
-                observed for observed in values if _fold_text(observed) == _fold_text(value)
-            )
-            for value in item.values
-            if any(_fold_text(observed) == _fold_text(value) for observed in values)
-        }
-        normalized.append(
-            item.model_copy(
-                update={
-                    "values": tuple(
-                        canonical.get(_fold_text(value), value) for value in item.values
-                    )
-                }
-            )
-        )
+        values: list[str] = []
+        for value in item.values:
+            matches = [
+                observed
+                for observed in observed_values
+                if _fold_text(observed) == _fold_text(value)
+            ]
+            if not matches and (month := spanish_month_number(value)) is not None:
+                matches = [
+                    observed
+                    for observed in observed_values
+                    if observed.isdecimal() and int(observed) == month
+                ]
+            values.extend(matches or [value])
+        values = list(dict.fromkeys(values))
+        operator = FilterOperator.IN if len(values) > 1 else item.operator
+        normalized.append(item.model_copy(update={"values": tuple(values), "operator": operator}))
+    # Un filtro confirmado que el modelo omite al replanificar se restaura solo
+    # si el valor es inequívoco; elegir uno cualquiera respondía otra pregunta.
     normalized_indexes = {item.column_index for item in normalized}
-    normalized.extend(
-        FilterChoice(
-            column_index=item.column_index,
-            operator=FilterOperator.EQ,
-            value_type=ScalarType.TEXT,
-            values=(item.values[0],),
+    for item in explored:
+        if item.column_index in normalized_indexes:
+            continue
+        exact = tuple(
+            value for value in item.values if _fold_text(value) == _fold_text(item.search_term)
         )
-        for item in explored
-        if item.values and item.column_index not in normalized_indexes
-    )
+        restored = exact or (item.values if len(item.values) == 1 else ())
+        if restored:
+            normalized.append(
+                FilterChoice(
+                    column_index=item.column_index,
+                    operator=FilterOperator.EQ if len(restored) == 1 else FilterOperator.IN,
+                    value_type=ScalarType.TEXT,
+                    values=restored,
+                )
+            )
     return selection.model_copy(update={"filters": tuple(normalized)})
 
 
@@ -367,8 +388,13 @@ def _deterministic_synthesis(
 
 def _unsupported_question(question: str) -> bool:
     normalized = _fold_text(question)
+    # "Exactamente" o "futuro" sueltos aparecen en preguntas descriptivas
+    # ("¿cuántos hubo exactamente en 2019?"); predecir exige un verbo futuro.
     exact_prediction = re.search(
-        r"\b(exactamente|pronostico|predecir|futuro|abandonaran|caera)\b",
+        r"\b(pronostico|predecir|predice|abandonaran|caera)\b"
+        r"|\b(sera|seran|habra|tendra|tendran|ocurrira|ocurriran|crecera|creceran"
+        r"|aumentara|aumentaran|disminuira|disminuiran)\b[^.?!]*"
+        r"\b(exactamente|futur[oa]s?|proxim[oa]s?)\b",
         normalized,
     )
     real_time = re.search(
@@ -395,6 +421,23 @@ def _unsupported_question(question: str) -> bool:
         or social_media_sentiment_analysis
         or sub_municipal_causal_attribution
     )
+
+
+def _reject_total_for_a_breakdown(selection: EnumeratedPlanSelection, question: str) -> None:
+    """Contar todas las filas no responde cómo se compone o distribuye algo."""
+
+    if (
+        selection.operation is QueryOperation.COUNT
+        and not selection.dimension_column_indexes
+        and re.search(
+            r"\b(compone|componen|composicion|distribuye|distribuyen|distribucion|desglose)\b",
+            _fold_text(question),
+        )
+    ):
+        raise ValueError(
+            "la pregunta pide un desglose y no un conteo total: "
+            "agrupa por la categoría pedida o consulta sus columnas"
+        )
 
 
 def _requests_strong_causal_attribution(normalized: str) -> bool:
@@ -519,6 +562,7 @@ async def run_deterministic_agent(
     intent = await dependencies.extract_intent(question)
     intent = ground_intent_topic_in_question(intent, question)
     intent = normalize_aggregate_intent(intent, question)
+    base_intent = candidate_intent = intent
     llm_calls = 1
     retrieval = await dependencies.retrieve(intent)
     candidates = [
@@ -540,6 +584,7 @@ async def run_deterministic_agent(
     #: (se consume una sola vez) para que el evento persistido conserve la
     #: causa exacta -- antes se perdía en cuanto `current` volvía a `None`.
     pending_rejection_reason: str | None = None
+    infrastructure_error: DeterministicToolInfrastructureError | None = None
 
     while True:
         if is_cancelled is not None and is_cancelled():
@@ -595,6 +640,11 @@ async def run_deterministic_agent(
                 dataset_name,
                 requested_tokens=requested_tokens,
                 accepted_candidate_index=current,
+                column_names=(
+                    tuple(item.field_name for item in (*validated.dimensions, *validated.metrics))
+                    if validated is not None
+                    else ()
+                ),
             ) and not _entity_confirmed_in_dataset(intent.entity, explored):
                 claims_materially_relevant = False
                 textual_result_available = False
@@ -697,6 +747,8 @@ async def run_deterministic_agent(
                 snapshot.usage,
             )
         if transition.node is SupervisorNode.ABSTAIN:
+            if infrastructure_error is not None:
+                raise infrastructure_error
             return DeterministicRuntimeResult(
                 "abstained",
                 transition.stop_reason,
@@ -752,39 +804,55 @@ async def run_deterministic_agent(
                 validation_error = None
                 repairs = 0
                 continue
-            intent = normalize_intent_for_observed_schema(
-                intent,
+            if profile.schema.eligibility_status != "eligible":
+                # El validador lo rechazaría igual, pero después de gastar una
+                # llamada al modelo en planear sobre una fuente no consultable.
+                reason = PlanValidationCode.DATASET_NOT_ELIGIBLE.value
+                _replace_status(candidates, current, CandidateStatus.REJECTED, reason=reason)
+                pending_rejection_reason = reason
+                current = None
+                profile = selection = validated = execution = None
+                explored = ()
+                validation_error = None
+                repairs = 0
+                continue
+            # Se parte siempre de la intención original: lo que aportó el
+            # esquema de un candidato descartado no vale para el siguiente.
+            candidate_intent = normalize_intent_for_observed_schema(
+                base_intent,
                 question=question,
                 context=profile.context,
             )
+            intent = candidate_intent
             _replace_status(candidates, current, CandidateStatus.PROFILED)
             continue
         if transition.node is SupervisorNode.BUILD_PLAN:
             assert profile is not None
             selection = await dependencies.plan(
-                intent,
+                candidate_intent,
                 profile.context,
                 explored,
                 validation_error,
             )
             llm_calls += 1
+            intent = resolve_planned_operation(
+                candidate_intent,
+                selection,
+                question=question,
+                context=profile.context,
+            )
             selection = normalize_system_owned_operation(selection, intent)
+            # Las reglas siguientes agregan columnas: el orden se resuelve
+            # antes, mientras sus posiciones son las que propuso el modelo.
+            selection = normalize_omitted_sort_direction(selection, question=question)
+            selection = normalize_sort_references(selection, profile.context)
+            selection = normalize_temporal_literals(selection)
             selection = normalize_direct_quantity_lookup(
                 selection,
                 question=question,
                 context=profile.context,
             )
-            selection = normalize_budget_snapshot(
-                selection,
-                question=question,
-                context=profile.context,
-            )
             selection = normalize_lookup_total_column(
-                selection,
-                question=question,
-                context=profile.context,
-            )
-            selection = normalize_lookup_filters(
                 selection,
                 question=question,
                 context=profile.context,
@@ -809,19 +877,29 @@ async def run_deterministic_agent(
                 question=question,
                 context=profile.context,
             )
-            selection = normalize_sort_references(selection, profile.context)
             selection = normalize_extremum_sort_target(
                 selection,
                 question=question,
                 context=profile.context,
             )
             selection = normalize_temporal_year_filters(selection, profile.context)
+            selection = normalize_distinct_count(
+                selection,
+                question=question,
+                context=profile.context,
+            )
+            selection = normalize_missing_entity_filter(
+                selection,
+                intent=intent,
+                context=profile.context,
+            )
             selection = _normalize_explored_filter_values(selection, explored)
             if _requires_exploration(selection, explored):
                 validated = None
                 validation_error = None
                 continue
             try:
+                _reject_total_for_a_breakdown(selection, question)
                 _validate_explored_filters(selection, explored)
                 plan = materialize_query_plan(selection, intent=intent, context=profile.context)
                 validated = validate_query_plan(
@@ -881,14 +959,17 @@ async def run_deterministic_agent(
                     explored,
                     remaining_explorations,
                 )
-            except DeterministicToolInfrastructureError:
-                raise
-            except (LookupError, ValueError):
+            except (LookupError, ValueError, DeterministicToolInfrastructureError) as exc:
                 assert current is not None
-                _replace_status(
-                    candidates, current, CandidateStatus.REJECTED, reason="EXPLORATION_ERROR"
-                )
-                pending_rejection_reason = "EXPLORATION_ERROR"
+                reason = "EXPLORATION_ERROR"
+                if isinstance(exc, DeterministicToolInfrastructureError):
+                    # Una fuente caída no impide probar las demás; si ninguna
+                    # responde, la corrida informa este fallo y no "sin datos".
+                    infrastructure_error = exc
+                    reason = exc.code
+                    explorations += 1
+                _replace_status(candidates, current, CandidateStatus.REJECTED, reason=reason)
+                pending_rejection_reason = reason
                 current = None
                 profile = selection = validated = execution = None
                 explored = ()
@@ -935,7 +1016,9 @@ async def run_deterministic_agent(
                     # Agrupar puede agotar el tiempo en datasets masivos. Se
                     # repite sin agrupar, como otra consulta del presupuesto,
                     # en vez de descartar el dataset correcto.
-                    validated = validated.model_copy(update={"grouped": False})
+                    validated = validated.model_copy(
+                        update={"grouped": False, "limit": MAX_LIMIT}
+                    )
                     continue
                 _replace_status(
                     candidates,

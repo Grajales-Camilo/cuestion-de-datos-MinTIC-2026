@@ -8,6 +8,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
+
 from app.quality.claim_labels import (
     build_presentation_warnings,
     claim_is_relevant_to_narrative,
@@ -21,6 +23,7 @@ from app.quality.claim_labels import (
     is_identifier_field_name,
     label_grounded_in_text,
     looks_like_internal_alias,
+    question_calls_field_a_code,
 )
 
 # --- humanize_field_name / derive_claim_label --------------------------------
@@ -420,3 +423,50 @@ def test_no_production_code_conditions_on_the_triggering_case_literals() -> None
     content = (module_root / "app" / "quality" / "claim_labels.py").read_text(encoding="utf-8")
     for literal in forbidden:
         assert literal not in content, f"claim_labels.py contiene el literal prohibido {literal!r}"
+
+
+def test_mangled_code_columns_are_identifiers() -> None:
+    assert is_identifier_field_name("c_digodepartamento")
+    assert is_identifier_field_name("c_digo_postal")
+    assert not is_identifier_field_name("cantidad")
+
+
+@pytest.mark.parametrize(
+    ("columns", "relevant"),
+    [
+        (("multas_ambientales",), True),
+        (("departamento", "c_digo_departamento"), False),
+        ((), False),
+    ],
+)
+def test_fallback_is_relevant_when_a_column_names_the_request(columns, relevant) -> None:
+    tokens = intent_relevance_tokens("¿Cuántas multas ambientales hubo en el departamento?", ())
+    assert (
+        fallback_dataset_topically_relevant(
+            "Vigencias anteriores",
+            requested_tokens=tokens,
+            accepted_candidate_index=2,
+            column_names=columns,
+        )
+        is relevant
+    )
+
+
+def test_plural_in_the_question_requests_the_abbreviated_column() -> None:
+    tokens = intent_relevance_tokens("¿Qué componentes y regímenes aparecen en el corte?", ())
+    assert column_is_explicitly_requested("componentedesc", requested_tokens=tokens)
+    assert column_is_explicitly_requested("regimenadministradoradesc", requested_tokens=tokens)
+    assert not column_is_explicitly_requested("administradoradesc", requested_tokens=tokens)
+
+
+@pytest.mark.parametrize(
+    ("field", "question", "expected"),
+    [
+        ("nusd", "¿Qué código NUSD corresponde a la empresa 82?", True),
+        ("valor_proyecto", "¿Cuál es el código del proyecto y su valor?", False),
+        ("poblacion_municipio", "¿Cuál es el código de municipio de Chía?", False),
+        ("total_empleados_entidad", "¿Qué código de entidad tiene el SENA?", False),
+    ],
+)
+def test_only_the_field_named_as_code_is_a_code(field, question, expected) -> None:
+    assert question_calls_field_a_code(field, question) is expected

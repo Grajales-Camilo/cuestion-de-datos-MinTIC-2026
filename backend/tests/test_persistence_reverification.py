@@ -8,7 +8,7 @@ import uuid
 from datetime import UTC, datetime
 from decimal import Decimal
 
-from app.agent.persistence import _reverify_quantitative_synthesis_fact
+from app.agent.persistence import _claim_group_label, _reverify_quantitative_synthesis_fact
 from app.db.models import EvidenceResult, QualityReport, QuantitativeClaim
 from app.quality.claims import compute_legacy_source_hash, compute_source_hash
 
@@ -185,3 +185,9 @@ def test_new_claim_with_unresolvable_column_is_rejected_not_crashed() -> None:
     )
 
     assert fact is None
+
+
+def test_group_label_only_uses_text_without_digits() -> None:
+    rows = [{"dim_1": "NARIÑO", "dim_2": "zona 3", "dim_3": 2024, "metric_count_1": "4"}]
+    assert _claim_group_label(rows, (0,), ("metric_count_1",)) == "NARIÑO"
+    assert _claim_group_label(rows, (0,), ("dim_1",)) is None

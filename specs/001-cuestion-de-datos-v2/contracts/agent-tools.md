@@ -121,7 +121,7 @@ Descubre valores reales de una columna de texto para construir filtros correctos
 ```
 - Interno, en dos fases dentro de una misma llamada T4 (enmienda T-617, 2026-12-31, autorizada por Juan Camilo Grajales):
   1. **Igualdad:** `SELECT columna WHERE columna = '…' LIMIT 1`, sin `GROUP BY`, para el término propuesto y sus variantes de mayúsculas (máximo 5, en paralelo). Si alguna existe, devuelve las grafías encontradas y termina; `truncated=true` si alguna sonda falló y el conjunto puede estar incompleto.
-  2. **Respaldo:** solo si ninguna grafía existe, `SELECT columna WHERE upper(columna) LIKE upper('%…%') GROUP BY columna`, con máximo 20 valores.
+  2. **Respaldo:** solo si ninguna grafía existe, `SELECT columna WHERE upper(columna) LIKE upper('%…%') GROUP BY columna`, con máximo 20 valores. Cada letra acentuada se busca como un carácter cualquiera (`_`) y se omite la puntuación final, porque muchas fuentes escriben los nombres sin tildes; los filtros `contains` del plan aplican el mismo patrón.
 - Si ninguna grafía aparece y una sonda falla, devuelve el error de Socrata sin intentar el respaldo. Los timeouts y presupuestos no cambian.
 - `termino_busqueda` se sanitiza (escape de `'`, `%`, `_` literales) antes de interpolar (RNF-011).
 - **Solo columnas de texto (hallazgo T-402, 2026-07-11):** antes de llamar a Socrata, valida `columna` contra `catalog_columns.data_type` (comparación insensible a mayúsculas). Si la columna es numérica, de fecha/hora o booleana, rechaza con `EXPLORAR_VALORES_NOT_TEXT` sin ejecutar la consulta — Socrata rechaza `upper(...)/LIKE` contra esos tipos con `query.soql.type-mismatch`, un error que el agente no puede autocorregir por sí solo. Para filtrar una columna no textual, el agente debe usar `ejecutar_soql` directamente con `=` o un rango. Si la columna no existe en el dataset, rechaza con `SOQL_UNKNOWN_COLUMN`.
@@ -148,7 +148,7 @@ Ejecuta la consulta final contra la SODA API (RF-207). **Única herramienta que 
 8. **Política `medium`:** si cualquier columna/dataset es `pii_risk_level="medium"`, el `SELECT` debe contener solo agregados y dimensiones no identificantes, incluir `count(*)` o agregado equivalente, y T6 verificará `aggregation_min_count >= 5` por fila. Sin eso ⇒ `PII_AGGREGATION_REQUIRED`.
 9. **Límites de filas y desplazamiento:** sin `LIMIT` se inyecta `LIMIT 1000`; `LIMIT > 1000` se reduce a 1000; `OFFSET > 5000` se rechaza.
 10. **Alias y literales:** alias permitidos solo en `SELECT` para expresiones/agregados y deben resolverse al validar `ORDER BY`; literales permitidos: strings escapados, números, booleanos y fechas ISO.
-11. **Complejidad máxima:** ≤ 15 condiciones en `WHERE`, ≤ 5 columnas de agrupación, sin subconsultas anidadas.
+11. **Complejidad máxima:** ≤ 15 condiciones en `WHERE`, ≤ 8 columnas de agrupación, sin subconsultas anidadas.
 12. **Canonicalización:** antes de persistir, la consulta se serializa en forma canónica (cláusulas en orden estándar, columnas validadas, `LIMIT` explícito, espacios y mayúsculas normalizados, alias resueltos).
 13. **Defensa en profundidad (complementaria):** lista negra `INSERT|UPDATE|DELETE|DROP|ALTER|CREATE|GRANT|;` como segundo cinturón tras el parseo.
 
@@ -224,7 +224,7 @@ Materializa las **afirmaciones cuantitativas** (claims, RF-208) a partir de evid
 **Reglas:**
 - DSL de fórmulas: JSON, no texto libre. Nodos permitidos: `{"col": "<columna>"}`, `{"const": number}`, `{"agg": "sum|avg|count|min|max", "col": "<columna>"}`, y operaciones `{"op": "add|sub|mul|div|ratio|pct_change", "args": [...]}`. No hay funciones arbitrarias ni referencias fuera de `evidence_results.rows`.
 - Operandos inexistentes, no numéricos, nulos o división por cero ⇒ claim rechazado con razón explícita.
-- `display_value` se genera con formato es-CO (coma decimal, separador de miles) a partir de `raw_value` + `rounding` + `unit`.
+- `display_value` se genera con formato es-CO (coma decimal, separador de miles) a partir de `raw_value` + `rounding` + `unit`. Un año leído de su columna se escribe sin separador ("2025").
 - `source_hash` se calcula sobre JSON canónico UTF-8 con claves ordenadas y sin espacios: `{algorithm_version, dataset_id, canonical_soql, source_row_indexes, rows_subset_canonical, columns, formula_dsl_canonical, raw_value, unit, rounding}`. El prefijo visible es `sha256:<hex>`. No incluye `evidence_id`, `claim_id`, `run_id` ni timestamps de ejecución; esos identificadores pueden cambiar entre corridas sin cambiar el hash de contenido.
 - Se considera “cifra” cualquier token numérico visible en español o formato internacional: enteros, decimales con coma o punto, porcentajes, monedas, magnitudes con separador de miles, años usados como valor analítico, rangos numéricos y tasas. No se consideran cifras: IDs técnicos (`dataset_id`, UUID), fechas completas en citas, códigos DIVIPOLA y números de sección si no expresan un dato sustantivo.
 - **El sintetizador SOLO puede citar cifras a través de `display_value` de claims aceptados.** Una cifra en la narrativa sin `claim_id` asociado es un defecto bloqueante (verificado por el chequeo de groundedness, pruebas.md §4.2).

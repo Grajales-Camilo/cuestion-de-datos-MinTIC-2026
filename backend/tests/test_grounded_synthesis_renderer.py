@@ -486,3 +486,12 @@ def test_fallback_renders_labeled_text_and_flags_ambiguous_without_inventing() -
 
     assert "sin etiqueta verificable" in text
     assert "Total de registros" not in text
+
+
+def test_grouped_figure_names_its_group() -> None:
+    fact = quantitative_fact().model_copy(update={"group_label": "NARIÑO"})
+    plan = build_grounded_synthesis_fallback(AllowedGroundedFacts(run_id=RUN_ID, facts=(fact,)))
+    rendered = render_grounded_synthesis(
+        plan, AllowedGroundedFacts(run_id=RUN_ID, facts=(fact,))
+    )
+    assert rendered == "Total de registros (NARIÑO): 25."

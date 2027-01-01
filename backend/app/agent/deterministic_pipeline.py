@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
@@ -28,6 +29,7 @@ from app.quality.claim_labels import (
     column_is_explicitly_requested,
     intent_relevance_tokens,
     is_identifier_field_name,
+    question_calls_field_a_code,
 )
 from app.quality.claims import (
     ClaimsBuildResult,
@@ -84,6 +86,9 @@ class DeterministicExecutionResult:
     claims: ClaimsBuildResult
     textual_facts: tuple[PreparedTextualFact, ...] = ()
     textual_rejections: tuple[TextualRejection, ...] = ()
+    #: La lista de valores salió de una página llena sin agrupar: es cierta,
+    #: pero puede faltar alguno y el usuario debe saberlo.
+    partial_listing: bool = False
 
 
 @dataclass(frozen=True)
@@ -184,6 +189,9 @@ def _distinct_lookup_row_indexes(
     return tuple(kept)
 
 
+_LEADING_ZERO_RE = re.compile(r"^0\d+$")
+
+
 def _claim_specs(
     plan: ValidatedQueryPlan, rendered: RenderedQuery, rows: tuple[dict, ...]
 ) -> tuple[ClaimSpec, ...]:
@@ -202,6 +210,10 @@ def _claim_specs(
             strict=True,
         )
         if is_identifier_field_name(dimension.field_name)
+        or question_calls_field_a_code(dimension.field_name, plan.purpose)
+        # "05" es un código aunque la columna no lo declare: como cifra
+        # perdería el cero.
+        or any(_LEADING_ZERO_RE.match(str(row.get(alias))) for row in rows)
     }
     row_indexes = (
         _distinct_lookup_row_indexes(rows, rendered.dimension_aliases)
@@ -225,7 +237,9 @@ def _claim_specs(
     return tuple(specs)
 
 
-_DISTINCT_COUNT_VALUE_TOKENS = frozenset({"distinto", "distinta", "distintos", "distintas"})
+_DISTINCT_COUNT_VALUE_TOKENS = frozenset(
+    {"distinto", "distinta", "distintos", "distintas", "diferentes"}
+)
 _DISTINCT_COUNT_QUANTITY_TOKENS = frozenset({"cuanto", "cuanta", "cuantos", "cuantas"})
 
 
@@ -253,6 +267,9 @@ def _distinct_count_specs(
     """
 
     if plan.operation is not QueryOperation.COUNT or not plan.dimensions or not rows:
+        return ()
+    if len(rows) >= plan.limit:
+        # Una página llena no permite afirmar cuántos valores hay.
         return ()
     tokens = intent_relevance_tokens(plan.purpose, ())
     if not (tokens & _DISTINCT_COUNT_VALUE_TOKENS and tokens & _DISTINCT_COUNT_QUANTITY_TOKENS):
@@ -431,8 +448,8 @@ _IDENTIFIER_QUALIFIER_GROUPS = (
     frozenset({"sigep"}),
     frozenset({"radicado"}),
     frozenset({"consecutivo"}),
-    frozenset({"municipio", "mpio"}),
-    frozenset({"departamento", "dpto"}),
+    frozenset({"municipio", "mpio", "municipal"}),
+    frozenset({"departamento", "dpto", "departamental"}),
 )
 _GEOGRAPHIC_IDENTIFIER_TOKENS = frozenset({"municipio", "mpio", "departamento", "dpto"})
 _CODE_TOKENS = frozenset({"codigo", "cod", "id", "identificador"})
@@ -484,6 +501,26 @@ def _identifier_dimension_is_requested(
     )
 
 
+def _only_unqualified_identifier(plan: ValidatedQueryPlan) -> str | None:
+    """Único código consultado, si no pertenece a otro subtipo.
+
+    "¿Qué código tiene la entidad departamental...?" pide `cod_etc` aunque la
+    columna no diga "departamento"; un código postal o municipal sí la contradice.
+    """
+
+    identifiers = [
+        dimension.field_name
+        for dimension in plan.dimensions
+        if is_identifier_field_name(dimension.field_name)
+    ]
+    if len(identifiers) != 1 or any(
+        intent_relevance_tokens(identifiers[0], ()) & group
+        for group in _IDENTIFIER_QUALIFIER_GROUPS
+    ):
+        return None
+    return identifiers[0]
+
+
 def _prepare_requested_identifier_facts(
     plan: ValidatedQueryPlan,
     rendered: RenderedQuery,
@@ -500,6 +537,9 @@ def _prepare_requested_identifier_facts(
         rows=rows,
         validated_order_is_total=False,
     )
+    only_identifier = (
+        _only_unqualified_identifier(plan) if requested_tokens & _CODE_TOKENS else None
+    )
     prepared: list[PreparedTextualFact] = []
     rejected: list[TextualRejection] = []
     observed_values: set[tuple[str, str]] = set()
@@ -508,11 +548,15 @@ def _prepare_requested_identifier_facts(
         rendered.dimension_aliases,
         strict=True,
     ):
-        if not is_identifier_field_name(
-            dimension.field_name
-        ) or not _identifier_dimension_is_requested(
-            dimension.field_name,
-            requested_tokens=requested_tokens,
+        if (
+            dimension.field_name != only_identifier
+            and not question_calls_field_a_code(dimension.field_name, plan.purpose)
+        ) and (
+            not is_identifier_field_name(dimension.field_name)
+            or not _identifier_dimension_is_requested(
+                dimension.field_name,
+                requested_tokens=requested_tokens,
+            )
         ):
             continue
         for row_index, row in enumerate(rows[:12]):
@@ -579,9 +623,10 @@ def _prepare_value_listing_facts(
 ) -> tuple[tuple[PreparedTextualFact, ...], tuple[TextualRejection, ...]]:
     """Deriva el conjunto completo de valores de cada columna solicitada.
 
-    Solo se llama cuando la consulta distinta no llenó la página, así que el
-    conjunto está completo. Una columna que excede el máximo de valores de
-    ``canonical_text_set`` se rechaza; nunca se recorta en silencio.
+    El conjunto está completo salvo en el reintento sin agrupar que llena la
+    página, que la corrida marca con ``partial_listing``. Una columna que
+    excede el máximo de valores de ``canonical_text_set`` se rechaza; nunca se
+    recorta en silencio.
     """
 
     requested_tokens = intent_relevance_tokens(plan.purpose, ())
@@ -598,9 +643,11 @@ def _prepare_value_listing_facts(
             dimension.field_name, requested_tokens=requested_tokens
         ):
             continue
+        # Las filas que repiten un valor no aportan nada al conjunto y agotaban
+        # el máximo de filas fuente de un hecho.
         spec = TextualFactSpec(
             operation=TextualFactOperation.CANONICAL_TEXT_SET,
-            source_row_indexes=tuple(range(len(rows))),
+            source_row_indexes=_distinct_lookup_row_indexes(rows, (alias,)),
             columns=(alias,),
             operation_params=EmptyTextualFactOperationParams(),
         )
@@ -661,7 +708,7 @@ def _prepare_single_row_textual_fallback(
 
     if plan.textual_requests or not rows:
         return (), ()
-    if plan.distinct and len(rows) < plan.limit:
+    if plan.distinct and (len(rows) < plan.limit or not plan.grouped):
         return _prepare_value_listing_facts(
             plan, rendered, canonical_soql=canonical_soql, rows=rows
         )
@@ -791,20 +838,15 @@ async def execute_validated_plan(
             "UNFILTERED_LOOKUP_TRUNCATED: la consulta no filtra y supera el límite de filas",
             tool_output=output,
         )
-    if plan.distinct and not plan.grouped and len(rows) >= plan.limit:
-        # Sin agrupar, una página llena puede omitir valores: presentarla como
-        # la lista pedida sería una respuesta incompleta sin advertirlo.
-        raise DeterministicExecutionError(
-            "VALUE_LISTING_TRUNCATED: no fue posible obtener la lista completa de valores",
-            tool_output=output,
-        )
     claims = build_claims(
         EvidenceContext(
             dataset_id=rendered.dataset_id,
             canonical_soql=canonical_soql,
             rows=rows,
         ),
-        (*_claim_specs(plan, rendered, rows), *_distinct_count_specs(plan, rendered, rows)),
+        # Si se pidió cuántos elementos distintos hay, los registros de cada uno
+        # son el medio para contarlos y no otra respuesta posible.
+        _distinct_count_specs(plan, rendered, rows) or _claim_specs(plan, rendered, rows),
     )
     textual_facts: tuple[PreparedTextualFact, ...] = ()
     textual_rejections: tuple[TextualRejection, ...] = ()
@@ -822,6 +864,13 @@ async def execute_validated_plan(
                 canonical_soql=canonical_soql,
                 rows=rows,
             )
+            if plan.distinct and (len(rows) < plan.limit or not plan.grouped):
+                # El modelo puede pedir el texto de una sola columna cuando la
+                # pregunta enumera varias.
+                listed, _rejected = _prepare_value_listing_facts(
+                    plan, rendered, canonical_soql=canonical_soql, rows=rows
+                )
+                textual_facts = _merge_prepared_textual_facts(textual_facts, listed)
         else:
             quantitative_aliases = frozenset(
                 alias for claim in claims.claims for alias in claim.columns_used
@@ -836,7 +885,9 @@ async def execute_validated_plan(
         textual_facts = _merge_prepared_textual_facts(textual_facts, identifier_facts)
         textual_rejections = (*textual_rejections, *identifier_rejections)
     has_identifier_dimension = any(
-        is_identifier_field_name(dimension.field_name) for dimension in plan.dimensions
+        is_identifier_field_name(dimension.field_name)
+        or question_calls_field_a_code(dimension.field_name, plan.purpose)
+        for dimension in plan.dimensions
     )
     if (
         not claims.claims
@@ -867,6 +918,7 @@ async def execute_validated_plan(
         claims=claims,
         textual_facts=textual_facts,
         textual_rejections=textual_rejections,
+        partial_listing=plan.distinct and not plan.grouped and len(rows) >= plan.limit,
     )
 
 

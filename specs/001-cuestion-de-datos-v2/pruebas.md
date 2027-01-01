@@ -46,7 +46,7 @@ No se define un `addopts` global que excluya integración, para no impedir accid
 - Acepta `SELECT` simples, con `GROUP BY`, `ORDER BY` y funciones de la lista blanca.
 - Rechaza por estructura: sentencias múltiples, subconsultas anidadas, `SELECT *`, `OFFSET > 5000`, cláusulas fuera de la lista blanca, funciones no permitidas, alias no resolubles en `ORDER BY`, literales fuera del subconjunto permitido y construcciones no reconocidas por la gramática restringida de `app/tools/soql_parser.py`.
 - Rechaza `SOQL_UNKNOWN_COLUMN` cuando una columna no existe en `catalog_columns` del dataset (y devuelve las válidas).
-- Rechaza por complejidad: > 15 condiciones o > 5 columnas de agrupación.
+- Rechaza por complejidad: > 15 condiciones o > 8 columnas de agrupación.
 - Defensa en profundidad: `DELETE`, `DROP`, `UPDATE`, `;` bloqueados aunque el parser fallara.
 - Inyecta `LIMIT 1000` cuando falta; reduce `LIMIT 50000` a 1000.
 - Sanitiza términos con `'`, `%`, `_` en `explorar_valores`.
@@ -154,7 +154,7 @@ Corrida: `python -m eval.run --suite golden-v1 --provider google --model gemini-
 | `latency_multistep_p95` | Investigaciones multi-paso completas | p95 ≤ 75 s (RNF-001) |
 | `avg_cost_usd` | De tokens × tarifa del proveedor | ≤ 0,05 (RNF-009) |
 
-Reglas de la corrida: golden set congelado por versión (cambiarlo = `golden-v2`, nunca editar casos tras medir); cada caso y corrida registra semilla (`seed`/`eval_seed`) y `config_snapshot`; cada corrida registra `git_commit` y configuración (RF-603); el reporte Markdown se archiva en `backend/eval/reports/` y las corridas comparativas entre modelos usan exactamente la misma suite, versión de código, semilla y configuración salvo la variable comparada.
+Reglas de la corrida: golden set congelado por versión (cambiarlo = `golden-v2`, nunca editar casos tras medir; `golden-v3` reutiliza los casos de `golden-v2` y, por decisión humana del 2026-12-31, también aprueba cifras a no más de 5 % de la referencia y hechos que coinciden exactamente en otra fuente, que el reporte cuenta aparte; una medición pedida a una hora exacta no admite ese margen, y por decisión humana del mismo día el texto que lee el usuario debe contener el dato esperado); cada caso y corrida registra semilla (`seed`/`eval_seed`) y `config_snapshot`; cada corrida registra `git_commit` y configuración (RF-603); el reporte Markdown se archiva en `backend/eval/reports/` y las corridas comparativas entre modelos usan exactamente la misma suite, versión de código, semilla y configuración salvo la variable comparada.
 
 **Puertas RNF-002:**
 - Cada PR: LLM guionado + smoke determinista sin red/LLM real; bloquea merge.

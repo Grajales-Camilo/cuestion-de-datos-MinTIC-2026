@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import json
 import uuid
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
 from datetime import datetime
 from decimal import Decimal
@@ -35,6 +35,7 @@ from app.quality.claims import (
     BuiltClaim,
     compute_legacy_source_hash,
     compute_source_hash,
+    format_claim_value,
     format_es_co,
 )
 from app.quality.grounded_facts import (
@@ -447,6 +448,33 @@ async def load_allowed_grounded_facts(
     return AllowedGroundedFacts(run_id=run_id, facts=tuple(facts))
 
 
+def _claim_group_label(
+    rows: Sequence[dict[str, Any]],
+    source_row_indexes: tuple[int, ...],
+    execution_columns: tuple[str, ...],
+) -> str | None:
+    """Nombre del grupo de una cifra agregada ("ANTIOQUIA"), para no listar cifras sueltas.
+
+    Solo textos sin dígitos: un número dentro del nombre se leería como otra
+    cifra sin respaldo propio.
+    """
+
+    if len(source_row_indexes) != 1 or not all(
+        column.startswith("metric_") for column in execution_columns
+    ):
+        return None
+    row = rows[source_row_indexes[0]]
+    names = [
+        value.strip()
+        for column, value in row.items()
+        if column.startswith("dim_")
+        and isinstance(value, str)
+        and value.strip()
+        and not any(character.isdigit() for character in value)
+    ]
+    return ", ".join(names) or None
+
+
 def _reverify_quantitative_synthesis_fact(
     *,
     run_id: uuid.UUID,
@@ -473,7 +501,18 @@ def _reverify_quantitative_synthesis_fact(
                 "source_hash": claim.source_hash,
             }
         )
-        expected_display = format_es_co(claim.raw_value, rounding, claim.unit)
+        # Los claims guardados antes de escribir los años sin separador siguen
+        # siendo válidos con su formato original.
+        expected_displays = {
+            format_es_co(claim.raw_value, rounding, claim.unit),
+            format_claim_value(
+                claim.raw_value,
+                rounding,
+                claim.unit,
+                claim_type=public.claim_type,
+                columns=public.columns,
+            ),
+        }
         # T-617C-R1 (RF-212): un claim persistido antes de esta enmienda
         # guarda el alias de ejecución en `columns_used`; uno nuevo guarda el
         # nombre de columna fuente real. Se distinguen por forma (nunca por
@@ -493,6 +532,7 @@ def _reverify_quantitative_synthesis_fact(
                 unit=public.unit,
                 rounding=rounding,
             )
+            group_label: str | None = None
             rf212_label: str | None = None
             rf212_label_status = "ambiguous"
         else:
@@ -523,10 +563,15 @@ def _reverify_quantitative_synthesis_fact(
                 rounding=rounding,
             )
             rf212_label, rf212_label_status = derive_claim_label(tuple(public.columns))
+            group_label = _claim_group_label(
+                evidence.rows, tuple(public.source_row_indexes), execution_columns
+            )
+            if public.claim_type == "derived" and "(conteo de valores distintos)" in public.claim:
+                group_label = "valores distintos"
         suffix = f": {public.display_value}"
         if (
             evidence.run_id != run_id
-            or public.display_value != expected_display
+            or public.display_value not in expected_displays
             or public.source_hash != expected_hash
             or not public.claim.endswith(suffix)
         ):
@@ -547,6 +592,7 @@ def _reverify_quantitative_synthesis_fact(
             quality_classification=quality.classification,
             label=rf212_label,
             label_status=rf212_label_status,
+            group_label=group_label,
         )
     except (IndexError, TypeError, ValueError, ValidationError):
         return None

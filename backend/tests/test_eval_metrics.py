@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+from dataclasses import replace
+
 import pytest
 
 from eval.diagnostics import StageObservation, build_stage_diagnostics
-from eval.loader import GoldenCase
+from eval.loader import AcceptancePolicy, GoldenCase
 from eval.metrics import assess_case, recall_hit_at_10
 
 
@@ -727,3 +729,121 @@ def test_diagnostics_provider_error_outranks_golden_ambiguous() -> None:
     assert diagnostics["failure_owner"] == "infrastructure"
     assert diagnostics["failure_code"] != "ambiguous_golden"
     assert diagnostics["failure_owner"] != "golden"
+
+
+ANSWER_TEXT = AcceptancePolicy(answer_text=True)
+GOLDEN_V3 = AcceptancePolicy(outdated_figure_margin=0.05, alternate_source=True)
+
+
+def _assess(expected: dict, row: dict, *, dataset_id="abcd-1234", status="completed", **kwargs):
+    case = _positive_case(expected_facts=({"expected_value": expected, "tolerance": 0},))
+    answer = {
+        "status": status,
+        "evidence": [{"dataset_id": dataset_id, "rows": [row]}],
+        "claims": [],
+    }
+    return assess_case(case, answer, **kwargs)
+
+
+@pytest.mark.parametrize(
+    ("dataset_id", "total", "note"),
+    [
+        ("abcd-1234", 103, "pudo actualizarse"),
+        ("abcd-1234", 120, None),
+        ("wxyz-9876", 100, "en otra fuente"),
+        ("wxyz-9876", 103, None),
+    ],
+)
+def test_relaxed_matches_pass_only_when_the_suite_allows_them(dataset_id, total, note) -> None:
+    expected = {"municipio": "Tumaco", "total": 100}
+    row = {"municipio": "Tumaco", "total": total}
+
+    strict = _assess(expected, row, dataset_id=dataset_id)
+    assert strict.passed is False and strict.accepted_by is None
+    assert ("requiere revisión" in strict.failure_reason) is (note is not None)
+
+    relaxed = _assess(expected, row, dataset_id=dataset_id, acceptance=GOLDEN_V3)
+    assert relaxed.passed is (note is not None)
+    assert note is None or note in relaxed.accepted_by
+
+
+def test_relaxed_match_requires_a_completed_answer() -> None:
+    result = _assess({"total": 100}, {"total": 103}, status="no_evidence", acceptance=GOLDEN_V3)
+    assert result.passed is False
+
+
+@pytest.mark.parametrize("key", ["codigo_dane", "a_o", "id_empresa"])
+def test_margin_never_applies_to_codes_or_periods(key: str) -> None:
+    assert _assess({key: 15104}, {key: 15106}, acceptance=GOLDEN_V3).passed is False
+
+
+def test_margin_ignores_the_auxiliary_group_size() -> None:
+    row = {"municipio": "Tumaco", "metric_sum_1": 103, "group_count": 99}
+    assert _assess({"municipio": "Tumaco", "total": 100}, row, acceptance=GOLDEN_V3).passed
+
+
+def test_margin_never_accepts_the_reading_of_another_hour() -> None:
+    case = replace(
+        _positive_case(expected_facts=({"expected_value": {"valor": 15.8}, "tolerance": 0},)),
+        question="¿Qué valor registró la boya el 5 de marzo de 2024 a las 14:20?",
+    )
+    answer = {
+        "status": "completed",
+        "evidence": [{"dataset_id": "abcd-1234", "rows": [{"valor": 16.0}]}],
+        "claims": [],
+    }
+    assert assess_case(case, answer, acceptance=GOLDEN_V3).passed is False
+
+
+@pytest.mark.parametrize(
+    ("expected", "narrative", "passed"),
+    [
+        ({"total": "9355.39"}, "Toneladas: 9.355,39.", True),
+        ({"total": "4,526,836.00"}, "Apropiación: 4.526.836.", True),
+        ({"total": "0"}, "Precipitación: 0.", True),
+        ({"total": "61"}, "Conteo de registros: 27.", False),
+        ({"codigo_dane": "05"}, "Código: 05.", True),
+        ({"codigo_dane": "05"}, "Código: 5.", False),
+        ({"codigo_etc": "3758"}, "Código: 3.758.", False),
+        ({"puerto": "Bahía S.A."}, "El valor observado es BAHIA S.A.", True),
+        ({"puerto": "Bahía"}, "Se encontraron hechos verificables.", False),
+    ],
+)
+def test_correct_rows_need_a_text_that_states_them(expected, narrative, passed) -> None:
+    case = _positive_case(expected_facts=({"expected_value": expected, "tolerance": 0},))
+    answer = {
+        "status": "completed",
+        "evidence": [{"dataset_id": "abcd-1234", "rows": [expected]}],
+        "claims": [],
+        "narrative": narrative,
+    }
+    assert assess_case(case, answer).passed
+    assert assess_case(case, answer, acceptance=ANSWER_TEXT).passed is passed
+
+
+@pytest.mark.parametrize(("narrative", "passed"), [("Hay 3.", True), ("Hay 27.", False)])
+def test_derived_total_passes_when_the_text_states_it(narrative, passed) -> None:
+    case = _positive_case(expected_facts=({"expected_value": {"n": "3"}, "tolerance": 0},))
+    answer = {
+        "status": "completed",
+        "evidence": [{"dataset_id": "abcd-1234", "rows": [{"c": 7}, {"c": 27}, {"c": 5}]}],
+        "claims": [{"claim_type": "derived", "raw_value": 3}],
+        "narrative": narrative,
+    }
+    assert assess_case(case, answer, acceptance=ANSWER_TEXT).passed is passed
+
+
+def test_code_named_by_the_question_must_be_written_exactly() -> None:
+    case = replace(
+        _positive_case(expected_facts=({"expected_value": {"nusd": "644108296"}, "tolerance": 0},)),
+        question="¿Qué código NUSD corresponde a la empresa 82?",
+    )
+    answer = {
+        "status": "completed",
+        "evidence": [{"dataset_id": "abcd-1234", "rows": [{"nusd": "644108296"}]}],
+        "claims": [],
+        "narrative": "Nusd: 644.108.296.",
+    }
+    assert not assess_case(case, answer, acceptance=ANSWER_TEXT).passed
+    answer["narrative"] = "Nusd: 644108296."
+    assert assess_case(case, answer, acceptance=ANSWER_TEXT).passed

@@ -900,7 +900,7 @@ async def test_t615h_mixed_fallback_uses_only_reverified_persisted_objects(
     # RF-212 (T-617C-R1): el fallback etiquetado usa el nombre de columna
     # fuente real ("monto"), no el alias interno "metric_sum_1"/la
     # descripción cruda.
-    quantitative_fallback = "Monto: 20. Además, Monto: 10."
+    quantitative_fallback = "Monto (Bogotá): 20. Además, Monto (Medellín): 10."
     if fail_textual_persistence:
         assert final_answer["status"] == "completed"
         assert final_answer["narrative"] == quantitative_fallback

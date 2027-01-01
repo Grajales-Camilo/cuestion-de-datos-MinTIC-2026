@@ -47,6 +47,7 @@ Justicia"). El `LIKE` queda como respaldo cuando ninguna grafia existe.
 from __future__ import annotations
 
 import asyncio
+import unicodedata
 
 import httpx
 from pydantic import BaseModel, Field, ValidationError
@@ -85,6 +86,22 @@ def sanitize_like_term(termino: str) -> str:
 
     escaped = termino.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
     return escaped.replace("'", "''")
+
+
+def accent_tolerant_like(termino: str) -> str:
+    """Patrón de LIKE que encuentra el valor aunque la fuente omita las tildes.
+
+    SoQL no ofrece una comparación sin acentos: cada letra acentuada se busca
+    con `_` (un carácter cualquiera). La puntuación final tampoco identifica
+    nada ("Ltda." y "LTDA").
+    """
+
+    trimmed = termino.strip().rstrip(".,;:") or termino
+    return "".join(
+        "_" if unicodedata.decomposition(character) and character.isalpha()
+        else sanitize_like_term(character)
+        for character in unicodedata.normalize("NFC", trimmed)
+    )
 
 
 def exact_spellings(termino: str) -> tuple[str, ...]:
@@ -165,7 +182,7 @@ async def explorar_valores(
     if probe_error is not None:
         return error_envelope(probe_error.code, probe_error.message)
 
-    safe_term = sanitize_like_term(parsed_input.termino_busqueda)
+    safe_term = accent_tolerant_like(parsed_input.termino_busqueda)
     where = f"upper({column}) LIKE upper('%{safe_term}%')"
 
     try:

@@ -127,14 +127,15 @@ async def test_count_vertical_without_llm() -> None:
 
 
 @pytest.mark.asyncio
-async def test_count_group_by_derives_additional_distinct_count_claim() -> None:
+async def test_count_group_by_publishes_only_the_requested_distinct_count() -> None:
     """T-617B-C13-D4 (pilot-037-calidad-aire, golden-v2, dataset `kekd-7v7h`):
     `QueryOperation.COUNT` no admite `COUNT(DISTINCT)` (ver
     `MetricChoice._shape`), así que "cuántas estaciones distintas aparecen"
     solo podía expresarse como `GROUP BY` + `COUNT(*)` por grupo -- cada
     fila enumera un grupo, pero ninguna produce el escalar "número de
-    grupos" pedido. Se deriva un claim adicional contando las filas ya
-    persistidas (una por grupo), sin inventar ningún valor."""
+    grupos" pedido. Se publica solo ese escalar, contando las filas ya
+    persistidas: con las cifras por grupo al lado, la redacción respondía
+    con el tamaño de un grupo cualquiera."""
 
     metric = MetricSelection(operation=QueryOperation.COUNT, provenance=provenance())
     plan = sum_plan(
@@ -157,12 +158,7 @@ async def test_count_group_by_derives_additional_distinct_count_claim() -> None:
         }
 
     result = await execute_validated_plan(validated(plan), executor=executor, metadata=metadata())
-    per_group_values = [
-        claim.raw_value
-        for claim in result.claims.claims
-        if claim.columns_used == ("metric_count_1",)
-    ]
-    assert per_group_values == [7, 27, 5]
+    assert len(result.claims.claims) == 1
     distinct_count_claims = [
         claim for claim in result.claims.claims if claim.columns_used == ("dim_1",)
     ]
@@ -572,3 +568,57 @@ async def test_pipeline_never_leaks_internal_alias_into_public_columns() -> None
     for claim in result.claims.claims:
         for name in claim.public_columns:
             assert not _INTERNAL_ALIAS_PATTERN.match(name), name
+
+
+@pytest.mark.asyncio
+async def test_field_the_question_calls_a_code_keeps_its_exact_text() -> None:
+    plan = validated_identifier_lookup(
+        field_names=("nusd", "anio_reporte", "capacidad"),
+        purpose="¿Qué código NUSD tiene la empresa 82, en qué año y con qué capacidad?",
+    )
+
+    async def executor(payload: dict) -> dict:
+        return {
+            "ok": True,
+            "canonical_soql": payload["soql"],
+            "rows": [{"dim_1": "644108296", "dim_2": "2025", "dim_3": "2025"}],
+            "source_url": "https://example.test/resource/abcd-1234.json",
+        }
+
+    result = await execute_validated_plan(
+        plan, executor=executor, metadata=metadata(), textual_facts_enabled=True
+    )
+
+    assert [item.spec.columns for item in result.textual_facts] == [("dim_1",)]
+    assert {claim.label: claim.display_value for claim in result.claims.claims} == {
+        "Anio reporte": "2025",
+        "Capacidad": "2.025",
+    }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("fields", "published"),
+    [(("cod_etc",), 1), (("codigo_postal",), 0), (("departamentocodigo",), 1)],
+)
+async def test_lone_code_answers_a_question_that_qualifies_the_entity(fields, published) -> None:
+    async def executor(payload: dict) -> dict:
+        return {
+            "ok": True,
+            "canonical_soql": payload["soql"],
+            "rows": [{"dim_1": "3758", "dim_2": "2024"}],
+            "source_url": "https://example.test/resource/abcd-1234.json",
+        }
+
+    result = await execute_validated_plan(
+        validated_identifier_lookup(
+            field_names=(*fields, "ano"),
+            purpose="¿Qué código tiene la entidad certificada departamental en 2024?",
+        ),
+        executor=executor,
+        metadata=metadata(),
+        textual_facts_enabled=True,
+    )
+
+    assert [item.spec.columns for item in result.textual_facts] == [("dim_1",)] * published
+    assert [claim.label for claim in result.claims.claims] == ["Ano"]

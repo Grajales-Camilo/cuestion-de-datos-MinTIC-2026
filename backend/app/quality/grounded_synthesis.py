@@ -59,6 +59,8 @@ class AllowedQuantitativeFact(_AllowedFact):
     #: `label_status="ambiguous"`. Nunca se infiere del valor numérico.
     label: str | None = None
     label_status: LabelStatus = "ambiguous"
+    #: Grupo al que pertenece la cifra, leído de su propia fila persistida.
+    group_label: str | None = None
 
 
 class AllowedTextualFact(_AllowedFact):
@@ -249,7 +251,8 @@ def _atomic_clause(fact: AllowedQuantitativeFact | AllowedTextualFact) -> str:
         # RF-212: etiqueta humana verificable en vez del `claim`/alias
         # crudo; ambiguo se señala explícitamente, nunca se inventa.
         if fact.label_status == "verified" and fact.label:
-            return f"{fact.label}: {fact.display_value}."
+            group = f" ({fact.group_label})" if fact.group_label else ""
+            return f"{fact.label}{group}: {fact.display_value}."
         return f"{fact.display_value} (sin etiqueta verificable)."
     if (
         isinstance(fact, AllowedTextualFact)

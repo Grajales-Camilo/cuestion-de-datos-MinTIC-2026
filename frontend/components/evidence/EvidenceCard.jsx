@@ -17,9 +17,15 @@ function claimsForEvidence(claims, evidenceId) {
   return claims.filter((claim) => claim?.evidence_id === evidenceId);
 }
 
-function warningsForClaims(warnings, claimIds) {
+// Un aviso puede referirse a una cifra (`claim_id`) o a la evidencia entera
+// (`evidence_id`, sin claim), p. ej. cuando responde otra fuente.
+function warningsForEvidence(warnings, claimIds, evidenceId) {
   if (!Array.isArray(warnings)) return [];
-  return warnings.filter((warning) => claimIds.has(warning?.claim_id));
+  return warnings.filter(
+    (warning) =>
+      claimIds.has(warning?.claim_id) ||
+      (!warning?.claim_id && Boolean(evidenceId) && warning?.evidence_id === evidenceId),
+  );
 }
 
 /**
@@ -39,7 +45,7 @@ export function EvidenceCard({ evidence, claims, presentationWarnings, onInsertE
 
   const ownClaims = claimsForEvidence(claims, evidence.evidence_id);
   const ownClaimIds = new Set(ownClaims.map((claim) => claim?.claim_id).filter(Boolean));
-  const ownWarnings = warningsForClaims(presentationWarnings, ownClaimIds);
+  const ownWarnings = warningsForEvidence(presentationWarnings, ownClaimIds, evidence.evidence_id);
   const viewModel = buildQualityViewModel(evidence);
 
   return (

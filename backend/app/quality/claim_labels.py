@@ -111,8 +111,19 @@ STOPWORDS = frozenset(
 )
 
 
+_MANGLED_CODE_RE = re.compile(r"(?<![a-z0-9])c_digo_?")
+_JOINED_CODE_RE = re.compile(r"(?<=[a-z]{4})codigo(?![a-z])|(?<![a-z])codigo(?=[a-z]{4})")
+_MANGLED_YEAR_RE = re.compile(r"(?<![a-z0-9])a_o(?![a-z0-9])")
+
+
 def _tokens(value: str) -> set[str]:
     plain = unicodedata.normalize("NFKD", value.casefold()).encode("ascii", "ignore").decode()
+    # Socrata publica "Código" como `c_digo` en el nombre técnico: sin
+    # repararlo, un código se trataba como cifra y perdía el cero inicial.
+    plain = _MANGLED_CODE_RE.sub("codigo ", plain)
+    plain = _MANGLED_YEAR_RE.sub("ano", plain)
+    # `municipiocodigo` y `codigomunicipio` también son códigos.
+    plain = _JOINED_CODE_RE.sub(" codigo ", plain)
     return set(re.findall(r"[a-z0-9]+", plain)) - STOPWORDS
 
 
@@ -197,9 +208,39 @@ def intent_relevance_tokens(topic: str, administrative_terms: tuple[str, ...]) -
     return frozenset(_tokens(" ".join((topic, *administrative_terms))))
 
 
+_CODE_IN_QUESTION_RE = re.compile(r"\bcodigos?\s+(?:de(?:l|\s+la)?\s+)?([a-z0-9]+)")
+
+
+def question_calls_field_a_code(field_name: str, question: str) -> bool:
+    """"¿Qué código NUSD...?" declara que `nusd` es un código, no una cifra.
+
+    La columna debe llamarse solo así: "código del proyecto" no convierte
+    `valor_proyecto` en un código.
+    """
+
+    named = set(_CODE_IN_QUESTION_RE.findall(_normalize(question))) - STOPWORDS
+    columns = _tokens(field_name)
+    return bool(columns) and columns <= named
+
+
+_YEAR_TOKENS = frozenset({"ano", "anio", "year", "vigencia"})
+
+
+def is_year_field_name(field_name: str) -> bool:
+    return bool(_tokens(field_name) & _YEAR_TOKENS)
+
+
 def _tokens_overlap(requested: str, other: str) -> bool:
-    return requested == other or (
+    if requested == other or (
         min(len(requested), len(other)) >= 4 and (requested in other or other in requested)
+    ):
+        return True
+    # "regímenes" pide la columna "regimenadministradoradesc".
+    return any(
+        requested.endswith(plural)
+        and len(stem := requested.removesuffix(plural)) >= 5
+        and other.startswith(stem)
+        for plural in ("s", "es")
     )
 
 
@@ -262,6 +303,7 @@ def fallback_dataset_topically_relevant(
     *,
     requested_tokens: frozenset[str],
     accepted_candidate_index: int | None,
+    column_names: tuple[str, ...] = (),
 ) -> bool:
     """Envoltorio de `dataset_topic_overlaps_intent` que solo se activa para
     un candidato de repliegue (`accepted_candidate_index > 0`); el rank-1
@@ -283,7 +325,27 @@ def fallback_dataset_topically_relevant(
 
     if dataset_name is None or accepted_candidate_index is None or accepted_candidate_index == 0:
         return True
-    return dataset_topic_overlaps_intent(dataset_name, requested_tokens=requested_tokens)
+    return dataset_topic_overlaps_intent(
+        dataset_name, requested_tokens=requested_tokens
+    ) or any(_column_names_the_request(name, requested_tokens) for name in column_names)
+
+
+def _column_names_the_request(field_name: str, requested_tokens: frozenset[str]) -> bool:
+    """Una columna que repite al menos dos palabras de la pregunta la responde.
+
+    "hallazgos_administrativos" es la cifra pedida aunque el título del dataset
+    no la mencione. Una sola palabra ("departamento") o un código no bastan.
+    """
+
+    if classify_column_relevance(field_name) != "primary":
+        return False
+    columns = _tokens(field_name)
+    named = {
+        requested
+        for requested in requested_tokens
+        if len(requested) >= 4 and any(_tokens_overlap(requested, token) for token in columns)
+    }
+    return len(named) >= 2
 
 
 def claim_is_relevant_to_narrative(
@@ -335,6 +397,137 @@ def build_presentation_warnings(claims: list[dict]) -> list[dict]:
         for claim in claims
         if claim.get("label_status") == "ambiguous"
     ]
+
+
+#: Publicador citado en la pregunta: una sigla en mayúsculas o un nombre propio
+#: tras "según"/"de acuerdo con". "según sexo" no nombra ninguna fuente.
+_REQUESTED_SOURCE_RE = re.compile(
+    r"\b(?:[Ss]eg[uú]n|[Dd]e acuerdo con|[Dd]e acuerdo a|[Ff]uente:?)\s+"
+    r"(?:(?:los\s+)?datos\s+(?:de\s+)?)?(?:(?:el|la|los|las|del)\s+)?"
+    r"([A-ZÁÉÍÓÚÑ]{3,}|(?:Ministerio|Instituto|Departamento Administrativo|Secretar[ií]a"
+    r"|Superintendencia|Polic[ií]a|Fiscal[ií]a|Contralor[ií]a|Alcald[ií]a|Gobernaci[oó]n"
+    r"|Agencia|Unidad)\b[^,.;?¿]*)"
+)
+#: Registro o publicación citado como lugar del dato: "en el registro EVA",
+#: "en las estadísticas educativas municipales de 2024".
+_REQUESTED_RECORD_RE = re.compile(
+    r"\ben\s+(?:el|la|los|las)\s+((?:registro|estad[ií]stica|encuesta|censo|inventario|bolet[ií]n)s?"
+    r"\s+[^,.;?¿]+)"
+)
+_RECORD_FILLER_TOKENS = frozenset(
+    {"registro", "registros", "estadistica", "estadisticas", "historico", "para", "sobre"}
+)
+_UNPUBLISHABLE_REJECTIONS = frozenset(
+    {"DATASET_NOT_ELIGIBLE", "PII_BLOCKED", "PII_REQUIRES_AGGREGATION"}
+)
+#: El dataset mejor clasificado no trata de lo preguntado: no era otra fuente
+#: de la misma respuesta y mencionarlo solo confunde.
+_UNSUITABLE_REJECTIONS = frozenset(
+    {
+        "EXPLORATION_NO_VALUES",
+        "REQUESTED_OUTPUT_SEMANTICS_MISMATCH",
+        "plan incompatible con esquema",
+    }
+)
+_UNAVAILABLE_REJECTIONS = frozenset({"SOCRATA_TIMEOUT", "SOCRATA_ERROR"})
+
+
+def _source_tokens(value: str) -> frozenset[str]:
+    return frozenset(
+        token for token in re.findall(r"[a-z0-9]+", _normalize(value)) if len(token) >= 4
+    )
+
+
+def _publisher_matches(requested: str, publisher: str, dataset_name: str) -> bool:
+    observed = f"{publisher} {dataset_name}"
+    if requested.isupper():
+        acronym = _normalize(requested)
+        initials = "".join(
+            word[0] for word in re.findall(r"[a-z]+", _normalize(publisher)) if len(word) > 3
+        )
+        return acronym == initials or acronym in re.findall(r"[a-z0-9]+", _normalize(observed))
+    return _source_tokens(requested) <= _source_tokens(observed)
+
+
+def _record_matches(requested: str, observed: str) -> bool:
+    """La fuente responde por el registro citado si comparte la mayoría de sus términos."""
+
+    words = [
+        word
+        for word in re.findall(r"[^\W\d_]+", requested)
+        if len(word) >= 5 or (word.isupper() and len(word) >= 3)
+    ]
+    terms = {_normalize(word) for word in words} - _RECORD_FILLER_TOKENS
+    available = re.findall(r"[a-z]+", _normalize(observed))
+    # Cinco letras igualan "educativas" con "educación" y "municipales" con "municipio".
+    found = {
+        term for term in terms if any(word.startswith(term[:5]) for word in available)
+    }
+    return not terms or len(found) * 2 > len(terms)
+
+
+def build_source_warning(
+    *,
+    question: str,
+    evidence: dict,
+    best_match_name: str | None,
+    rejection_reason: str | None,
+) -> dict | None:
+    """Avisa que la respuesta es verificable pero viene de otra fuente (RF-211).
+
+    `best_match_name` es el dataset que mejor coincidía con la pregunta cuando
+    no fue el que respondió; ``None`` si la respuesta viene de él. El aviso
+    describe la evidencia entera y por eso no referencia ningún claim.
+    """
+
+    dataset_name = evidence.get("dataset_name") or "un dataset sin nombre"
+    publisher = evidence.get("publisher") or "un publicador no informado"
+    origin = f"Esta respuesta viene de «{dataset_name}», publicado por {publisher}."
+    requested = _REQUESTED_SOURCE_RE.search(question)
+    record = _REQUESTED_RECORD_RE.search(question)
+    code = message = None
+    if requested is not None and not _publisher_matches(
+        requested.group(1), str(publisher), str(dataset_name)
+    ):
+        code = "REQUESTED_SOURCE_NOT_CONFIRMED"
+        message = (
+            f"{origin} Preguntaste por «{requested.group(1).strip()}»: "
+            "comprueba que sea la fuente que necesitas."
+        )
+    elif record is not None and not _record_matches(record.group(1), f"{dataset_name} {publisher}"):
+        code = "REQUESTED_SOURCE_NOT_CONFIRMED"
+        message = (
+            f"{origin} Preguntaste por «{record.group(1).strip()}»: "
+            "comprueba que sea la fuente que necesitas."
+        )
+    elif best_match_name is not None and rejection_reason not in _UNSUITABLE_REJECTIONS:
+        code = "ALTERNATE_SOURCE"
+        if rejection_reason in _UNPUBLISHABLE_REJECTIONS:
+            other = "Otra fuente coincidía más con tu pregunta, pero no se puede consultar aquí"
+        elif rejection_reason in _UNAVAILABLE_REJECTIONS:
+            other = f"«{best_match_name}» coincidía más con tu pregunta, pero no respondió"
+        else:
+            other = (
+                f"«{best_match_name}» coincidía más con tu pregunta, "
+                "pero no se pudo responder con ella"
+            )
+        message = f"{origin} {other}. Las cifras corresponden a la fuente citada."
+    if message is None:
+        return None
+    consulted = f"{evidence.get('soql_query')} {evidence.get('rows')}"
+    unconfirmed = [
+        year
+        for year in dict.fromkeys(re.findall(r"\b(?:19|20)\d{2}\b", question))
+        if year not in consulted
+    ]
+    if unconfirmed and evidence.get("soql_query"):
+        message += f" La consulta no permite confirmar que correspondan a {', '.join(unconfirmed)}."
+    return {
+        "claim_id": None,
+        "evidence_id": evidence.get("evidence_id"),
+        "code": code,
+        "message_user": message,
+    }
 
 
 def label_grounded_in_text(
