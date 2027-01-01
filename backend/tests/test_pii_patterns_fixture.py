@@ -50,7 +50,7 @@ def test_pattern_ids_are_unique_within_each_list() -> None:
 def test_reviewed_dataset_columns_have_provenance_and_no_duplicates() -> None:
     fixture = load_pii_patterns()
 
-    assert len(fixture.reviewed_dataset_columns) == 119
+    assert len(fixture.reviewed_dataset_columns) == 117
     for dataset_id, review in fixture.reviewed_dataset_columns.items():
         assert re.fullmatch(r"[a-z0-9]{4}-[a-z0-9]{4}", dataset_id)
         assert review.risk_level in {"low", "medium", "high"}
@@ -75,6 +75,13 @@ def test_metadata_only_batch_cannot_lower_sensitive_signals() -> None:
     assert [item.risk_level for item in (low, medium, high, added)] == [
         "low", "medium", "high", "unknown",
     ]
+
+
+def test_sources_with_personal_data_are_not_enabled_by_review() -> None:
+    """Una publica una fila por participante; otra, nombres de persona y dirección."""
+
+    reviewed = load_pii_patterns().reviewed_dataset_columns
+    assert not {"6vbg-yxvj", "t8ux-wikm"} & set(reviewed)
 
 
 @pytest.mark.parametrize("dataset_id", ["65ge-hi8s", "ktzy-x8mu"])

@@ -82,7 +82,7 @@ def test_factual_path_cannot_complete_before_evidence_and_claims() -> None:
     )
     assert decide_next_transition(no_evidence).node is not SupervisorNode.COMPLETE
     with_evidence = no_evidence.model_copy(update={"evidence_eligible": True})
-    assert decide_next_transition(with_evidence).node is SupervisorNode.DERIVE_CLAIMS
+    assert decide_next_transition(with_evidence).node is SupervisorNode.ABSTAIN
     with_claims = with_evidence.model_copy(update={"claims_available": True})
     assert decide_next_transition(with_claims).node is SupervisorNode.SYNTHESIZE
 

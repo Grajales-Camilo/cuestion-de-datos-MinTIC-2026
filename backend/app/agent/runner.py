@@ -20,6 +20,7 @@ import asyncio
 import calendar
 import dataclasses
 import hashlib
+import logging
 import secrets
 import sys
 import threading
@@ -52,6 +53,7 @@ from app.agent.deterministic_runtime import (
     SynthesisIntegrityError,
     pending_exploration_filter,
     run_deterministic_agent,
+    topical_candidate_index,
 )
 from app.agent.durability import get_run, touch_run_heartbeat, write_terminal_event_once
 from app.agent.graph import (
@@ -71,6 +73,7 @@ from app.agent.persistence import (
     record_step_and_event,
     update_step_tool_result,
 )
+from app.agent.question_constraints import unconfirmed_years
 from app.agent.toy_graph import NODES, build_toy_graph
 from app.config import Settings
 from app.db.engine import create_app_async_engine
@@ -91,6 +94,7 @@ from app.quality.grounded_facts import QuantitativeFactKind
 from app.quality.grounded_synthesis import (
     GroundedSynthesisValidationError,
     build_grounded_synthesis_fallback,
+    complete_grounded_synthesis_plan,
     render_grounded_synthesis,
     validate_grounded_synthesis_plan,
 )
@@ -106,6 +110,8 @@ from app.tools.explorar_valores import explorar_valores
 from app.tools.perfilar_dataset import perfilar_dataset
 from app.tools.resolver_geografia import resolver_geografia
 from app.tools.soda_client import SOCRATA_RESOURCE_BASE_URL
+
+logger = logging.getLogger(__name__)
 
 DEFAULT_STEP_DELAY_S = 1.0
 CANCEL_POLL_INTERVAL_S = 0.2
@@ -396,6 +402,28 @@ async def execute_deterministic_agent_run_async(
     started = time.monotonic()
     llm_usage = RuntimeLLMUsage()
     observed_steps = 0
+
+    async def save_unfinished_telemetry() -> None:
+        """Conserva latencia, tokens y costo de una corrida fallida o cancelada (RNF-001/RNF-009).
+
+        Nunca impide escribir el evento terminal, que es lo que ve el usuario.
+        """
+
+        try:
+            await persist_run_telemetry(
+                engine,
+                run_id,
+                steps_used=observed_steps,
+                latency_ms=round((time.monotonic() - started) * 1000),
+                llm_provider=settings.llm_provider,
+                llm_model=settings.llm_model,
+                input_tokens=llm_usage.input_tokens,
+                output_tokens=llm_usage.output_tokens,
+                estimated_cost_usd=llm_usage.estimated_cost_usd,
+            )
+        except Exception:
+            logger.exception("no se guardó la telemetría de la corrida %s", run_id)
+
     try:
         run = await get_run(engine, run_id)
         if run is None:
@@ -647,7 +675,9 @@ async def execute_deterministic_agent_run_async(
                 requested_tokens=intent_relevance_tokens(
                     result.intent.topic, result.intent.administrative_terms
                 ),
-                accepted_candidate_index=_accepted_candidate_index(result.trace),
+                accepted_candidate_index=topical_candidate_index(
+                    result.retrieval, _accepted_candidate_index(result.trace)
+                ),
             )
         has_internal_textual_result = textual_facts_present or textual_rejections_present
         if result.status in {"completed", "ready_for_synthesis"} or has_internal_textual_result:
@@ -694,6 +724,13 @@ async def execute_deterministic_agent_run_async(
                     validate_grounded_synthesis_plan(
                         synthesis_plan,
                         allowed_grounded_facts,
+                    )
+                    synthesis_plan = complete_grounded_synthesis_plan(
+                        synthesis_plan,
+                        allowed_grounded_facts,
+                        requested_tokens=intent_relevance_tokens(
+                            result.intent.topic, result.intent.administrative_terms
+                        ),
                     )
                 except (
                     GroundedSynthesisValidationError,
@@ -799,6 +836,12 @@ async def execute_deterministic_agent_run_async(
                 evidence=persisted.evidence,
                 best_match_name=best_match_name,
                 rejection_reason=rejection_reason,
+                unconfirmed_years=unconfirmed_years(
+                    run.question,
+                    dataset_name=str(persisted.evidence.get("dataset_name") or ""),
+                    soql=persisted.evidence.get("soql_query"),
+                    rows=persisted.evidence.get("rows"),
+                ),
             )
             if source_warning is not None:
                 presentation_warnings.append(source_warning)
@@ -888,20 +931,12 @@ async def execute_deterministic_agent_run_async(
         )
         return {"final_answer": final_answer, "runtime": "deterministic"}
     except (DeterministicRunCancelled, DeterministicPersistenceCancelled):
+        # El DELETE que canceló la corrida copia estos valores a
+        # `technical_metrics` antes de borrarla (RF-803, data-model.md §7).
+        await save_unfinished_telemetry()
         return {}
     except SynthesisIntegrityError as exc:
-        latency_ms = round((time.monotonic() - started) * 1000)
-        await persist_run_telemetry(
-            engine,
-            run_id,
-            steps_used=observed_steps,
-            latency_ms=latency_ms,
-            llm_provider=settings.llm_provider,
-            llm_model=settings.llm_model,
-            input_tokens=llm_usage.input_tokens,
-            output_tokens=llm_usage.output_tokens,
-            estimated_cost_usd=llm_usage.estimated_cost_usd,
-        )
+        await save_unfinished_telemetry()
         payload = ErrorEnvelope(
             error=ErrorDetail(
                 code="STRUCTURED_OUTPUT_INVALID",
@@ -923,6 +958,7 @@ async def execute_deterministic_agent_run_async(
         )
         return {"terminal_error": payload, "runtime": "deterministic"}
     except DeterministicToolInfrastructureError as exc:
+        await save_unfinished_telemetry()
         payload = ErrorEnvelope(
             error=ErrorDetail(
                 code=exc.code,
@@ -945,6 +981,7 @@ async def execute_deterministic_agent_run_async(
         )
         return {"terminal_error": payload, "runtime": "deterministic"}
     except LLMStructuredOutputError as exc:
+        await save_unfinished_telemetry()
         payload = ErrorEnvelope(
             error=ErrorDetail(
                 code="STRUCTURED_OUTPUT_INVALID",
@@ -966,6 +1003,7 @@ async def execute_deterministic_agent_run_async(
         )
         return {"terminal_error": payload, "runtime": "deterministic"}
     except (LLMProviderError, LLMConfigurationError) as exc:
+        await save_unfinished_telemetry()
         payload = ErrorEnvelope(
             error=ErrorDetail(
                 code="LLM_PROVIDER_ERROR",
@@ -984,6 +1022,7 @@ async def execute_deterministic_agent_run_async(
         )
         return {"terminal_error": payload, "runtime": "deterministic"}
     except Exception as exc:
+        await save_unfinished_telemetry()
         payload = ErrorEnvelope(
             error=ErrorDetail(
                 code="INTERNAL",

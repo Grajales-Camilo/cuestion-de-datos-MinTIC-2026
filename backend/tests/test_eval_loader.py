@@ -124,7 +124,11 @@ def test_rescore_applies_the_suite_acceptance_to_stored_answers() -> None:
 
 @pytest.mark.parametrize(
     ("name", "fact"),
-    [("reserva-v1", "vehiculos_atendidos: '2078'"), ("reserva-v2", "cabotaje: '23520'")],
+    [
+        ("reserva-v1", "vehiculos_atendidos: '2078'"),
+        ("reserva-v2", "cabotaje: '23520'"),
+        ("reserva-v3", "numpersonas: '14964'"),
+    ],
 )
 def test_reserve_suite_is_sealed_and_does_not_repeat_golden(
     tmp_path: Path, name: str, fact: str

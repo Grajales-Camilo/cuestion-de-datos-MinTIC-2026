@@ -11,6 +11,7 @@ import time
 import unicodedata
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
+from difflib import SequenceMatcher
 
 from app.agent.deterministic_graph import (
     CandidateProgress,
@@ -72,7 +73,11 @@ from app.agent.query_plan import (
     QueryOperation,
     ScalarType,
 )
-from app.agent.question_constraints import omitted_constraints, restore_dropped_filters
+from app.agent.question_constraints import (
+    names_a_topic_value,
+    omitted_constraints,
+    restore_dropped_filters,
+)
 from app.llm.factory import LLMProviderError
 from app.quality.claim_labels import (
     claim_is_relevant_to_narrative,
@@ -115,6 +120,8 @@ class ExploredColumnValues:
     search_term: str
     values: tuple[str, ...]
     tool_calls: int = 1
+    #: La fuente tiene más valores parecidos que los listados.
+    truncated: bool = False
 
 
 @dataclass(frozen=True)
@@ -195,6 +202,12 @@ def _replace_status(
     )
 
 
+#: Un nombre largo que solo difiere en una o dos letras es una errata; uno corto
+#: puede ser otra entidad.
+_MIN_MISSPELLED_LENGTH = 12
+_MISSPELLING_RATIO = 0.94
+
+
 def _needs_observed_values(item: FilterChoice) -> bool:
     """Solo EQ/IN sobre texto exigen un valor observado en la fuente (RF-205)."""
 
@@ -209,24 +222,70 @@ def pending_exploration_filter(
     selection: EnumeratedPlanSelection,
     explored: tuple[ExploredColumnValues, ...],
 ) -> FilterChoice | None:
-    """Siguiente filtro categórico cuyo valor falta confirmar en la fuente."""
+    """Siguiente filtro categórico cuyo valor falta confirmar en la fuente.
+
+    Primero los exactos, que lo exigen; después los parciales, cuyo texto puede
+    abarcar varias entidades ("COMFA" en COMFAMA y COMFANDI) o ninguna.
+    """
 
     explored_indexes = {item.column_index for item in explored}
+    pending = [item for item in selection.filters if item.column_index not in explored_indexes]
     return next(
-        (
-            item
-            for item in selection.filters
-            if _needs_observed_values(item) and item.column_index not in explored_indexes
-        ),
-        None,
+        (item for item in pending if _needs_observed_values(item)),
+        next((item for item in pending if item.operator is FilterOperator.CONTAINS), None),
     )
 
 
 def _requires_exploration(
     selection: EnumeratedPlanSelection | None,
     explored: tuple[ExploredColumnValues, ...],
+    *,
+    budget_left: bool = True,
 ) -> bool:
-    return selection is not None and pending_exploration_filter(selection, explored) is not None
+    target = None if selection is None else pending_exploration_filter(selection, explored)
+    # Un filtro parcial es válido sin explorar: solo se confirma si hay saldo.
+    return target is not None and (budget_left or _needs_observed_values(target))
+
+
+def _names_whole_words(needle: str, value: str) -> bool:
+    return (
+        re.search(rf"(?<!\w){re.escape(_fold_text(needle))}(?!\w)", _fold_text(value)) is not None
+    )
+
+
+def _confirm_partial_filter(item: FilterChoice, observed: ExploredColumnValues) -> FilterChoice:
+    """Ajusta un `contains` a los valores que la fuente tiene de verdad.
+
+    "COOPSUR" como texto parcial también suma "COOPSURESTE": si unos valores
+    lo contienen como palabra completa y otros no, se piden solo los primeros.
+    Si la fuente escribió el nombre con una errata, se usa su grafía.
+    """
+
+    needle = item.values[0].strip()
+    containing = [value for value in observed.values if _fold_text(needle) in _fold_text(value)]
+    if containing:
+        whole = [value for value in containing if _names_whole_words(needle, value)]
+        if observed.truncated or not whole or len(whole) == len(containing):
+            return item
+        chosen = tuple(whole)
+    else:
+        close = [
+            value
+            for value in observed.values
+            if len(needle) >= _MIN_MISSPELLED_LENGTH
+            and SequenceMatcher(None, _fold_text(needle), _fold_text(value)).ratio()
+            >= _MISSPELLING_RATIO
+        ]
+        if len(close) != 1:
+            return item
+        chosen = (close[0],)
+    return item.model_copy(
+        update={
+            "operator": FilterOperator.EQ if len(chosen) == 1 else FilterOperator.IN,
+            "value_type": ScalarType.TEXT,
+            "values": chosen,
+        }
+    )
 
 
 def _validate_explored_filters(
@@ -287,8 +346,12 @@ def _normalize_explored_filter_values(
     """
 
     allowed = {item.column_index: item.values for item in explored}
+    by_column = {item.column_index: item for item in explored}
     normalized = []
     for item in selection.filters:
+        if item.operator is FilterOperator.CONTAINS and item.column_index in by_column:
+            normalized.append(_confirm_partial_filter(item, by_column[item.column_index]))
+            continue
         observed_values = allowed.get(item.column_index)
         if not _needs_observed_values(item) or not observed_values:
             normalized.append(item)
@@ -372,6 +435,20 @@ def _entity_confirmed_in_dataset(
         return False
     folded_entity = _fold_text(intent_entity)
     return any(_fold_text(value) == folded_entity for item in explored for value in item.values)
+
+
+def topical_candidate_index(
+    retrieval: MultiQueryRetrievalResult, index: int | None
+) -> int | None:
+    """Posición con que se juzga el tema de un candidato.
+
+    Uno que solo entró por el cupo de fuentes consultables no demostró ser el
+    más afín, aunque quede primero: se comprueba como cualquier repliegue.
+    """
+
+    if index == 0 and getattr(retrieval.candidates[0], "reserved", False):
+        return 1
+    return index
 
 
 def _render_claim_clause(claim: BuiltClaim) -> str:
@@ -605,6 +682,9 @@ async def run_deterministic_agent(
     explored: tuple[ExploredColumnValues, ...] = ()
     #: Filtros del plan que pidió explorar un valor; el siguiente debe conservarlos.
     carried_filters: tuple[FilterChoice, ...] = ()
+    #: Propuesta del modelo que solo esperaba confirmar un filtro parcial.
+    proposed: EnumeratedPlanSelection | None = None
+    resumed: EnumeratedPlanSelection | None = None
     explorations = queries = repairs = 0
     trace: list[RuntimeTraceEntry] = []
     #: T-617B-C13-D6: razón de rechazo del último candidato descartado,
@@ -667,7 +747,7 @@ async def run_deterministic_agent(
             if not fallback_dataset_topically_relevant(
                 dataset_name,
                 requested_tokens=requested_tokens,
-                accepted_candidate_index=current,
+                accepted_candidate_index=topical_candidate_index(retrieval, current),
                 column_names=(
                     tuple(
                         item.field_name
@@ -678,7 +758,18 @@ async def run_deterministic_agent(
                     if validated is not None
                     else ()
                 ),
-            ) and not _entity_confirmed_in_dataset(intent.entity, explored):
+            ) and not (
+                _entity_confirmed_in_dataset(intent.entity, explored)
+                or (
+                    profile is not None
+                    and names_a_topic_value(
+                        question,
+                        intent=intent,
+                        columns=profile.option.columns,
+                        observed=[(item.column_index, item.values) for item in explored],
+                    )
+                )
+            ):
                 claims_materially_relevant = False
                 textual_result_available = False
             # T-617B-C13-D10 (golden-v2, pilot-042-disposicion-final):
@@ -704,7 +795,9 @@ async def run_deterministic_agent(
             plan_available=selection is not None,
             plan_valid=validated is not None,
             plan_error_correctable=validation_error is not None,
-            exploration_required=_requires_exploration(selection, explored),
+            exploration_required=_requires_exploration(
+                selection, explored, budget_left=explorations < limits.max_explorations
+            ),
             query_executed=execution is not None,
             evidence_eligible=(
                 execution is not None and execution.quality.eligibility_status == "eligible"
@@ -862,13 +955,17 @@ async def run_deterministic_agent(
             continue
         if transition.node is SupervisorNode.BUILD_PLAN:
             assert profile is not None
-            selection = await dependencies.plan(
-                candidate_intent,
-                profile.context,
-                explored,
-                validation_error,
-            )
-            llm_calls += 1
+            if resumed is not None:
+                selection, resumed = resumed, None
+            else:
+                selection = await dependencies.plan(
+                    candidate_intent,
+                    profile.context,
+                    explored,
+                    validation_error,
+                )
+                llm_calls += 1
+            proposed = selection
             if validation_error is not None:
                 # Un filtro arrastrado pudo causar el error: la reparación manda.
                 carried_filters = ()
@@ -940,7 +1037,9 @@ async def run_deterministic_agent(
                     question=question,
                     dataset=profile.context.candidates[selection.dataset_index],
                 )
-            if _requires_exploration(selection, explored):
+            if _requires_exploration(
+                selection, explored, budget_left=explorations < limits.max_explorations
+            ):
                 validated = None
                 validation_error = None
                 continue
@@ -999,6 +1098,8 @@ async def run_deterministic_agent(
             # El adaptador recibe únicamente el saldo para que una búsqueda
             # con varias variantes nunca pueda rebasar el presupuesto.
             remaining_explorations = limits.max_explorations - explorations
+            target = pending_exploration_filter(selection, explored)
+            partial_filter = target is not None and not _needs_observed_values(target)
             try:
                 item = await dependencies.explore(
                     profile,
@@ -1008,6 +1109,16 @@ async def run_deterministic_agent(
                 )
             except (LookupError, ValueError, DeterministicToolInfrastructureError) as exc:
                 assert current is not None
+                if partial_filter:
+                    # No poder confirmarlo no invalida el filtro: se consulta
+                    # con el texto parcial que propuso el modelo.
+                    explored = (
+                        *explored,
+                        ExploredColumnValues(target.column_index, target.values[0], target.values),
+                    )
+                    explorations += 1
+                    resumed, selection = proposed, None
+                    continue
                 reason = "EXPLORATION_ERROR"
                 if isinstance(exc, DeterministicToolInfrastructureError):
                     # Una fuente caída no impide probar las demás; si ninguna
@@ -1029,19 +1140,25 @@ async def run_deterministic_agent(
             explorations += item.tool_calls
             if not item.values:
                 assert current is not None
-                _replace_status(
-                    candidates,
-                    current,
-                    CandidateStatus.REJECTED,
-                    reason="EXPLORATION_NO_VALUES",
-                )
-                pending_rejection_reason = "EXPLORATION_NO_VALUES"
+                # Sin coincidencias parciales la fuente aún puede tratar del
+                # tema: si responde otra, el usuario debe saberlo.
+                reason = "PARTIAL_FILTER_NO_VALUES" if partial_filter else "EXPLORATION_NO_VALUES"
+                _replace_status(candidates, current, CandidateStatus.REJECTED, reason=reason)
+                pending_rejection_reason = reason
                 current = None
                 profile = selection = validated = execution = None
                 explored = ()
                 validation_error = None
                 continue
             carried_filters = selection.filters
+            if partial_filter:
+                confirmed = _confirm_partial_filter(target, item)
+                needle = _fold_text(target.values[0].strip())
+                if confirmed is not target or any(
+                    needle in _fold_text(value) for value in item.values
+                ):
+                    # El filtro quedó resuelto: no hace falta otro plan.
+                    resumed = proposed
             selection = None
             validation_error = None
             continue

@@ -1188,6 +1188,37 @@ def _relevance_dependencies(
 
 
 @pytest.mark.asyncio
+async def test_runtime_without_any_usable_figure_tries_next_candidate_then_abstains() -> None:
+    """Filas elegibles de las que no sale ninguna cifra no son un error interno."""
+
+    intent = IntentExtraction(
+        topic="composición del personal por categoría", operation=QueryOperation.SUM
+    )
+    empty = ClaimsBuildResult(claims=(), rejected=())
+    question = "¿Cuál es la composición del personal por categoría?"
+
+    exhausted = await run_deterministic_agent(
+        question,
+        dependencies=_relevance_dependencies(intent=intent, claims_by_candidate=(empty, empty)),
+    )
+    assert exhausted.status == "abstained"
+    assert exhausted.stop_reason is StopReason.CLAIMS_NOT_AVAILABLE
+    assert exhausted.synthesis is None
+
+    recovered = await run_deterministic_agent(
+        question,
+        dependencies=_relevance_dependencies(
+            intent=intent,
+            claims_by_candidate=(
+                empty,
+                ClaimsBuildResult(claims=(_relevant_claim(),), rejected=()),
+            ),
+        ),
+    )
+    assert recovered.status == "completed"
+
+
+@pytest.mark.asyncio
 async def test_runtime_abstains_when_only_evidence_is_eligible_but_irrelevant() -> None:
     """Evidencia técnicamente elegible (`eligibility_status="eligible"`) pero
     cuyos claims no derivan de ninguna columna pertinente a la intención debe

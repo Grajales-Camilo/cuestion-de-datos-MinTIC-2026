@@ -710,8 +710,9 @@ def _prepare_single_row_textual_fallback(
     El fallback no elige entre filas ni columnas por sus valores: usa
     únicamente dimensiones TEXT seleccionadas cuyo nombre real coincide con
     la intención y excluye los aliases que ya produjeron un claim
-    cuantitativo. Solicitudes textuales explícitas se procesan por la ruta
-    normal y nunca llegan aquí.
+    cuantitativo. Si el modelo ya pidió textos, solo completa las columnas que
+    olvidó en las filas que él eligió (o en la única fila): en las demás
+    filas daría datos de registros que no eligió.
 
     Hallazgo real (T-617B-C13-D2, pilot-022-red-vial, golden-v2, dataset
     `ie7y-asdn`): un LOOKUP con filas fuente duplicadas (tres filas idénticas
@@ -722,7 +723,7 @@ def _prepare_single_row_textual_fallback(
     de dimensión, nunca una sola) antes de generar el hecho por fila.
     """
 
-    if plan.textual_requests or not rows:
+    if not rows:
         return (), ()
     if plan.distinct and (len(rows) < plan.limit or not plan.grouped):
         return _prepare_value_listing_facts(
@@ -750,6 +751,9 @@ def _prepare_single_row_textual_fallback(
         if plan.operation is QueryOperation.LOOKUP
         else tuple(range(len(rows)))
     )
+    if plan.textual_requests and len(distinct_indexes) > 1:
+        chosen = {index for item in plan.textual_requests for index in item.source_row_indexes}
+        distinct_indexes = tuple(index for index in distinct_indexes if index in chosen)
     row_indexes = distinct_indexes[:_MULTI_ROW_TEXTUAL_FALLBACK_LIMIT]
     for dimension, alias in zip(
         plan.dimensions,
@@ -887,17 +891,25 @@ async def execute_validated_plan(
                     plan, rendered, canonical_soql=canonical_soql, rows=rows
                 )
                 textual_facts = _merge_prepared_textual_facts(textual_facts, listed)
-        else:
+        # Si el orden no permite afirmar cuál fila responde, completar sus
+        # columnas lo afirmaría igual.
+        if not plan.textual_requests or (
+            textual_facts and not textual_rejections and not plan.distinct
+        ):
             quantitative_aliases = frozenset(
                 alias for claim in claims.claims for alias in claim.columns_used
             )
-            textual_facts, textual_rejections = _prepare_single_row_textual_fallback(
+            completed, completed_rejections = _prepare_single_row_textual_fallback(
                 plan,
                 rendered,
                 canonical_soql=canonical_soql,
                 rows=rows,
                 quantitative_aliases=quantitative_aliases,
             )
+            textual_facts = _merge_prepared_textual_facts(textual_facts, completed)
+            if not plan.textual_requests:
+                # Un complemento que no se puede construir no es un fallo del plan.
+                textual_rejections = completed_rejections
         textual_facts = _merge_prepared_textual_facts(textual_facts, identifier_facts)
         textual_rejections = (*textual_rejections, *identifier_rejections)
     has_identifier_dimension = any(
