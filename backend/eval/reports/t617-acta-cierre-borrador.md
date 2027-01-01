@@ -14,9 +14,11 @@ tres corridas, sin fabricaciones ni cifras huérfanas.
 Antes de firmar falta:
 
 1. Fusionar los PR 46, 47 y 51, que forman la versión medida.
-2. Archivar en el repositorio los reportes de estas corridas. Las cifras de las
-   secciones siguientes son las que informó quien midió; hay que cotejarlas con
-   los reportes.
+2. Fusionar el PR 54, que archiva los reportes de estas corridas. Las cifras de
+   «Corridas de cierre» ya se cotejaron con ellos y coinciden, y sus SHA-256
+   también. Las pruebas de integración y el estado de la base son los que informó
+   quien midió.
+3. Que Juan Camilo valore `pilot-005`, el punto débil del smoke (ver abajo).
 
 ## Versión medida
 
@@ -43,8 +45,8 @@ Antes de firmar falta:
 | `golden-v3` | `a1bd81e1` | 33/40 | 29/40 | 10/10 | PASS |
 | **Promedio `golden-v3`** | | **33,0** | **29,0** | | **PASS** |
 | `golden-v1` | `beb62caf` | 19/40 | — | 10/10 | **FAIL** |
-| Smoke de 10, con `golden-v1` | `8ac29c64` | — | — | — | **FAIL** |
-| Smoke de 10, con `golden-v3` | `8ac29c64`, recalificada | 7/8 | — | 2/2 | PASS |
+| Smoke de 10, con `golden-v1` | `8ac29c64` | 4/8 | — | 2/2 | **FAIL** |
+| Smoke de 10, con `golden-v3` | `8ac29c64`, recalificada | 7/8 | 5/8 | 2/2 | PASS |
 
 - **Promedio de tres.** La primera corrida dio 32, el mínimo exacto. Juan Camilo
   aprobó dos más y fijó, antes de correrlas, que contarían las tres y que el
@@ -53,6 +55,12 @@ Antes de firmar falta:
   66.723 y 764/719; `datos.gov.co` publica hoy 67.926 y 746/716, que es lo que
   respondió el agente. Juan Camilo decidió el 1 de enero de 2027 juzgar el smoke
   con `golden-v3`. El FAIL original se conserva.
+- **`pilot-005` en el smoke.** El smoke hizo las preguntas de `golden-v1` y se
+  recalificó con las referencias de `golden-v3`. Así, los cuatro casos sólidos
+  pasan. Pero `pilot-005`, uno de ellos, falla en las tres corridas completas, que
+  hacen la pregunta de `golden-v3`: ahí termina sin evidencia y no da cifras.
+  Con esas preguntas, los mismos 10 casos darían 7/8 y 2/2, pero con un caso sólido
+  fallido, y el smoke no pasaría.
 - **`golden-v1`.** No pasa. §4.4 no le fija un mínimo en la puerta: es una
   regresión histórica. En `pilot-017` la latencia quedó falseada porque el equipo
   se suspendió. Esas respuestas, recalificadas con `golden-v3`, dan 18 de 40; no es
@@ -108,6 +116,7 @@ del PR 46 y no es condición de la puerta.
   `036`, lo desactualizado es la respuesta esperada.
 - `pilot-011`, `018` y `037` salen incompletas sin avisar. `pilot-040` falló una
   vez sin avisar: sumó usuarios afectados en lugar de contar suspensiones.
+- `pilot-029` y `pilot-041` fallaron una vez cada uno.
 - Las corridas que terminan en `RUN_TIMEOUT`, `HEARTBEAT_EXPIRED`, `WORKER_LOST` o
   `RUN_INTERRUPTED` quedan sin latencia ni costo. Una sola deja T-703 en
   `INSUFFICIENT_EVIDENCE`.
