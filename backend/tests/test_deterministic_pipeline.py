@@ -594,3 +594,31 @@ async def test_field_the_question_calls_a_code_keeps_its_exact_text() -> None:
         "Anio reporte": "2025",
         "Capacidad": "2.025",
     }
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("fields", "published"),
+    [(("cod_etc",), 1), (("codigo_postal",), 0), (("departamentocodigo",), 1)],
+)
+async def test_lone_code_answers_a_question_that_qualifies_the_entity(fields, published) -> None:
+    async def executor(payload: dict) -> dict:
+        return {
+            "ok": True,
+            "canonical_soql": payload["soql"],
+            "rows": [{"dim_1": "3758", "dim_2": "2024"}],
+            "source_url": "https://example.test/resource/abcd-1234.json",
+        }
+
+    result = await execute_validated_plan(
+        validated_identifier_lookup(
+            field_names=(*fields, "ano"),
+            purpose="¿Qué código tiene la entidad certificada departamental en 2024?",
+        ),
+        executor=executor,
+        metadata=metadata(),
+        textual_facts_enabled=True,
+    )
+
+    assert [item.spec.columns for item in result.textual_facts] == [("dim_1",)] * published
+    assert [claim.label for claim in result.claims.claims] == ["Ano"]

@@ -501,6 +501,26 @@ def _identifier_dimension_is_requested(
     )
 
 
+def _only_unqualified_identifier(plan: ValidatedQueryPlan) -> str | None:
+    """Único código consultado, si no pertenece a otro subtipo.
+
+    "¿Qué código tiene la entidad departamental...?" pide `cod_etc` aunque la
+    columna no diga "departamento"; un código postal o municipal sí la contradice.
+    """
+
+    identifiers = [
+        dimension.field_name
+        for dimension in plan.dimensions
+        if is_identifier_field_name(dimension.field_name)
+    ]
+    if len(identifiers) != 1 or any(
+        intent_relevance_tokens(identifiers[0], ()) & group
+        for group in _IDENTIFIER_QUALIFIER_GROUPS
+    ):
+        return None
+    return identifiers[0]
+
+
 def _prepare_requested_identifier_facts(
     plan: ValidatedQueryPlan,
     rendered: RenderedQuery,
@@ -517,6 +537,9 @@ def _prepare_requested_identifier_facts(
         rows=rows,
         validated_order_is_total=False,
     )
+    only_identifier = (
+        _only_unqualified_identifier(plan) if requested_tokens & _CODE_TOKENS else None
+    )
     prepared: list[PreparedTextualFact] = []
     rejected: list[TextualRejection] = []
     observed_values: set[tuple[str, str]] = set()
@@ -525,7 +548,10 @@ def _prepare_requested_identifier_facts(
         rendered.dimension_aliases,
         strict=True,
     ):
-        if not question_calls_field_a_code(dimension.field_name, plan.purpose) and (
+        if (
+            dimension.field_name != only_identifier
+            and not question_calls_field_a_code(dimension.field_name, plan.purpose)
+        ) and (
             not is_identifier_field_name(dimension.field_name)
             or not _identifier_dimension_is_requested(
                 dimension.field_name,

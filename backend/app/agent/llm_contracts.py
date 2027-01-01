@@ -701,6 +701,30 @@ def superlative_direction(question: str) -> SortDirection | None:
     return SortDirection.ASC if ascending else SortDirection.DESC
 
 
+def normalize_omitted_sort_direction(
+    selection: EnumeratedPlanSelection, *, question: str
+) -> EnumeratedPlanSelection:
+    """Ordena según el extremo pedido cuando el modelo no dijo en qué sentido.
+
+    El contrato asume ascendente: "¿qué municipio tiene la mayor tasa?"
+    devolvía el menor como respuesta verificada. Un sentido explícito se respeta.
+    """
+
+    direction = superlative_direction(question)
+    if direction is None:
+        return selection
+    return selection.model_copy(
+        update={
+            "order_by": tuple(
+                item
+                if "direction" in item.model_fields_set
+                else item.model_copy(update={"direction": direction})
+                for item in selection.order_by
+            )
+        }
+    )
+
+
 def requested_top_n(question: str) -> int | None:
     """Tamaño explícito de un ranking ("los cinco departamentos con más...")."""
 
@@ -1521,6 +1545,12 @@ def normalize_missing_entity_filter(
     entity = (intent.entity or "").strip()
     if not entity or selection.dataset_index >= len(context.candidates):
         return selection
+    # "presupuesto nacional" es el tema de la pregunta, no el nombre de una
+    # entidad: filtrarlo como tal descartaba la fuente correcta.
+    position = intent.topic.casefold().find(entity.casefold())
+    written = intent.topic[position : position + len(entity)] if position >= 0 else entity
+    if not any(character.isupper() or character.isdigit() for character in written):
+        return selection
     columns = context.candidates[selection.dataset_index].columns
     entity_columns = [
         column
@@ -1582,16 +1612,17 @@ def normalize_distinct_count(
     match = _DISTINCT_COUNT_RE.search(_normalized_phrase(question))
     if match is None or selection.dataset_index >= len(context.candidates):
         return selection
-    if selection.dimension_column_indexes:
-        return selection.model_copy(update={"limit": MAX_LIMIT})
     noun = _semantic_tokens(match.group(1) or match.group(2))
     matching = [
         column
         for column in context.candidates[selection.dataset_index].columns
         if noun & _semantic_tokens(f"{column.field_name} {column.display_name}")
     ]
-    if not matching:
-        return selection
+    proposed = selection.dimension_column_indexes
+    if not matching or (
+        proposed and (len(proposed) > 1 or proposed[0] not in {item.index for item in matching})
+    ):
+        return selection.model_copy(update={"limit": MAX_LIMIT}) if proposed else selection
     counted = min(
         matching,
         key=lambda column: (

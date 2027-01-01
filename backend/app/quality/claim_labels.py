@@ -112,6 +112,7 @@ STOPWORDS = frozenset(
 
 
 _MANGLED_CODE_RE = re.compile(r"(?<![a-z0-9])c_digo_?")
+_JOINED_CODE_RE = re.compile(r"(?<=[a-z]{4})codigo(?![a-z])|(?<![a-z])codigo(?=[a-z]{4})")
 _MANGLED_YEAR_RE = re.compile(r"(?<![a-z0-9])a_o(?![a-z0-9])")
 
 
@@ -121,6 +122,8 @@ def _tokens(value: str) -> set[str]:
     # repararlo, un código se trataba como cifra y perdía el cero inicial.
     plain = _MANGLED_CODE_RE.sub("codigo ", plain)
     plain = _MANGLED_YEAR_RE.sub("ano", plain)
+    # `municipiocodigo` y `codigomunicipio` también son códigos.
+    plain = _JOINED_CODE_RE.sub(" codigo ", plain)
     return set(re.findall(r"[a-z0-9]+", plain)) - STOPWORDS
 
 
@@ -511,6 +514,14 @@ def build_source_warning(
         message = f"{origin} {other}. Las cifras corresponden a la fuente citada."
     if message is None:
         return None
+    consulted = f"{evidence.get('soql_query')} {evidence.get('rows')}"
+    unconfirmed = [
+        year
+        for year in dict.fromkeys(re.findall(r"\b(?:19|20)\d{2}\b", question))
+        if year not in consulted
+    ]
+    if unconfirmed and evidence.get("soql_query"):
+        message += f" La consulta no permite confirmar que correspondan a {', '.join(unconfirmed)}."
     return {
         "claim_id": None,
         "evidence_id": evidence.get("evidence_id"),

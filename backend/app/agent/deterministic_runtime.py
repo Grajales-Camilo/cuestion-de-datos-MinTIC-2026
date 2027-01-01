@@ -43,6 +43,7 @@ from app.agent.llm_contracts import (
     normalize_lookup_output_columns,
     normalize_lookup_total_column,
     normalize_missing_entity_filter,
+    normalize_omitted_sort_direction,
     normalize_ranked_aggregate,
     normalize_sort_references,
     normalize_source_observation_cutoff_filters,
@@ -843,6 +844,7 @@ async def run_deterministic_agent(
             selection = normalize_system_owned_operation(selection, intent)
             # Las reglas siguientes agregan columnas: el orden se resuelve
             # antes, mientras sus posiciones son las que propuso el modelo.
+            selection = normalize_omitted_sort_direction(selection, question=question)
             selection = normalize_sort_references(selection, profile.context)
             selection = normalize_temporal_literals(selection)
             selection = normalize_direct_quantity_lookup(

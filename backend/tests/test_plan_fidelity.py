@@ -31,6 +31,7 @@ from app.agent.llm_contracts import (
     normalize_distinct_count,
     normalize_explicit_date_filter,
     normalize_missing_entity_filter,
+    normalize_omitted_sort_direction,
     normalize_temporal_literals,
     requested_top_n,
     resolve_planned_operation,
@@ -647,3 +648,70 @@ def test_a_grand_total_does_not_answer_a_breakdown(question, allowed) -> None:
     else:
         with pytest.raises(ValueError, match="conteo"):
             _reject_total_for_a_breakdown(selection, question)
+
+
+@pytest.mark.parametrize(
+    ("question", "proposed", "expected"),
+    [
+        ("¿Qué puerto tuvo la mayor carga?", {}, "desc"),
+        ("¿Qué puerto tuvo la menor carga?", {}, "asc"),
+        ("¿Qué puerto tuvo la mayor carga?", {"direction": "asc"}, "asc"),
+        ("¿Cuánta carga movió cada puerto?", {}, "asc"),
+    ],
+)
+def test_omitted_sort_direction_follows_the_question(question, proposed, expected) -> None:
+    order = SortChoice.model_validate({"target_kind": "metric", "target_index": 0, **proposed})
+    selection = normalize_omitted_sort_direction(
+        _sum(by=("puerto",), order_by=(order,)), question=question
+    )
+    assert selection.order_by[0].direction.value == expected
+
+
+def test_a_topic_in_lowercase_is_not_added_as_an_entity() -> None:
+    completed = normalize_missing_entity_filter(
+        _sum(),
+        intent=IntentExtraction(
+            topic="¿Qué carga movió el comercio exterior?",
+            operation="sum",
+            entity="Comercio exterior",
+        ),
+        context=EnumeratedPlanningContext(candidates=(_profile().option,)),
+    )
+    assert completed.filters == ()
+
+
+@pytest.mark.parametrize(("proposed", "expected"), [((1,), (0,)), ((2,), (2,)), ((), (0,))])
+def test_distinct_count_prefers_the_code_over_a_repeated_name(proposed, expected) -> None:
+    columns = tuple(
+        ColumnOption(
+            index=index,
+            field_name=name,
+            display_name=name,
+            data_type=ColumnDataType.TEXT,
+            pii_risk_level="low",
+        )
+        for index, name in enumerate(("id_barco", "nombre_barco", "puerto"))
+    )
+    option = _profile().option.model_copy(update={"columns": columns})
+    normalized = normalize_distinct_count(
+        EnumeratedPlanSelection(
+            dataset_index=0,
+            operation="count",
+            dimension_column_indexes=proposed,
+            metrics=(MetricChoice(operation="count"),),
+        ),
+        question="¿Cuántos barcos distintos atracaron?",
+        context=EnumeratedPlanningContext(candidates=(option,)),
+    )
+    assert normalized.dimension_column_indexes == expected
+
+
+@pytest.mark.parametrize(("soql", "noted"), [("SELECT x", True), ("WHERE a = 2023", False)])
+def test_source_warning_says_when_the_year_is_not_confirmed(soql, noted) -> None:
+    warning = build_source_warning(
+        question="¿Cuántos homicidios hubo en 2023?",
+        evidence={**EVIDENCE, "soql_query": soql, "rows": [{"n": 1}]},
+        best_match_name="Otra",
+        rejection_reason="CLAIMS_REJECTED",
+    )
+    assert ("no permite confirmar" in warning["message_user"]) is noted
