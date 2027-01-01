@@ -8,6 +8,7 @@ import { DocumentEditor } from "../../../components/canvas/editor";
 import { EvidenceCard } from "../../../components/evidence/EvidenceCard";
 import { createDocumentEditorExtensions } from "../../../lib/document/schema.js";
 import { validateEvidenceCitationDocumentJson } from "../../../lib/document/evidenceCitation";
+import { availableInsertModes } from "../../../lib/document/evidenceSentence";
 import { describeReadiness } from "../../../lib/document/documentReadiness";
 import { createTemplateDocument } from "../../../lib/document/documentModel";
 import { exportDocumentToDocx } from "../../../lib/document/exportDocx";
@@ -123,6 +124,26 @@ describe("evidencia insertada como texto (RF-103, RF-208)", () => {
     const tampered = structuredClone(json);
     tampered.content[1].attrs.table.rows[0][2] = "99";
     expect(validateEvidenceCitationDocumentJson(tampered).ok).toBe(false);
+  });
+
+  it("el año que ya dice la frase no impide insertarla ni aparece como cifra", () => {
+    // Forma de la consulta real de Salamina: el año llega primero y sin redacción.
+    const year = (value) => claim("c0", value, { presentation: null, raw_value: 2022 });
+    const claims = [year("2022"), claim("c1", "4,22")];
+    expect(availableInsertModes(claims, "ev-1")).toEqual(["sentence", "sentence_table"]);
+
+    const editor = createEditor("Antes.");
+    expect(editor.commands.insertEvidenceText(payload({ claims, mode: "sentence_table" }))).toBe(true);
+    const json = editor.getJSON();
+    expect(extractSectionText(json)).toContain(`Antes. ${LEAD}4,22.`);
+    const { table, claims: cited } = json.content[1].attrs;
+    expect(table.rows.map((row) => row.at(-1))).toEqual(["4,22"]);
+    expect(cited.map((item) => item.claimId)).toEqual(["c1"]);
+    expect(validateEvidenceCitationDocumentJson(json)).toEqual({ ok: true });
+
+    // Otro año, o un conteo sin redacción, no se callan.
+    expect(availableInsertModes([year("2021"), claims[1]], "ev-1")).toEqual(["card"]);
+    expect(availableInsertModes([year("2.022"), claims[1]], "ev-1")).toEqual(["card"]);
   });
 
   it("sin redacción del backend no inserta nada ni deja cambios a medias", () => {
