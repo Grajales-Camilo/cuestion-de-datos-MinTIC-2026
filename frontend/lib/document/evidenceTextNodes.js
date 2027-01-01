@@ -1,7 +1,7 @@
 import { Node } from "@tiptap/core";
 import { buildEvidenceCitationAttrs, validateEvidenceCitationDocumentJson } from "./evidenceCitation.js";
 import { evidenceAttributeSpec } from "./evidenceCitationNode.js";
-import { INSERT_MODES, buildFiguresTable, buildSentences } from "./evidenceSentence.js";
+import { INSERT_MODES, buildFiguresTable, buildSentences, insertableClaims } from "./evidenceSentence.js";
 
 /**
  * Cifra y tabla de evidencia (RF-103). La cifra va dentro de la frase y no se
@@ -121,7 +121,7 @@ export const EvidenceFigureNodeBase = Node.create({
             }
             if (withTable) {
               const table = buildFiguresTable(payload.claims, evidenceId);
-              const claims = payload.claims.filter((claim) => claim?.evidence_id === evidenceId);
+              const claims = insertableClaims(payload.claims, evidenceId);
               const attrs = table ? attrsFor(payload, claims) : null;
               if (attrs === null) return abort();
               blocks.push({ type: "evidenceTable", attrs: { ...attrs, table, asChart } });

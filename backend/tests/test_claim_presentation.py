@@ -183,3 +183,33 @@ async def test_published_text_with_figures_is_not_used_as_the_name() -> None:
         texts={"desercion": ("Tasa para niños de 5 a 16 años", "Deserción")},
     )
     assert claim.presentation.indicator == "Deserción (promedio)"
+
+
+async def test_lookup_of_a_year_and_a_rate_describes_only_the_rate() -> None:
+    """Forma de la consulta real de Salamina (2019), con la columna `municipios`."""
+
+    year, rate = await _claims(
+        _filter("municipios", FilterOperator.EQ, "Salamina"),
+        _year(FilterOperator.EQ, "2019"),
+        operation=QueryOperation.LOOKUP,
+        dimensions=("ano", "desercion"),
+        rows=[{"dim_1": "2019", "dim_2": "4.22"}],
+    )
+    # El cliente reconoce el año repetido por esta igualdad (api-rest.md §4d).
+    assert (year.display_value, year.presentation) == ("2019", None)
+    assert rate.display_value == "4,22"
+    assert rate.presentation.lead == f"En 2019, el valor de «{DESCRIPTION}» en Salamina fue de "
+    assert rate.presentation.conditions == (("Municipios", "Salamina"), ("Periodo", "2019"))
+
+
+@pytest.mark.parametrize(
+    ("name", "value", "expected"),
+    [
+        ("nombre_del_departamento", "Magdalena", "en Magdalena"),
+        ("municipio_residencia", "Salamina", "con municipio residencia «Salamina»"),
+        ("municipio", "47675", "con municipio «47675»"),
+    ],
+)
+async def test_only_a_plain_place_name_reads_as_a_place(name, value, expected) -> None:
+    (claim,) = await _claims(_filter(name, FilterOperator.EQ, value), rows=AVERAGE)
+    assert claim.presentation.lead == f"El promedio de «{DESCRIPTION}» {expected} fue de "
