@@ -126,6 +126,17 @@ class QuestionReading:
         return frozenset(_quantity_target_tokens(self.phrase))
 
     @cached_property
+    def counted_noun(self) -> frozenset[str]:
+        """Solo la cosa contada: "suspensiones" en "cuántas suspensiones del servicio"."""
+
+        match = re.search(r"\bcuant[oa]s\s+(?:de\s+)?(?:l[oa]s\s+)?([a-z]+)", self.phrase)
+        if match is None:
+            return frozenset()
+        # `semantic_tokens` reduce "cortes" a "cort"; aquí vale también "corte".
+        noun = match.group(1)
+        return frozenset({*semantic_tokens(noun), noun.removesuffix("s")}) - STOPWORDS
+
+    @cached_property
     def counted_distinct(self) -> frozenset[str]:
         """Lo que se cuenta sin repetir ("cuántas estaciones distintas"); vacío si no."""
 

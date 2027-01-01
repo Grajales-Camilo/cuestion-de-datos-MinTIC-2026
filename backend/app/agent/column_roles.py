@@ -161,6 +161,15 @@ def is_identifier_column(column: ColumnOption) -> bool:
     return bool(column_tokens(column) & IDENTIFIER_TOKENS)
 
 
+def dates_each(column: ColumnOption, noun: frozenset[str]) -> bool:
+    """Le pone fecha a cada `noun` (`fecha_de_suspension`): cada fila es uno.
+
+    Un código no basta: `id_empresa` se repite en cada suspensión de la empresa.
+    """
+
+    return bool(column_tokens(column) & noun) and is_date_column(column)
+
+
 _CONTEXT_TOKENS = frozenset(
     {
         *("municipio", "departamento", "entidad", "empresa", "nombre", "codigo"),
