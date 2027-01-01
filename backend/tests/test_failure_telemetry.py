@@ -1,4 +1,4 @@
-"""Una corrida determinista fallida conserva latencia, tokens y costo (T-703)."""
+"""Una corrida determinista fallida o cancelada conserva latencia, tokens y costo (T-703)."""
 
 from __future__ import annotations
 
@@ -8,7 +8,9 @@ from types import SimpleNamespace
 import pytest
 
 from app.agent import runner
+from app.agent.deterministic_pipeline import DeterministicPersistenceCancelled
 from app.agent.deterministic_runtime import (
+    DeterministicRunCancelled,
     DeterministicToolInfrastructureError,
     SynthesisIntegrityError,
 )
@@ -80,3 +82,15 @@ async def test_a_telemetry_failure_does_not_hide_the_terminal_event(monkeypatch)
     )
     assert not saved
     assert terminal == ["LLM_PROVIDER_ERROR"]
+
+
+@pytest.mark.parametrize(
+    "error",
+    [DeterministicRunCancelled("cancelada"), DeterministicPersistenceCancelled("cancelada")],
+    ids=lambda item: type(item).__name__,
+)
+async def test_a_cancelled_run_keeps_cost_without_a_terminal_event(monkeypatch, error) -> None:
+    saved, terminal = await _fail_with(monkeypatch, error)
+    assert terminal == []
+    assert len(saved) == 1
+    assert saved[0]["estimated_cost_usd"] == 0.002

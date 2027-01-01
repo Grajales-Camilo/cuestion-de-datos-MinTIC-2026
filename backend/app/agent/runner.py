@@ -403,8 +403,8 @@ async def execute_deterministic_agent_run_async(
     llm_usage = RuntimeLLMUsage()
     observed_steps = 0
 
-    async def save_failure_telemetry() -> None:
-        """Conserva latencia, tokens y costo de una corrida fallida (RNF-001/RNF-009).
+    async def save_unfinished_telemetry() -> None:
+        """Conserva latencia, tokens y costo de una corrida fallida o cancelada (RNF-001/RNF-009).
 
         Nunca impide escribir el evento terminal, que es lo que ve el usuario.
         """
@@ -422,7 +422,7 @@ async def execute_deterministic_agent_run_async(
                 estimated_cost_usd=llm_usage.estimated_cost_usd,
             )
         except Exception:
-            logger.exception("no se guardó la telemetría de la corrida fallida %s", run_id)
+            logger.exception("no se guardó la telemetría de la corrida %s", run_id)
 
     try:
         run = await get_run(engine, run_id)
@@ -931,9 +931,12 @@ async def execute_deterministic_agent_run_async(
         )
         return {"final_answer": final_answer, "runtime": "deterministic"}
     except (DeterministicRunCancelled, DeterministicPersistenceCancelled):
+        # El DELETE que canceló la corrida copia estos valores a
+        # `technical_metrics` antes de borrarla (RF-803, data-model.md §7).
+        await save_unfinished_telemetry()
         return {}
     except SynthesisIntegrityError as exc:
-        await save_failure_telemetry()
+        await save_unfinished_telemetry()
         payload = ErrorEnvelope(
             error=ErrorDetail(
                 code="STRUCTURED_OUTPUT_INVALID",
@@ -955,7 +958,7 @@ async def execute_deterministic_agent_run_async(
         )
         return {"terminal_error": payload, "runtime": "deterministic"}
     except DeterministicToolInfrastructureError as exc:
-        await save_failure_telemetry()
+        await save_unfinished_telemetry()
         payload = ErrorEnvelope(
             error=ErrorDetail(
                 code=exc.code,
@@ -978,7 +981,7 @@ async def execute_deterministic_agent_run_async(
         )
         return {"terminal_error": payload, "runtime": "deterministic"}
     except LLMStructuredOutputError as exc:
-        await save_failure_telemetry()
+        await save_unfinished_telemetry()
         payload = ErrorEnvelope(
             error=ErrorDetail(
                 code="STRUCTURED_OUTPUT_INVALID",
@@ -1000,7 +1003,7 @@ async def execute_deterministic_agent_run_async(
         )
         return {"terminal_error": payload, "runtime": "deterministic"}
     except (LLMProviderError, LLMConfigurationError) as exc:
-        await save_failure_telemetry()
+        await save_unfinished_telemetry()
         payload = ErrorEnvelope(
             error=ErrorDetail(
                 code="LLM_PROVIDER_ERROR",
@@ -1019,7 +1022,7 @@ async def execute_deterministic_agent_run_async(
         )
         return {"terminal_error": payload, "runtime": "deterministic"}
     except Exception as exc:
-        await save_failure_telemetry()
+        await save_unfinished_telemetry()
         payload = ErrorEnvelope(
             error=ErrorDetail(
                 code="INTERNAL",
