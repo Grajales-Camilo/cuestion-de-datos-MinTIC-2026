@@ -18,8 +18,8 @@
 # texto adicional (hallazgo T-303, verificado contra el catálogo real).
 # Orden de evaluación: high -> medium -> low -> default.
 
-fixture_version: "1.2.1"
-updated_at: "2026-07-13T00:00:00Z"
+fixture_version: "1.3.0"
+updated_at: "2027-01-01T00:00:00Z"
 default_column_risk: unknown
 
 high_risk_column_patterns:
@@ -320,3 +320,402 @@ reviewed_dataset_columns:
     source: "https://www.datos.gov.co/api/views/d7pt-p5fi"
     reason: "Operación y toneladas de residuos por empresa prestadora y área de servicio, sin datos de usuarios o personas naturales."
     columns: [id_empresa, nombre_empresa, a_o_del_cargue, nuap, departamento_rea_de_prestaci, municipio_rea_de_prestaci, tipo_de_sitio_destino, no_de_sitio_destino, toneladas_de_limpieza_urbana, toneladas_de_barrido_y, toneladas_de_residuos_no, toneladas_del_rechazo_de, toneladas_de_residuos, sistema_de_medici_n, valor_peaje]
+  # Primer lote de 79 fuentes, aprobado por el responsable del proyecto
+  # el 2026-12-31 (Bogotá). Se clasificó con los nombres, tipos y descripciones
+  # de las columnas; no se revisaron filas. Sin `override_medium`: las columnas
+  # de riesgo medio de estas fuentes siguen siendo `medium`.
+  q2ib-t9am:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/q2ib-t9am"
+    reason: 'Conteos territoriales de delitos y lesiones del Observatorio de Derechos Humanos y Defensa Nacional'
+    columns: [cod_depto, cod_muni, fecha_hecho]
+  uav5-b85g:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/uav5-b85g"
+    reason: 'Conteos territoriales de delitos y lesiones del Observatorio de Derechos Humanos y Defensa Nacional'
+    columns: [cod_depto, cod_muni, fecha_hecho]
+  7i2x-h5vp:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/7i2x-h5vp"
+    reason: 'Conteos territoriales de delitos y lesiones del Observatorio de Derechos Humanos y Defensa Nacional'
+    columns: [cod_depto, cod_muni, fecha_hecho]
+  i7h7-wmjc:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/i7h7-wmjc"
+    reason: 'Conteos territoriales de delitos y lesiones del Observatorio de Derechos Humanos y Defensa Nacional'
+    columns: [cod_depto, cod_muni, fecha_hecho]
+  4rxi-8m8d:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/4rxi-8m8d"
+    reason: 'Conteos territoriales de delitos y lesiones del Observatorio de Derechos Humanos y Defensa Nacional'
+    columns: [cod_depto, cod_muni, fecha_hecho]
+  ntej-qq7v:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/ntej-qq7v"
+    reason: 'Conteos territoriales de delitos y lesiones del Observatorio de Derechos Humanos y Defensa Nacional'
+    columns: [cod_depto, cod_muni, fecha_hecho]
+  jr6v-i33g:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/jr6v-i33g"
+    reason: 'Conteos territoriales de delitos y lesiones del Observatorio de Derechos Humanos y Defensa Nacional'
+    columns: [cod_depto, cod_muni, fecha_hecho]
+  ec2r-4byk:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/ec2r-4byk"
+    reason: 'Voladuras de oleoductos por territorio'
+    columns: [cod_depto, cod_muni, fecha_hecho]
+  prrv-jnta:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/prrv-jnta"
+    reason: 'Dosis de vacuna contra COVID-19 por territorio'
+    columns: [cod_territorio, fecha_aplicaci_n, nom_territorio]
+  4e4i-ua65:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/4e4i-ua65"
+    reason: 'Indicadores de mortalidad y morbilidad por municipio'
+    columns: [valor_indicador]
+  hn4i-593p:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/hn4i-593p"
+    reason: 'Conteo de afiliados por municipio y régimen'
+    columns: [coddepto, idregimen, numpersonas]
+  kjjp-kasm:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/kjjp-kasm"
+    reason: 'Prestadores de servicios de salud'
+    columns: [clase_prestador, naturaleza]
+  jrb3-mnpr:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/jrb3-mnpr"
+    reason: 'Pruebas PCR por municipio'
+    columns: [codigo_municipio]
+  s34r-vs6z:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/s34r-vs6z"
+    reason: 'Sistemas Locales de Justicia'
+    columns: [d_a, operador, tipo_y_n_mero]
+  wavk-2hmm:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/wavk-2hmm"
+    reason: 'Desmovilizaciones por grupo armado'
+    columns: [nombre_grupo_armado]
+  us2n-5jaf:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/us2n-5jaf"
+    reason: 'Desmovilizaciones por indulto o amnistía'
+    columns: [gestion]
+  s44d-v5fw:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/s44d-v5fw"
+    reason: 'Desmovilizaciones por régimen legal'
+    columns: [normatividad]
+  f9u4-kiwb:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/f9u4-kiwb"
+    reason: 'Licencias de cannabis por departamento'
+    columns: [no_psico, psico, semillas]
+  msu7-rjqd:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/msu7-rjqd"
+    reason: 'Solicitudes de insolvencia por resultado'
+    columns: [gratis, privados_estado, resultado_insolvencia]
+  c7ez-q4fn:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/c7ez-q4fn"
+    reason: 'Asociaciones indígenas registradas'
+    columns: [nombre_de_la_asociacion]
+  fmd2-kgwe:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/fmd2-kgwe"
+    reason: 'Comunidades indígenas fuera de resguardos'
+    columns: [nombre_de_la_comunidad, nombre_del_departamento, nombre_del_municipio]
+  7s8e-7zcb:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/7s8e-7zcb"
+    reason: 'Impuesto de transporte por territorio'
+    columns: [impuestomes1, impuestomes2, impuestomes3]
+  gium-im4r:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/gium-im4r"
+    reason: 'Recursos institucionales al Sistema de Naciones Unidas'
+    columns: [agencia_fondos_programa, valor]
+  yn23-73dm:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/yn23-73dm"
+    reason: 'Estadística de consultas por trámite'
+    columns: [fecha_de_recepcion, nombre_del_tramite]
+  xzwx-qpja:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/xzwx-qpja"
+    reason: 'Medicamentos de venta libre'
+    columns: [concentracion, formafarmaceutica, principioactivo]
+  h6yd-ei3n:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/h6yd-ei3n"
+    reason: 'Distribución de fuentes de financiación por entidad territorial'
+    columns: [distribucionpresupuestada, entidadterritorial, tiporecurso]
+  6sji-yk9b:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/6sji-yk9b"
+    reason: 'Código de proyecto de inversión por proceso de SECOP II'
+    columns: [anno_bpin, codigo_bpin, id_proceso]
+  cg9r-6ymr:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/cg9r-6ymr"
+    reason: 'Aprobación escolar agregada'
+    columns: [nivel, tema]
+  y9hx-p2yg:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/y9hx-p2yg"
+    reason: 'Repitencia escolar agregada'
+    columns: [nivel, tema]
+  5nx5-8miv:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/5nx5-8miv"
+    reason: 'Indicadores de vacunación infantil'
+    columns: [dato_num_rico, fuente, unidad_de_medida]
+  xeb3-fi75:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/xeb3-fi75"
+    reason: 'Matrícula escolar total'
+    columns: [valor, variable]
+  j6fj-tkuc:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/j6fj-tkuc"
+    reason: 'Cobertura educativa agregada'
+    columns: [variable]
+  ird3-zvu5:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/ird3-zvu5"
+    reason: 'Fecundidad agregada del municipio'
+    columns: [c_digo_dane]
+  y223-qpdi:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/y223-qpdi"
+    reason: 'Suscriptores de acueducto del municipio'
+    columns: [cod_dane, fecha_de_consulta]
+  gu2t-2zrh:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/gu2t-2zrh"
+    reason: 'Actividad operativa de la Policía en el municipio'
+    columns: [cod_dane, actividad_operativa, actividad_operativa_1]
+  2gdy-vyvw:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/2gdy-vyvw"
+    reason: 'Histórico agregado de delitos del municipio'
+    columns: [cod_dane, delitos_de_impacto_que_afectan, delitos_general]
+  3v57-sxvg:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/3v57-sxvg"
+    reason: 'Maestros por institución educativa'
+    columns: [cod_dane, instituci_n, nivel_escolar]
+  dyq2-z8si:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/dyq2-z8si"
+    reason: 'Nacimientos agregados por categoría'
+    columns: [codigo_dane, categor_a_de_nacimientos, subcategor_a_de_nacimientos]
+  8r5f-mquk:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/8r5f-mquk"
+    reason: 'Estado de resultados del municipio'
+    columns: [cod_dane, subclase, valor]
+  ynr7-ydfx:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/ynr7-ydfx"
+    reason: 'Proyección de población del municipio'
+    columns: [fecha_de_consulta, rea_geogr_fica]
+  99v6-butb:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/99v6-butb"
+    reason: 'Escolaridad agregada del municipio'
+    columns: [codigo_dane, fecha_de_consulta, nivel_escolar]
+  vsj9-fihc:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/vsj9-fihc"
+    reason: 'Cobertura bruta de educación'
+    columns: [codigo_de_dane, nivel_educativo, rea_responsable_secretaria]
+  ucrd-5yjt:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/ucrd-5yjt"
+    reason: 'Ubicación de iglesias'
+    columns: [direccion, iglesia_catedral]
+  b7g5-7znb:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/b7g5-7znb"
+    reason: 'Trámites de tránsito por tipo de vehículo'
+    columns: [fecharegistro, tipovehiculo, tramite]
+  ijjc-dh9x:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/ijjc-dh9x"
+    reason: 'Inventario de ganado por especie'
+    columns: [especie, predios]
+  q883-h4e8:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/q883-h4e8"
+    reason: 'Listado de barrios y veredas'
+    columns: [codigodelmunicipio, municipioalquepertenece, zonadeubicacion]
+  cvi3-399j:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/cvi3-399j"
+    reason: 'Especialidades por hospital'
+    columns: [cod_prestador, especialidades_prestador, nombre_prestador]
+  3f55-fabk:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/3f55-fabk"
+    reason: 'Casos agregados de violencia'
+    columns: [hombre_casos, mujer_casos, violencia_contra]
+  n4ic-hiug:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/n4ic-hiug"
+    reason: 'Vehículos registrados por año y marca'
+    columns: [anio, marca]
+  dua8-y976:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/dua8-y976"
+    reason: 'Recursos hídricos; "nombres" es el nombre del cuerpo de agua según sus metadatos'
+    columns: [nombres, r_o_ci_naga_quebrada_ca_o, subregi_n]
+  2ijd-648y:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/2ijd-648y"
+    reason: 'Ubicación de zonas wifi'
+    columns: [name, point]
+  t8ux-wikm:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/t8ux-wikm"
+    reason: 'Empresas de transporte de pasajeros'
+    columns: [direcci_n, empresa_transporte_de_pasajeros]
+  k4n6-64tw:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/k4n6-64tw"
+    reason: 'Geometría de bordillos'
+    columns: [id, the_geom]
+  5pv9-nzrr:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/5pv9-nzrr"
+    reason: 'Obras públicas en ejecución'
+    columns: [dependencia, proyecto, vigencia_proyecto]
+  3nm2-ez4j:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/3nm2-ez4j"
+    reason: 'Casas de cultura y sus horarios'
+    columns: [casa_de_cultura, dia, hora]
+  2kqb-fqjz:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/2kqb-fqjz"
+    reason: 'Comisarías de familia'
+    columns: [tipo_de_servicio]
+  hy6e-529a:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/hy6e-529a"
+    reason: 'Inspecciones de policía'
+    columns: [tipo_de_servicio]
+  38kn-88p3:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/38kn-88p3"
+    reason: 'Daños del alumbrado público'
+    columns: [da_o, radicado]
+  ebsr-7cb7:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/ebsr-7cb7"
+    reason: 'Listado de barrios por comuna'
+    columns: [ciudad, codigo_de_la_comuna]
+  w5z3-vb4d:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/w5z3-vb4d"
+    reason: 'Colegios oficiales'
+    columns: [ciudad, direccion, institucion]
+  i7af-xzdr:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/i7af-xzdr"
+    reason: 'Listado de veredas'
+    columns: [corregimiento]
+  w6sc-6cef:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/w6sc-6cef"
+    reason: 'Estaciones de transporte'
+    columns: [codigo_municipio, componente, proyecto]
+  vw9m-ydid:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/vw9m-ydid"
+    reason: 'Conexiones agregadas por zona wifi'
+    columns: [sesiones_1trimestre_2018, usuario_conectados_1trimestre_2018, zona]
+  vzw6-ggpf:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/vzw6-ggpf"
+    reason: 'Listado de decretos municipales'
+    columns: [decretos_2020, fecha, "n"]
+  w94i-e8td:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/w94i-e8td"
+    reason: 'Proyectos de urbanismo'
+    columns: [proceso_en_el_que_esta_el, radicaci_n, solicitud]
+  ebes-yny9:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/ebes-yny9"
+    reason: 'Alarmas comunitarias'
+    columns: [numero_de_alarma, numero_de_item]
+  scu3-bimy:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/scu3-bimy"
+    reason: 'Obras de bacheo'
+    columns: [item, km, mts]
+  xcks-wmvu:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/xcks-wmvu"
+    reason: 'Bibliotecas públicas'
+    columns: [biblioteca_direcci_n_tel, direcci_n_biblioteca]
+  4brm-f6xb:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/4brm-f6xb"
+    reason: 'Cámaras de seguridad'
+    columns: [camaras_palmira]
+  6da4-pgk6:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/6da4-pgk6"
+    reason: 'Cámaras de seguridad'
+    columns: [camaras_palmira]
+  hgcr-3kyz:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/hgcr-3kyz"
+    reason: 'Cuadrantes de policía'
+    columns: [cai, cuadrante]
+  3w2w-4jpn:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/3w2w-4jpn"
+    reason: 'Frentes de seguridad por zona'
+    columns: [numero, numero_integrantes, zona]
+  c7am-6xvw:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/c7am-6xvw"
+    reason: 'Infracciones viales por tipo'
+    columns: [codigo_infracci_n, id_infraccion, tipo_de_infracci_n]
+  9sx6-tdd8:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/9sx6-tdd8"
+    reason: 'Horarios de recolección de residuos'
+    columns: [horario_de_recogida]
+  5m2b-d3w4:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/5m2b-d3w4"
+    reason: 'Toneladas de residuos recolectadas'
+    columns: [a_o_2019, a_o_2020, descripci_n]
+  yuhv-y6fy:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/yuhv-y6fy"
+    reason: 'Sedes comunales'
+    columns: [direcci_n, sede]
+  2rwb-a3zb:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/2rwb-a3zb"
+    reason: 'Suscriptores de acueducto por prestador'
+    columns: [nombre_del_prestador_del, suscriptores]
+  8thx-84fi:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/8thx-84fi"
+    reason: 'Escenarios deportivos'
+    columns: [direccion, enlace_google_maps, escenario]
+  6vbg-yxvj:
+    risk_level: low
+    source: "https://www.datos.gov.co/api/views/6vbg-yxvj"
+    reason: 'Actividades del programa Mujer y Equidad'
+    columns: [corregimiento, estrategia_de_atencion_escuela, fecha_de_la_actividad_dd]
