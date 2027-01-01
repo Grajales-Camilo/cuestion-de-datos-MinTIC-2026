@@ -558,7 +558,10 @@ def build_real_runtime_dependencies(
                         "no copies valores, no calcules, no agregues referencias y no alteres "
                         "identificadores. El primer segmento usa sin_conector y los posteriores "
                         "un conector explícito. comparison_pair solo relaciona dos referencias "
-                        "distintas de la misma evidencia."
+                        "distintas de la misma evidencia. Elige primero los hechos que "
+                        "contestan la pregunta e incluye todos los que pide: cada dato, nivel, "
+                        "categoría o columna nombrada, sin omitir ninguno disponible. No uses "
+                        "hechos que la pregunta no pide si ya hay otros que la contestan."
                     )
                 ),
                 HumanMessage(

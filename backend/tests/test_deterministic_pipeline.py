@@ -568,3 +568,29 @@ async def test_pipeline_never_leaks_internal_alias_into_public_columns() -> None
     for claim in result.claims.claims:
         for name in claim.public_columns:
             assert not _INTERNAL_ALIAS_PATTERN.match(name), name
+
+
+@pytest.mark.asyncio
+async def test_field_the_question_calls_a_code_keeps_its_exact_text() -> None:
+    plan = validated_identifier_lookup(
+        field_names=("nusd", "anio_reporte", "capacidad"),
+        purpose="¿Qué código NUSD tiene la empresa 82, en qué año y con qué capacidad?",
+    )
+
+    async def executor(payload: dict) -> dict:
+        return {
+            "ok": True,
+            "canonical_soql": payload["soql"],
+            "rows": [{"dim_1": "644108296", "dim_2": "2025", "dim_3": "2025"}],
+            "source_url": "https://example.test/resource/abcd-1234.json",
+        }
+
+    result = await execute_validated_plan(
+        plan, executor=executor, metadata=metadata(), textual_facts_enabled=True
+    )
+
+    assert [item.spec.columns for item in result.textual_facts] == [("dim_1",)]
+    assert {claim.label: claim.display_value for claim in result.claims.claims} == {
+        "Anio reporte": "2025",
+        "Capacidad": "2.025",
+    }

@@ -449,3 +449,10 @@ def test_fallback_is_relevant_when_a_column_names_the_request(columns, relevant)
         )
         is relevant
     )
+
+
+def test_plural_in_the_question_requests_the_abbreviated_column() -> None:
+    tokens = intent_relevance_tokens("¿Qué componentes y regímenes aparecen en el corte?", ())
+    assert column_is_explicitly_requested("componentedesc", requested_tokens=tokens)
+    assert column_is_explicitly_requested("regimenadministradoradesc", requested_tokens=tokens)
+    assert not column_is_explicitly_requested("administradoradesc", requested_tokens=tokens)

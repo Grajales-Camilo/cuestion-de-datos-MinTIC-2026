@@ -9,7 +9,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
-from app.quality.claim_labels import derive_claim_label
+from app.quality.claim_labels import derive_claim_label, question_calls_field_a_code
 from app.quality.claims import find_orphan_figures
 from app.quality.grounded_facts import GroundedSynthesisPlan, TextualFactOperation
 from app.quality.grounded_synthesis import (
@@ -502,7 +502,9 @@ def _fold_words(value: str) -> str:
     return " ".join(re.findall(r"[a-z0-9#]+", plain))
 
 
-def _text_states(text: str, key: str, expected: Any, *, margin: float) -> bool:
+def _text_states(
+    text: str, key: str, expected: Any, *, margin: float, is_code: bool = False
+) -> bool:
     """¿El texto escrito contiene `expected`, sea cifra, código o nombre?"""
 
     literal = str(expected).strip()
@@ -513,7 +515,7 @@ def _text_states(text: str, key: str, expected: Any, *, margin: float) -> bool:
     if not _is_numeric(plain_number):
         return f" {_fold_words(literal)} " in f" {_fold_words(text)} "
     # Un código o un año mal escrito ("3.758", "5" por "05") no es el dato.
-    if _EXACT_KEY_RE.search(key) or re.match(r"0\d", literal):
+    if is_code or _EXACT_KEY_RE.search(key) or re.match(r"0\d", literal):
         return False
     value = float(plain_number)
     allowed = max(0.005, margin * abs(value))
@@ -538,7 +540,13 @@ def _missing_from_answer(
             str(value)
             for fact in case.expected_facts
             for key, value in (fact.get("expected_value") or {}).items()
-            if not _text_states(text, key, value, margin=margin)
+            if not _text_states(
+                text,
+                key,
+                value,
+                margin=margin,
+                is_code=question_calls_field_a_code(key, case.question),
+            )
             and (_is_numeric(value) or not _text_states(case.question, key, value, margin=0.0))
         )
     )

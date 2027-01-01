@@ -35,6 +35,7 @@ from app.quality.claims import (
     BuiltClaim,
     compute_legacy_source_hash,
     compute_source_hash,
+    format_claim_value,
     format_es_co,
 )
 from app.quality.grounded_facts import (
@@ -500,7 +501,18 @@ def _reverify_quantitative_synthesis_fact(
                 "source_hash": claim.source_hash,
             }
         )
-        expected_display = format_es_co(claim.raw_value, rounding, claim.unit)
+        # Los claims guardados antes de escribir los años sin separador siguen
+        # siendo válidos con su formato original.
+        expected_displays = {
+            format_es_co(claim.raw_value, rounding, claim.unit),
+            format_claim_value(
+                claim.raw_value,
+                rounding,
+                claim.unit,
+                claim_type=public.claim_type,
+                columns=public.columns,
+            ),
+        }
         # T-617C-R1 (RF-212): un claim persistido antes de esta enmienda
         # guarda el alias de ejecución en `columns_used`; uno nuevo guarda el
         # nombre de columna fuente real. Se distinguen por forma (nunca por
@@ -559,7 +571,7 @@ def _reverify_quantitative_synthesis_fact(
         suffix = f": {public.display_value}"
         if (
             evidence.run_id != run_id
-            or public.display_value != expected_display
+            or public.display_value not in expected_displays
             or public.source_hash != expected_hash
             or not public.claim.endswith(suffix)
         ):

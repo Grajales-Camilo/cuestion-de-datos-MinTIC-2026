@@ -29,6 +29,7 @@ from app.quality.claim_labels import (
     column_is_explicitly_requested,
     intent_relevance_tokens,
     is_identifier_field_name,
+    question_calls_field_a_code,
 )
 from app.quality.claims import (
     ClaimsBuildResult,
@@ -209,6 +210,7 @@ def _claim_specs(
             strict=True,
         )
         if is_identifier_field_name(dimension.field_name)
+        or question_calls_field_a_code(dimension.field_name, plan.purpose)
         # "05" es un código aunque la columna no lo declare: como cifra
         # perdería el cero.
         or any(_LEADING_ZERO_RE.match(str(row.get(alias))) for row in rows)
@@ -523,11 +525,12 @@ def _prepare_requested_identifier_facts(
         rendered.dimension_aliases,
         strict=True,
     ):
-        if not is_identifier_field_name(
-            dimension.field_name
-        ) or not _identifier_dimension_is_requested(
-            dimension.field_name,
-            requested_tokens=requested_tokens,
+        if not question_calls_field_a_code(dimension.field_name, plan.purpose) and (
+            not is_identifier_field_name(dimension.field_name)
+            or not _identifier_dimension_is_requested(
+                dimension.field_name,
+                requested_tokens=requested_tokens,
+            )
         ):
             continue
         for row_index, row in enumerate(rows[:12]):
@@ -835,6 +838,13 @@ async def execute_validated_plan(
                 canonical_soql=canonical_soql,
                 rows=rows,
             )
+            if plan.distinct and (len(rows) < plan.limit or not plan.grouped):
+                # El modelo puede pedir el texto de una sola columna cuando la
+                # pregunta enumera varias.
+                listed, _rejected = _prepare_value_listing_facts(
+                    plan, rendered, canonical_soql=canonical_soql, rows=rows
+                )
+                textual_facts = _merge_prepared_textual_facts(textual_facts, listed)
         else:
             quantitative_aliases = frozenset(
                 alias for claim in claims.claims for alias in claim.columns_used
@@ -849,7 +859,9 @@ async def execute_validated_plan(
         textual_facts = _merge_prepared_textual_facts(textual_facts, identifier_facts)
         textual_rejections = (*textual_rejections, *identifier_rejections)
     has_identifier_dimension = any(
-        is_identifier_field_name(dimension.field_name) for dimension in plan.dimensions
+        is_identifier_field_name(dimension.field_name)
+        or question_calls_field_a_code(dimension.field_name, plan.purpose)
+        for dimension in plan.dimensions
     )
     if (
         not claims.claims

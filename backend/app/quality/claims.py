@@ -71,7 +71,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal, DecimalException
 
-from app.quality.claim_labels import LabelStatus, derive_claim_label
+from app.quality.claim_labels import LabelStatus, derive_claim_label, is_year_field_name
 
 #: v2.0.0 (T-617C-R1, RF-212): la identidad de columnas embebida en el hash
 #: pasa de alias de ejecución (`dim_N`/`metric_N`) a nombre de columna fuente
@@ -393,7 +393,6 @@ def _build_one_claim(evidence: EvidenceContext, spec: ClaimSpec) -> BuiltClaim:
         default_rounding = 0
 
     rounding = spec.rounding if spec.rounding is not None else default_rounding
-    display_value = format_es_co(raw_value, rounding, spec.unit)
     sorted_indexes = tuple(sorted(spec.source_row_indexes))
 
     sorted_alias_columns = tuple(sorted(used_columns))
@@ -401,6 +400,9 @@ def _build_one_claim(evidence: EvidenceContext, spec: ClaimSpec) -> BuiltClaim:
         spec.column_field_names.get(alias, alias) for alias in sorted_alias_columns
     )
     label, label_status = derive_claim_label(public_columns)
+    display_value = format_claim_value(
+        raw_value, rounding, spec.unit, claim_type=spec.claim_type, columns=public_columns
+    )
 
     source_hash = compute_source_hash(
         dataset_id=evidence.dataset_id,
@@ -469,6 +471,28 @@ def format_es_co(raw_value: Decimal, rounding: int, unit: str | None) -> str:
     if negative:
         number_str = f"-{number_str}"
     return f"{number_str} {unit}" if unit else number_str
+
+
+def format_claim_value(
+    raw_value: Decimal,
+    rounding: int,
+    unit: str | None,
+    *,
+    claim_type: str,
+    columns: Sequence[str],
+) -> str:
+    """Formato es-CO, salvo un año leído de su columna: "2025", nunca "2.025"."""
+
+    if (
+        claim_type == "direct"
+        and unit is None
+        and rounding == 0
+        and len(columns) == 1
+        and is_year_field_name(columns[0])
+        and 1900 <= raw_value <= 2100
+    ):
+        return str(int(raw_value))
+    return format_es_co(raw_value, rounding, unit)
 
 
 # --- source_hash --------------------------------------------------------------

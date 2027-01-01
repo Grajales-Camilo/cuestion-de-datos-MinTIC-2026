@@ -831,3 +831,19 @@ def test_derived_total_passes_when_the_text_states_it(narrative, passed) -> None
         "narrative": narrative,
     }
     assert assess_case(case, answer, acceptance=ANSWER_TEXT).passed is passed
+
+
+def test_code_named_by_the_question_must_be_written_exactly() -> None:
+    case = replace(
+        _positive_case(expected_facts=({"expected_value": {"nusd": "644108296"}, "tolerance": 0},)),
+        question="¿Qué código NUSD corresponde a la empresa 82?",
+    )
+    answer = {
+        "status": "completed",
+        "evidence": [{"dataset_id": "abcd-1234", "rows": [{"nusd": "644108296"}]}],
+        "claims": [],
+        "narrative": "Nusd: 644.108.296.",
+    }
+    assert not assess_case(case, answer, acceptance=ANSWER_TEXT).passed
+    answer["narrative"] = "Nusd: 644108296."
+    assert assess_case(case, answer, acceptance=ANSWER_TEXT).passed

@@ -112,6 +112,7 @@ STOPWORDS = frozenset(
 
 
 _MANGLED_CODE_RE = re.compile(r"(?<![a-z0-9])c_digo_?")
+_MANGLED_YEAR_RE = re.compile(r"(?<![a-z0-9])a_o(?![a-z0-9])")
 
 
 def _tokens(value: str) -> set[str]:
@@ -119,6 +120,7 @@ def _tokens(value: str) -> set[str]:
     # Socrata publica "Código" como `c_digo` en el nombre técnico: sin
     # repararlo, un código se trataba como cifra y perdía el cero inicial.
     plain = _MANGLED_CODE_RE.sub("codigo ", plain)
+    plain = _MANGLED_YEAR_RE.sub("ano", plain)
     return set(re.findall(r"[a-z0-9]+", plain)) - STOPWORDS
 
 
@@ -203,9 +205,34 @@ def intent_relevance_tokens(topic: str, administrative_terms: tuple[str, ...]) -
     return frozenset(_tokens(" ".join((topic, *administrative_terms))))
 
 
+_CODE_IN_QUESTION_RE = re.compile(r"\bcodigos?\s+(?:de(?:l|\s+la)?\s+)?([a-z0-9]+)")
+
+
+def question_calls_field_a_code(field_name: str, question: str) -> bool:
+    """"¿Qué código NUSD...?" declara que `nusd` es un código, no una cifra."""
+
+    named = set(_CODE_IN_QUESTION_RE.findall(_normalize(question))) - STOPWORDS
+    return bool(named & _tokens(field_name))
+
+
+_YEAR_TOKENS = frozenset({"ano", "anio", "year", "vigencia"})
+
+
+def is_year_field_name(field_name: str) -> bool:
+    return bool(_tokens(field_name) & _YEAR_TOKENS)
+
+
 def _tokens_overlap(requested: str, other: str) -> bool:
-    return requested == other or (
+    if requested == other or (
         min(len(requested), len(other)) >= 4 and (requested in other or other in requested)
+    ):
+        return True
+    # "regímenes" pide la columna "regimenadministradoradesc".
+    return any(
+        requested.endswith(plural)
+        and len(stem := requested.removesuffix(plural)) >= 5
+        and other.startswith(stem)
+        for plural in ("s", "es")
     )
 
 
