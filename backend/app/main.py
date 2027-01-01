@@ -8,9 +8,9 @@ import uuid
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, Header, Request, Response, status
+from fastapi import Depends, FastAPI, Header, Query, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -32,6 +32,7 @@ from app.db.publishers import (
     load_fixture,
     reload_official_publishers,
 )
+from app.operational_metrics import AdminMetricsResponse, collect_admin_metrics
 from app.schemas import (
     AgentQueryRequest,
     AgentQueryResponse,
@@ -136,7 +137,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.catalog_search_resources_lock = asyncio.Lock()
 
         worker_instance_id, _closed_on_startup = await _startup_worker_lifecycle_with_platform_loop(
-            database_engine, settings.worker_lease_ttl_s
+            database_engine,
+            settings.worker_lease_ttl_s,
+            deployment_version=settings.deployment_version,
+            agent_runtime=settings.agent_runtime,
         )
     except BaseException:
         try:
@@ -182,35 +186,65 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 async def _startup_worker_lifecycle_with_platform_loop(
-    database: str | AsyncEngine, lease_ttl_s: int
+    database: str | AsyncEngine,
+    lease_ttl_s: int,
+    *,
+    deployment_version: str | None = None,
+    agent_runtime: str | None = None,
 ) -> tuple[str, int]:
     if not isinstance(database, str):
-        worker_instance_id = await worker_lease.register_worker_instance(database, lease_ttl_s)
+        worker_instance_id = await worker_lease.register_worker_instance(
+            database,
+            lease_ttl_s,
+            deployment_version=deployment_version,
+            agent_runtime=agent_runtime,
+        )
         closed = await worker_lease.close_stale_running_runs(database, worker_instance_id)
         return worker_instance_id, closed
     if sys.platform == "win32":
         return await asyncio.to_thread(
-            _run_startup_worker_lifecycle_with_selector, database, lease_ttl_s
+            _run_startup_worker_lifecycle_with_selector,
+            database,
+            lease_ttl_s,
+            deployment_version,
+            agent_runtime,
         )
-    return await _startup_worker_lifecycle_async(database, lease_ttl_s)
+    return await _startup_worker_lifecycle_async(
+        database, lease_ttl_s, deployment_version, agent_runtime
+    )
 
 
 def _run_startup_worker_lifecycle_with_selector(
-    database_url: str, lease_ttl_s: int
+    database_url: str,
+    lease_ttl_s: int,
+    deployment_version: str | None = None,
+    agent_runtime: str | None = None,
 ) -> tuple[str, int]:
     return asyncio.run(
-        _startup_worker_lifecycle_async(database_url, lease_ttl_s),
+        _startup_worker_lifecycle_async(
+            database_url, lease_ttl_s, deployment_version, agent_runtime
+        ),
         loop_factory=asyncio.SelectorEventLoop,
     )
 
 
-async def _startup_worker_lifecycle_async(database_url: str, lease_ttl_s: int) -> tuple[str, int]:
+async def _startup_worker_lifecycle_async(
+    database_url: str,
+    lease_ttl_s: int,
+    deployment_version: str | None = None,
+    agent_runtime: str | None = None,
+) -> tuple[str, int]:
     """Registra la instancia y cierra huerfanas de instancias con lease vencida
     (arranque idempotente, plan.md §11), en una sola conexion."""
 
     engine = create_app_async_engine(database_url, pool_pre_ping=True)
     try:
-        worker_instance_id = await worker_lease.register_worker_instance(engine, lease_ttl_s)
+        worker_instance_id = await worker_lease.register_worker_instance(
+            engine,
+            lease_ttl_s,
+            deployment_version=deployment_version,
+            agent_runtime=agent_runtime,
+        )
         closed = await worker_lease.close_stale_running_runs(engine, worker_instance_id)
         return worker_instance_id, closed
     finally:
@@ -630,6 +664,50 @@ async def _run_retention_sweep_async(
             retention_tech_months=retention_tech_months,
             retention_hash_salt=retention_hash_salt,
         )
+    finally:
+        await engine.dispose()
+
+
+@app.get(
+    "/v2/admin/metrics",
+    response_model=AdminMetricsResponse,
+    dependencies=[Depends(require_admin_token)],
+)
+async def admin_metrics(
+    request: Request,
+    window_days: Annotated[int, Query(ge=1, le=90)] = 7,
+    exclude_run_id: Annotated[list[uuid.UUID] | None, Query(max_length=100)] = None,
+) -> AdminMetricsResponse:
+    """T-703/RNF-001/RNF-009: agregado operativo del despliegue vigente."""
+
+    settings = request.app.state.settings
+    arguments = {
+        "now": datetime.now(UTC),
+        "window_days": window_days,
+        "runtime": settings.agent_runtime,
+        "deployment_version": settings.deployment_version,
+        "canary_run_ids": exclude_run_id or [],
+        "catalog_stale_after_days": settings.catalog_stale_after_days,
+    }
+    engine = create_app_async_engine(settings.sqlalchemy_database_url, pool_pre_ping=True)
+    if sys.platform == "win32":
+        return await asyncio.to_thread(_run_collect_metrics_with_selector, engine, arguments)
+    return await _collect_metrics_async(engine, arguments)
+
+
+def _run_collect_metrics_with_selector(
+    engine: AsyncEngine, arguments: dict[str, Any]
+) -> AdminMetricsResponse:
+    return asyncio.run(
+        _collect_metrics_async(engine, arguments), loop_factory=asyncio.SelectorEventLoop
+    )
+
+
+async def _collect_metrics_async(
+    engine: AsyncEngine, arguments: dict[str, Any]
+) -> AdminMetricsResponse:
+    try:
+        return await collect_admin_metrics(engine, **arguments)
     finally:
         await engine.dispose()
 

@@ -105,6 +105,8 @@ async def test_lifespan_closes_resources_without_requests(monkeypatch) -> None:
     lifecycle_settings = SimpleNamespace(
         **vars(settings()),
         worker_lease_ttl_s=30,
+        deployment_version=None,
+        agent_runtime="deterministic",
         run_heartbeat_timeout_s=60,
         run_max_duration_s=75,
     )
@@ -131,6 +133,8 @@ async def test_lifespan_startup_failure_closes_created_resources(monkeypatch) ->
     lifecycle_settings = SimpleNamespace(
         **vars(settings()),
         worker_lease_ttl_s=30,
+        deployment_version=None,
+        agent_runtime="deterministic",
         run_heartbeat_timeout_s=60,
         run_max_duration_s=75,
     )
@@ -173,14 +177,16 @@ async def test_worker_lifecycle_reuses_injected_database_engine(monkeypatch) -> 
     )
 
     worker_instance_id, closed = await main._startup_worker_lifecycle_with_platform_loop(
-        database_engine, 30
+        database_engine, 30, deployment_version="commit-a", agent_runtime="deterministic"
     )
     await main._renew_lease_with_platform_loop(database_engine, worker_instance_id, 30)
     await main._sweep_with_platform_loop(database_engine, worker_instance_id, 60, 75)
     await main._mark_worker_shutdown_with_platform_loop(database_engine, worker_instance_id)
 
     assert (worker_instance_id, closed) == ("worker", 2)
-    register.assert_awaited_once_with(database_engine, 30)
+    register.assert_awaited_once_with(
+        database_engine, 30, deployment_version="commit-a", agent_runtime="deterministic"
+    )
     close_stale.assert_awaited_once_with(database_engine, "worker")
     renew.assert_awaited_once_with(database_engine, "worker", 30)
     sweep.assert_awaited_once_with(

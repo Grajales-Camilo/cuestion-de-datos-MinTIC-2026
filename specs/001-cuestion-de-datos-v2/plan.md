@@ -327,6 +327,7 @@ Estas variables son la fuente para construir `backend/.env.example`. No se fijan
 | `MAX_CONCURRENT_RUNS` | Límite global de corridas activas por proceso | int | `3` | Sí | dev/prod | Mayor que 0; no persiste IP | RNF-009, RNF-011 |
 | `CORS_ALLOWED_ORIGINS` | Orígenes frontend permitidos | lista CSV de URLs | `http://localhost:3000` | Sí | dev/prod | Sin `*`; previews Vercel solo origen exacto temporal | RF-204, RNF-011 |
 | `ADMIN_TOKEN` | Token para endpoints administrativos | string secreto | ninguno | Sí en prod; opcional en dev local | dev/prod/eval | Longitud mínima 32 bytes aleatorios; header `X-Admin-Token` | RF-701, RF-702 |
+| `DEPLOYMENT_VERSION` | Identifica el despliegue en `/v2/admin/metrics` | string | `RENDER_GIT_COMMIT` si existe | No; sin valor T-703 no puede dar `PASS` | prod | Sin secretos | RNF-001, RNF-009 |
 | `EVAL_MODE` | Habilita overrides de modelo y corridas `eval` | boolean | `false` | Sí | dev/prod/eval | `true` solo en entorno controlado de evaluación | RF-601, RF-603 |
 
 ## 13. Enmienda: arquitectura dual y migración al núcleo determinista
