@@ -252,7 +252,9 @@ async def _run(question: str, dataset_id: str, schema: dict, seed: str) -> list[
     async def plan(intent, _context, _explored, error):
         log.append(f"intención {_json(intent.model_dump(mode='json', exclude_defaults=True))}")
         if error is not None:
-            log.append(f"rechazo {error.code.value}: {error}")
+            # El enlace de Pydantic lleva su versión, que cambia entre equipos.
+            detail = re.sub(r"(errors\.pydantic\.dev)/[\d.]+/", r"\1/", str(error))
+            log.append(f"rechazo {error.code.value}: {detail}")
         return _selection(question, profile, rng)
 
     async def explore(_profile, selection, explored, _budget):
