@@ -397,7 +397,11 @@ def test_real_process_kill_demo_interrupts_and_reconnects_without_loss() -> None
 
     port = _free_port()
     base_url = f"http://127.0.0.1:{port}"
-    env = {"RUN_HEARTBEAT_TIMEOUT_S": "30", "WORKER_LEASE_TTL_S": "30"}
+    env = {
+        "RUN_HEARTBEAT_TIMEOUT_S": "30",
+        "WORKER_LEASE_TTL_S": "30",
+        "POC_ENDPOINTS_ENABLED": "true",
+    }
 
     proc1 = _start_server(port, env)
     proc2: subprocess.Popen | None = None

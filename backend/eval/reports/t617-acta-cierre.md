@@ -1,8 +1,9 @@
-# T-617 — Borrador del acta de cierre
+# T-617 — Acta de cierre
 
-**Estado: T-617 sigue abierta.** Este documento reúne la evidencia para que Juan
-Camilo Grajales decida. No cierra la tarea ni autoriza T-701. Actualizado el 1 de
-enero de 2027.
+**Estado: T-617 cerrada.** Juan Camilo Grajales aprobó el cierre el 1 de enero de
+2027, con los límites que recoge esta acta. `deterministic` queda certificado como
+runtime predeterminado y se autoriza el canary de T-701. El despliegue a producción
+requiere su propia autorización.
 
 ## Resumen
 
@@ -11,15 +12,10 @@ promedio de tres corridas, con un mínimo exigido de 32. Con la calificación
 estricta de `golden-v2`, el promedio es 29. Rechazó los 10 casos negativos en las
 tres corridas, sin fabricaciones ni cifras huérfanas.
 
-Antes de firmar falta:
-
-1. Fusionar el PR 47, que trae esta acta. Los PR 46 y 51, el resto de la versión
-   medida, ya están en `v2`.
-2. Fusionar el PR 54, que archiva los reportes de estas corridas. Las cifras de
-   «Corridas de cierre» ya se cotejaron con ellos y coinciden, y sus SHA-256
-   también. Las pruebas de integración y el estado de la base son los que informó
-   quien midió.
-3. Que Juan Camilo valore `pilot-005`, el punto débil del smoke (ver abajo).
+La versión medida ya está en `v2` (PR 46, 47 y 51), junto con los reportes (PR 54).
+Las cifras de «Corridas de cierre» se cotejaron con los reportes y coinciden, y sus
+SHA-256 también. Las pruebas de integración y el estado de la base son los que
+informó quien midió.
 
 ## Versión medida
 
@@ -75,7 +71,7 @@ Antes de firmar falta:
 | Unitarias y no integración verdes | 1.450 pruebas pasan en el candidato | Cumple |
 | Aceptación determinista e integraciones compartidas | Determinista 21/21; Socrata en vivo 2/2; otras 70 en Windows, y en Linux las que escriben en el catálogo | Cumple, con las notas de abajo |
 | Negativos 100 % | 10/10 en las tres corridas | Cumple |
-| `golden-v3` ≥ 80 % con aprobación normativa | Promedio 33,0 de 40; estricta, 29,0 | Cumple; falta la aprobación |
+| `golden-v3` ≥ 80 % con aprobación normativa | Promedio 33,0 de 40; estricta, 29,0 | Cumple; aprobado el 1 de enero de 2027 |
 | Cero fabricaciones y cero cifras huérfanas | 0 y 0 en las tres | Cumple |
 | Persistencia, cancelación, durabilidad y terminal único | Pruebas de integración, incluida la interrupción real del proceso en Linux | Cumple, con las notas de abajo |
 | Latencia y costo (RNF-001, RNF-009) | Peor p95: simple 7,0 s, multipaso 18,7 s; 0,005 USD por respuesta | Cumple |
@@ -107,7 +103,10 @@ así que la mejora no se atribuye solo al código.
 
 Con preguntas nuevas (`reserva-v3`, tres corridas por versión), el PR 46 pasa de
 89 a 94 aciertos de 120, una diferencia no concluyente. Las respuestas equivocadas
-sin aviso bajan de 7 a 1. Una de las seis corridas, `6f1d631d`, no generó reporte
+sin aviso bajan de 7 a 1. En cambio, los rechazos correctos bajan de 9 a 7 de 15:
+una de las dos pérdidas fue un error `INTERNAL`, ya corregido, y la otra un tiempo
+agotado de Socrata. Dos preguntas que debían rechazarse casi nunca se rechazan, ni
+antes ni después del PR 46. Este dato se añadió después de la aprobación. Una de las seis corridas, `6f1d631d`, no generó reporte
 porque el evaluador se cayó; sus 44 casos están solo en la base local. Esa comparación se hizo antes de los dos últimos arreglos
 del PR 46 y no es condición de la puerta.
 
@@ -149,4 +148,5 @@ Las corridas de reserva no tienen veredicto de puerta:
   Camilo el 31 de diciembre de 2026.
 - [x] El smoke se juzga con `golden-v3`: decidido por Juan Camilo el 1 de enero de
   2027.
-- [ ] Cierre de T-617: pendiente de Juan Camilo.
+- [x] Cierre de T-617 con los límites descritos, incluido `pilot-005`: aprobado por
+  Juan Camilo el 1 de enero de 2027.

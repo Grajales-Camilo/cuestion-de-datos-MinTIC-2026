@@ -241,7 +241,8 @@ siguiente tarea autorizable. En ese estado fechado, T-616 y T-617 permanecían
 bloqueadas.
 
 **Estado vigente (2026-07-18):** T-615A…T-615J y T-616 están cerradas con sus
-autorizaciones y evidencias registradas abajo. T-617 está abierta en preflight;
+autorizaciones y evidencias registradas abajo. T-617 se cerró el 2027-01-01. En
+el estado fechado, T-617 estaba abierta en preflight;
 no depende ya de un incremento anterior, pero no autoriza las corridas reales
 hasta cerrar y auditar su instrumentación mecánica.
 
@@ -589,7 +590,7 @@ hasta cerrar y auditar su instrumentación mecánica.
     `golden-v1` permanece byte a byte intacto. T-402 permanece formalmente
     cerrada como trabajo separado y T-617 no se inició dentro de T-616B.
 
-- [ ] **T-617 Ejecutar puerta completa y mantener rollback (RNF-001…005/009).**
+- [x] **T-617 Ejecutar puerta completa y mantener rollback (RNF-001…005/009).**
   - Orden: unitarias deterministas → no integración → aceptación determinista → integraciones compartidas → smoke 10 → golden-v1 50 → golden-v2 50 → aceptación legacy.
   - Comparar con T-610 y archivar commit/configuración/reportes.
   - **Puerta:** condiciones completas de `pruebas.md` §4.4. Al superarla, certificar `deterministic` como default técnico y autorizar el canary de T-701. Las corridas de evaluación no cuentan como tráfico real. El rollback desplegado se prueba en T-701 y RNF-001/RNF-009 con tráfico real se verifican en T-703; T-617 no puede afirmar esos dos resultados operativos.
@@ -648,7 +649,8 @@ hasta cerrar y auditar su instrumentación mecánica.
   - **T-617-REV-PLANIFICADOR (2026-12-31, PR 44): el planificador ve qué contiene cada columna.** Recibe descripciones y ejemplos; se aceptan sumas ordenadas y promedios ya publicados; se corrige el fallo de `count(*)` en fuentes de repliegue. `reserva-v1` (40 + 5 preguntas selladas), tres corridas por versión: 61/120 → 72/120. `golden-v3`, corrida `8374825e` sobre `94b53af`: 32/40, estricto 28/40, 10/10 negativos, p95 10,7 s, puerta PASS. Más razonamiento en el modelo no mejoró y costó el doble; se retiró. T-617 sigue abierta.
   - **T-617-REV-FILTROS (2026-12-31, PR 45; RF-205, RF-211): la consulta conserva el lugar, periodo y entidad de la pregunta.** Si los omite, se repara o se abstiene; los filtros propuestos antes de explorar se conservan al replanear. Prueba independiente con `reserva-v2` (sellada antes de medir), tres corridas por versión: aciertos 56/120 → 63/120, negativos 10/15 → 12/15, equivocadas sin aviso 25/135 → 19/135. `reserva-v1`: 72/120 → 82/120. `golden-v3`, corrida `4eeba8eb`: 34/40, estricto 30/40, 10/10 negativos, p95 11,5 s; los dos casos que gana se deben a que Socrata no agotó el tiempo. Una regresión atribuible a la regla: `reserva-036`, una de tres corridas. Gasto de la medición: 2,38 USD. Resumen vigente en `docs/estado-agente.md`. T-617 sigue abierta.
   - **T-617-REV-CAUSAS (2026-12-31, PR 46; RF-205, RF-211, RF-212, RF-302): causas generales de las 16 preguntas que siempre fallaban en `reserva-v2`.** Cupo para fuentes consultables en la búsqueda, distinción entre contar filas y leer cantidades, filtros parciales confirmados en la fuente, aviso `PERIOD_NOT_CONFIRMED` y texto que incluye los campos pedidos. Prueba independiente con `reserva-v3`, tres corridas por versión: 89/120 → 94/120 (no concluyente), equivocadas sin aviso 7 → 1, negativos 9/15 → 7/15. Versión de cierre (PR 46, 47 y 51): `golden-v3` 32, 34 y 33 de 40 (promedio 33; estricta 29), negativos 10/10 las tres; `golden-v1` 19/40, FAIL. Resumen en `docs/estado-agente.md`. T-617 sigue abierta hasta que Juan Camilo apruebe el acta.
-  - **T-617-PUERTA-V3 (2026-12-31): `pruebas.md` §4.4 adopta `golden-v3`.** Juan Camilo Grajales decidió que la puerta exija 32 de 40 con `golden-v3` y que se informe siempre la nota estricta de `golden-v2`. Umbral, cardinalidades y suites no cambian. El 2027-01-01 decidió juzgar también el smoke con `golden-v3`. La versión candidata promedia 33,0 de 40 en tres corridas (estricta, 29,0). T-617 sigue abierta: falta aprobar el cierre (`backend/eval/reports/t617-acta-cierre-borrador.md`).
+  - **T-617-PUERTA-V3 (2026-12-31): `pruebas.md` §4.4 adopta `golden-v3`.** Juan Camilo Grajales decidió que la puerta exija 32 de 40 con `golden-v3` y que se informe siempre la nota estricta de `golden-v2`. Umbral, cardinalidades y suites no cambian. El 2027-01-01 decidió juzgar también el smoke con `golden-v3`. La versión candidata promedia 33,0 de 40 en tres corridas (estricta, 29,0).
+  - ✅ **Cierre 2027-01-01:** Juan Camilo Grajales aprobó cerrar T-617 con los límites del acta (`backend/eval/reports/t617-acta-cierre.md`). `golden-v1` no pasa (19/40), y `pilot-005`, caso sólido, falla con la pregunta de `golden-v3` y se abstiene. `deterministic` queda certificado como default técnico. T-701 puede empezar; desplegar requiere su propia autorización.
 
 ## FASE 7 — Endurecimiento y despliegue
 
