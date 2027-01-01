@@ -25,6 +25,16 @@ from app.quality.claim_labels import STOPWORDS
 _MONTH_NAMES = "|".join(SPANISH_MONTHS)
 
 
+def _exists(year: str, month_name: str, day: str) -> bool:
+    """Falso para "31 de febrero": la pregunta se trata como si no diera el día."""
+
+    try:
+        date(int(year), SPANISH_MONTHS[month_name], int(day))
+    except ValueError:
+        return False
+    return True
+
+
 @dataclass(frozen=True)
 class AskedMoment:
     """Día escrito en la pregunta, con su hora si la da."""
@@ -37,8 +47,6 @@ class AskedMoment:
 
     @property
     def date(self) -> date:
-        """`ValueError` si el día no existe ("31 de febrero")."""
-
         return date(self.year, self.month, self.day)
 
     @property
@@ -58,8 +66,6 @@ class SourceCutoff:
 
     @property
     def date(self) -> date:
-        """`ValueError` si el día no existe ("31 de febrero")."""
-
         return date(self.year, SPANISH_MONTHS[self.month_name], self.day)
 
 
@@ -261,6 +267,8 @@ class QuestionReading:
         if match is None:
             return None
         day, month_name, year, hour, minute = match.groups()
+        if not _exists(year, month_name, day):
+            return None
         return AskedMoment(
             day=int(day),
             month=SPANISH_MONTHS[month_name],
@@ -274,7 +282,7 @@ class QuestionReading:
         """ "La fuente observada al 17 de junio de 2026"."""
 
         match = _SOURCE_CUTOFF_RE.search(self.phrase)
-        if match is None:
+        if match is None or not _exists(match["year"], match["month"], match["day"]):
             return None
         return SourceCutoff(
             day=int(match.group("day")),

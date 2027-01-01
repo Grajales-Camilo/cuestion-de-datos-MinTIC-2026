@@ -134,3 +134,11 @@ def test_a_year_called_anno_has_no_thousands_separator() -> None:
     assert (
         format_claim_value(Decimal(2025), 0, None, claim_type="direct", columns=("anno",)) == "2025"
     )
+
+
+def test_a_day_that_does_not_exist_is_ignored() -> None:
+    question = QuestionReading("¿Qué se midió el 31 de febrero de 2022?")
+    assert question.asked_moment is None
+    cutoff = QuestionReading("¿Cuántos hay en la fuente observada al 31 de febrero de 2022?")
+    assert cutoff.source_cutoff is None
+    assert QuestionReading("¿Qué se midió el 28 de febrero de 2022?").asked_moment is not None
