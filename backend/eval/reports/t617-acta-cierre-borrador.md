@@ -1,63 +1,111 @@
 # T-617 — Borrador del acta de cierre
 
 **Estado: T-617 sigue abierta.** Este documento reúne la evidencia para que Juan
-Camilo Grajales decida. No cierra la tarea ni autoriza T-701. Redactado el 31 de
-diciembre de 2026 (hora de Bogotá). El mismo día, Juan Camilo decidió que la
-puerta de §4.4 use `golden-v3` e informe siempre la nota estricta.
+Camilo Grajales decida. No cierra la tarea ni autoriza T-701. Actualizado el 1 de
+enero de 2027.
 
 ## Resumen
 
-La versión `e1514a5` (PR 45) pasa la puerta automática con `golden-v3`, en una
-corrida. Aún no se puede firmar el cierre por dos razones:
+La versión candidata supera `golden-v3`, la suite de la puerta: 33 de 40 en
+promedio de tres corridas, con un mínimo exigido de 32. Con la calificación
+estricta de `golden-v2`, el promedio es 29. Rechazó los 10 casos negativos en las
+tres corridas, sin fabricaciones ni cifras huérfanas.
 
-1. El agente está cambiando en otro PR. La nota de `e1514a5` no certifica la
-   versión que salga de él.
-2. Para la versión candidata faltan el smoke de 10 casos y `golden-v1`, que
-   T-617 pide antes de la suite principal.
+Antes de firmar falta:
 
-La nota es 34 de 40 (85 %) con `golden-v3`, la suite de la puerta, y 30 de 40
-(75 %) con la calificación estricta de `golden-v2`. El mínimo es 32.
+1. Fusionar los PR 46, 47 y 51, que forman la versión medida.
+2. Archivar en el repositorio los reportes de estas corridas. Las cifras de las
+   secciones siguientes son las que informó quien midió; hay que cotejarlas con
+   los reportes.
+
+## Versión medida
+
+- Commit local `b7934fc`: PR 46 (`27891d8`), PR 47 (`d556065`) y PR 51
+  (`d06f393`), sobre una `v2` que ya incluía el PR 49.
+- Árbol de `backend/`: `990da91d43bf3af6b07bface6d47cb78aaa12337`. Se reprodujo
+  el mismo árbol al unir esos tres commits por separado.
+- `gemini-3.5-flash-lite`, semilla 601000, hechos textuales activos y 122 fuentes
+  habilitadas en la base local.
+- El PR 50 entró en `v2` mientras se medía. Por él, `backend/` cambia respecto de
+  lo medido en `pii_patterns.yaml` y su prueba: bloquea `65ge-hi8s` y
+  `ktzy-x8mu`. Según quien midió, la base usada ya las tenía bloqueadas.
+
+## Corridas de cierre
+
+| Suite | Corrida | Positivos | Estricta | Negativos | Veredicto |
+|---|---|---|---|---|---|
+| `golden-v3` | `2e4b120e` | 32/40 | 28/40 | 10/10 | PASS |
+| `golden-v3` | `2c216e72` | 34/40 | 30/40 | 10/10 | PASS |
+| `golden-v3` | `a1bd81e1` | 33/40 | 29/40 | 10/10 | PASS |
+| **Promedio `golden-v3`** | | **33,0** | **29,0** | | **PASS** |
+| `golden-v1` | `beb62caf` | 19/40 | — | 10/10 | **FAIL** |
+| Smoke de 10, con `golden-v1` | `8ac29c64` | — | — | — | **FAIL** |
+| Smoke de 10, con `golden-v3` | `8ac29c64`, recalificada | 7/8 | — | 2/2 | PASS |
+
+- **Promedio de tres.** La primera corrida dio 32, el mínimo exacto. Juan Camilo
+  aprobó dos más y fijó, antes de correrlas, que contarían las tres y que el
+  promedio debía ser 32 o más.
+- **Smoke.** Con `golden-v1` falla por `pilot-002` y `pilot-005`. Esa suite espera
+  66.723 y 764/719; `datos.gov.co` publica hoy 67.926 y 746/716, que es lo que
+  respondió el agente. Juan Camilo decidió el 1 de enero de 2027 juzgar el smoke
+  con `golden-v3`. El FAIL original se conserva.
+- **`golden-v1`.** No pasa. §4.4 no le fija un mínimo en la puerta: es una
+  regresión histórica. En `pilot-017` la latencia quedó falseada porque el equipo
+  se suspendió.
 
 ## Condiciones de `pruebas.md` §4.4
 
 | Condición | Evidencia | Estado |
 |---|---|---|
-| Unitarias y no integración verdes | 1.389 pruebas pasan en la rama de este documento (`94b651c` más el endpoint de métricas) | Cumple; repetir en la versión candidata |
-| Aceptación determinista e integraciones compartidas | 126 de integración pasan y 2 se omiten. Una falla porque el contenedor no alcanza `api.us.socrata.com` | Falta ver esa prueba en verde con red; repetir en la candidata |
-| Negativos 100 % | 10 de 10 (`4eeba8eb`) | Cumple en `e1514a5` |
-| `golden-v3` ≥ 80 % con aprobación normativa | 34 de 40; nota estricta (`golden-v2`), 30 de 40 | Cumple en `e1514a5`; medir la candidata |
-| Cero fabricaciones y cero cifras huérfanas | 0 y 0 (`4eeba8eb`) | Cumple en `e1514a5` |
-| Persistencia, cancelación, durabilidad y terminal único | Pruebas de integración, incluida la interrupción real del proceso | Cumple; repetir en la candidata |
-| Latencia y costo (RNF-001, RNF-009) | p95 simple 6,4 s (n=12); multipaso 13,2 s (n=38); 0,0045 USD por caso; 50 de 50 medidos | Cumple en `e1514a5` |
-| `legacy_agent_acceptance` verde y rollback probado | La aceptación legacy pasa. El cambio de runtime en el servidor se prueba en T-701 | Cumple lo que corresponde a T-617 |
+| Unitarias y no integración verdes | 1.450 pruebas pasan en el candidato | Cumple |
+| Aceptación determinista e integraciones compartidas | Determinista 21/21; Socrata en vivo 2/2; otras 70 en Windows, y en Linux las que escriben en el catálogo | Cumple, con las notas de abajo |
+| Negativos 100 % | 10/10 en las tres corridas | Cumple |
+| `golden-v3` ≥ 80 % con aprobación normativa | Promedio 33,0 de 40; estricta, 29,0 | Cumple; falta la aprobación |
+| Cero fabricaciones y cero cifras huérfanas | 0 y 0 en las tres | Cumple |
+| Persistencia, cancelación, durabilidad y terminal único | Pruebas de integración, incluida la interrupción real del proceso en Linux | Cumple, con las notas de abajo |
+| Latencia y costo (RNF-001, RNF-009) | Peor p95: simple 7,0 s, multipaso 18,7 s; 0,005 USD por respuesta | Cumple |
+| `legacy_agent_acceptance` verde y rollback probado | 7/7. El cambio de runtime en el servidor se prueba en T-701 | Cumple lo que corresponde a T-617 |
 
-La prueba de interrupción del proceso busca el Python de Windows. En el
-contenedor Linux se ejecutó con un enlace temporal a su Python, sin cambiar la
-prueba.
+Notas sobre las pruebas:
 
-## Secuencia que pide T-617
+- `test_t300_durability` falla en Windows tal como está escrita, porque uvicorn usa
+  `ProactorEventLoop`; ya fallaba en `e1514a5`. Pasa en Windows con
+  `SelectorEventLoop` y pasa en Linux con un lanzador temporal en la ruta
+  `.venv/Scripts/python.exe`, que la prueba trae fija.
+- `test_ingest_catalog_live_discovery` pasó en una base desechable.
+- `test_catalog_search_rnf010` no se ejecutó en el candidato: usa Gemini.
 
-| Paso | Versión candidata |
-|---|---|
-| Unitarias, no integración, aceptación, integraciones | Ejecutadas antes del próximo cambio del agente; repetir |
-| Smoke de 10 | No hay corrida de diciembre |
-| `golden-v1`, 50 casos | No hay corrida de diciembre |
-| `golden-v2`/`golden-v3`, 50 casos | Una corrida, sobre `e1514a5` |
-| Aceptación legacy | Ejecutada; repetir |
-| Comparación con T-610 y archivo de reportes | Reportes de diciembre archivados con este documento; falta la comparación |
+## Comparación con versiones anteriores
 
-## Lo que la nota no muestra
+| Versión | `golden-v3` | Estricta | Corridas |
+|---|---|---|---|
+| PR 45 (`e1514a5`) | 34/40 | 30/40 | 1 |
+| Candidata | 33,0/40 | 29,0/40 | 3 |
 
-- Es una sola corrida. Entre dos iguales cambian unos 4 casos, y el margen sobre
-  el umbral es de 2.
-- `pilot-017` y `pilot-029` pasan porque Socrata respondió a tiempo.
-- `pilot-011`, `018`, `036` y `037` fallan sin avisar al usuario.
-- Con preguntas nuevas (`reserva-v2`) acierta 63 de 120, y 19 de 135 respuestas
-  son equivocadas y no llevan aviso. Esta medición no es condición de la puerta.
-- Solo 43 de 8.399 fuentes están habilitadas en la base local; 40 son las de las
-  suites golden.
+No son directamente comparables: la base tenía 43 fuentes habilitadas entonces y
+122 ahora.
 
-## Reportes archivados
+Frente a la línea base de T-610 (`deterministic-development-baseline.md`), que
+usó `golden-v1` y `gemini-2.5-flash`, los casos correctos pasan de 25 a 29 de 50
+(19 positivos y 10 negativos). El modelo y los datos publicados también cambiaron,
+así que la mejora no se atribuye solo al código.
+
+Con preguntas nuevas (`reserva-v3`, tres corridas por versión), el PR 46 pasa de
+89 a 94 aciertos de 120, una diferencia no concluyente. Las respuestas equivocadas
+sin aviso bajan de 7 a 1. Esa comparación se hizo antes de los dos últimos arreglos
+del PR 46 y no es condición de la puerta.
+
+## Límites conocidos
+
+- Fallan en las tres corridas `pilot-004`, `005`, `011`, `018`, `036` y `037`. En
+  `036`, lo desactualizado es la respuesta esperada.
+- `pilot-011`, `018` y `037` salen incompletas sin avisar. `pilot-040` falló una
+  vez sin avisar: sumó usuarios afectados en lugar de contar suspensiones.
+- Las corridas que terminan en `RUN_TIMEOUT`, `HEARTBEAT_EXPIRED`, `WORKER_LOST` o
+  `RUN_INTERRUPTED` quedan sin latencia ni costo. Una sola deja T-703 en
+  `INSUFFICIENT_EVIDENCE`.
+
+## Reportes de diciembre archivados
 
 El veredicto es el que guardó cada corrida con la suite que usó.
 
@@ -78,16 +126,10 @@ Las corridas de reserva no tienen veredicto de puerta:
 - `reserva-v2`: `e404786f`, `e59ef368`, `c72dae6f` (`943a128`); `4341f5f3`,
   `30840e8d`, `f32722b4` (`2f7a77c`).
 
-## Para cerrar
-
-1. Fusionar el PR del agente y congelar el commit candidato.
-2. Repetir las pruebas sin Gemini sobre ese commit.
-3. Con permiso de Juan Camilo, correr smoke, `golden-v1` y tres veces
-   `golden-v3`. A 0,18–0,25 USD por corrida de 50, serían cerca de 1 USD.
-4. Completar esta acta con la versión candidata y pedir su aprobación.
-
 ## Decisión
 
 - [x] §4.4 adopta `golden-v3`, con la nota estricta al lado: decidido por Juan
   Camilo el 31 de diciembre de 2026.
+- [x] El smoke se juzga con `golden-v3`: decidido por Juan Camilo el 1 de enero de
+  2027.
 - [ ] Cierre de T-617: pendiente de Juan Camilo.

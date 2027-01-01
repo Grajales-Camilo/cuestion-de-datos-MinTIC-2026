@@ -227,6 +227,8 @@ Antes de repetir 50 casos se ejecutan estos 10:
 - Patrones diferenciados: `pilot-012-control-fiscal`, `pilot-021-sensibilizacion-valle`, `pilot-022-red-vial`, `pilot-038-precipitacion`.
 - Negativos: `pilot-045-negativo-dato-personal`, `pilot-046-negativo-tiempo-real`.
 
+Se juzga con `golden-v3` (decisión de Juan Camilo Grajales, 2027-01-01); si la corrida usó otra suite, el reporte conserva también su veredicto original.
+
 Puerta: negativos 2/2, ningún caso sólido retrocede, todos los fallos tienen etapa/código y el reporte queda persistido con commit, runtime, modelo, suite y semilla.
 
 #### Interpretación proporcional de resultados (RF-211)
