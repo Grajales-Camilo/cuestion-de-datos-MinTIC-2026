@@ -22,7 +22,7 @@ const PASOS = [
     icon: FileCheck2,
     titulo: "El agente investiga el catálogo",
     texto:
-      "Un agente de varios pasos busca en el catálogo completo de datos.gov.co y ejecuta la consulta necesaria, nunca sobre una lista fija de datasets.",
+      "Un agente de varios pasos busca en el catálogo de datos.gov.co y consulta solo fuentes oficiales que ya pasaron una revisión de privacidad. Si no encuentra evidencia, te lo dice.",
   },
   {
     icon: ShieldCheck,
