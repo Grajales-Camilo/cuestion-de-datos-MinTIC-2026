@@ -7,6 +7,7 @@ import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from decimal import Decimal, DecimalException
 from typing import Any
 
 import httpx
@@ -35,6 +36,7 @@ from app.quality.claims import (
     ClaimsBuildResult,
     ClaimSpec,
     EvidenceContext,
+    average_rounding,
     build_claims,
 )
 from app.quality.grounded_facts import (
@@ -192,6 +194,14 @@ def _distinct_lookup_row_indexes(
 _LEADING_ZERO_RE = re.compile(r"^0\d+$")
 
 
+def _average_rounding(value: object) -> int | None:
+    try:
+        number = Decimal(str(value).strip().replace(",", ""))
+    except DecimalException:
+        return None
+    return average_rounding(number) if number.is_finite() else None
+
+
 def _claim_specs(
     plan: ValidatedQueryPlan, rendered: RenderedQuery, rows: tuple[dict, ...]
 ) -> tuple[ClaimSpec, ...]:
@@ -220,6 +230,11 @@ def _claim_specs(
         if plan.operation is QueryOperation.LOOKUP
         else tuple(range(len(rows)))
     )
+    averages = {
+        alias
+        for metric, alias in zip(plan.metrics, rendered.metric_aliases, strict=True)
+        if metric.operation is QueryOperation.AVG
+    }
     for row_index in row_indexes:
         row = rows[row_index]
         for alias in aliases:
@@ -231,6 +246,7 @@ def _claim_specs(
                     description=f"{plan.purpose} ({alias}, fila {row_index})",
                     source_row_indexes=(row_index,),
                     columns=(alias,),
+                    rounding=_average_rounding(row[alias]) if alias in averages else None,
                     column_field_names=column_field_names,
                 )
             )
