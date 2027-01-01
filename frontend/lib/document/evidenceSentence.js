@@ -1,3 +1,5 @@
+import { buildChart } from "./evidenceChart.js";
+
 /**
  * Evidencia insertada como texto (RF-103, RF-208). La frase llega redactada
  * por el backend (`claims[].presentation`, `contracts/api-rest.md` §4d): aquí
@@ -8,7 +10,9 @@
 export const INSERT_MODES = Object.freeze({
   SENTENCE: "sentence",
   SENTENCE_TABLE: "sentence_table",
+  SENTENCE_CHART: "sentence_chart",
   TABLE: "table",
+  CHART: "chart",
   CARD: "card",
 });
 
@@ -67,12 +71,23 @@ export function buildFiguresTable(claims, evidenceId) {
   };
 }
 
+function hasChart(claims, evidenceId, table) {
+  const own = claimsOfEvidence(claims, evidenceId).map((claim) => ({ rawValue: claim.raw_value }));
+  return buildChart(table, own) !== null;
+}
+
 /** Modos disponibles, del más útil al de respaldo; el primero es el inicial. */
 export function availableInsertModes(claims, evidenceId) {
   const hasSentences = buildSentences(claims, evidenceId).length > 0;
-  const hasTable = buildFiguresTable(claims, evidenceId) !== null;
+  const table = buildFiguresTable(claims, evidenceId);
+  const charted = table !== null && hasChart(claims, evidenceId, table);
   if (hasSentences) {
-    return hasTable ? [INSERT_MODES.SENTENCE, INSERT_MODES.SENTENCE_TABLE] : [INSERT_MODES.SENTENCE];
+    return [
+      INSERT_MODES.SENTENCE,
+      ...(table ? [INSERT_MODES.SENTENCE_TABLE] : []),
+      ...(charted ? [INSERT_MODES.SENTENCE_CHART] : []),
+    ];
   }
-  return hasTable ? [INSERT_MODES.TABLE] : [INSERT_MODES.CARD];
+  if (table === null) return [INSERT_MODES.CARD];
+  return charted ? [INSERT_MODES.TABLE, INSERT_MODES.CHART] : [INSERT_MODES.TABLE];
 }

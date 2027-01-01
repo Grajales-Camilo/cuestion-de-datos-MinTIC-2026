@@ -1,5 +1,6 @@
 import { redact } from "../api/redact.js";
 import { getSafeExternalUrl } from "../evidence/safeExternalUrl.js";
+import { buildChart } from "./evidenceChart.js";
 import { MAX_TABLE_ROWS } from "./evidenceSentence.js";
 
 const REQUIRED_SOURCE_FIELDS = Object.freeze([
@@ -272,13 +273,17 @@ function validTable(table, claims) {
 /** Invariantes de los nodos que llevan una cita: ficha, cifra y tabla. */
 export function validateEvidenceNode(node) {
   if (node.type === "evidenceTable") {
-    const { table, ...attrs } = node.attrs ?? {};
+    const { table, asChart = false, ...attrs } = node.attrs ?? {};
     const result = validateEvidenceCitationAttrs(attrs);
     if (!result.ok) return result;
     if (containsSensitiveData(table)) {
       return { ok: false, code: EVIDENCE_CITATION_ERROR_CODES.SENSITIVE_DATA_DETECTED };
     }
-    return validTable(table, attrs.claims)
+    const valid =
+      validTable(table, attrs.claims) &&
+      typeof asChart === "boolean" &&
+      (!asChart || buildChart(table, attrs.claims) !== null);
+    return valid
       ? { ok: true }
       : { ok: false, code: EVIDENCE_CITATION_ERROR_CODES.INVALID_ATTRIBUTES };
   }

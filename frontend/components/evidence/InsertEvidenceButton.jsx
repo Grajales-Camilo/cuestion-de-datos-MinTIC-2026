@@ -7,6 +7,9 @@ import { INSERT_MODES, availableInsertModes } from "../../lib/document/evidenceS
 const MODE_LABELS = {
   [INSERT_MODES.SENTENCE]: "Solo la frase",
   [INSERT_MODES.SENTENCE_TABLE]: "La frase y una tabla",
+  [INSERT_MODES.SENTENCE_CHART]: "La frase y una gráfica",
+  [INSERT_MODES.TABLE]: "Una tabla",
+  [INSERT_MODES.CHART]: "Una gráfica",
 };
 
 function userWarnings(evidence) {

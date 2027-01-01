@@ -25,7 +25,9 @@ import {
   Footer,
   FootnoteReferenceRun,
   HeadingLevel,
+  ImageRun,
   LevelFormat,
+  LineRuleType,
   PageNumber,
   Paragraph,
   ShadingType,
@@ -39,6 +41,7 @@ import {
 import { formatSpanishDate } from "../evidence/describeCutoff.js";
 import { getSafeExternalUrl } from "../evidence/safeExternalUrl.js";
 import { hasConfirmedCutoff, isSectionEmpty } from "./documentReadiness.js";
+import { buildChart, describeChart, renderChartSvg } from "./evidenceChart.js";
 import { validateManualEntryAttrs } from "./manualEntry.js";
 import { getSafeImportedLink } from "./safeImportedLink.js";
 
@@ -280,8 +283,71 @@ function buildTable(rows, widths, { header = false, boldFirst = false, endLast =
   });
 }
 
+/** El SVG de cada gráfica del documento, para convertirlo en imagen antes de
+ * armar el árbol (`docx` es síncrono y el navegador no). */
+export function collectCharts(documentModel) {
+  const charts = new Map();
+  (function visit(nodes) {
+    for (const node of nodes ?? []) {
+      if (node?.type === "evidenceTable" && node.attrs?.asChart === true) {
+        const chart = buildChart(node.attrs.table, node.attrs.claims);
+        if (chart !== null) charts.set(node.attrs.citationId, renderChartSvg(chart));
+      }
+      visit(node?.content);
+    }
+  })(documentModel.sections.flatMap((section) => section.content?.content ?? []));
+  return charts;
+}
+
+const MAX_CHART_HEIGHT = 720;
+
+function buildEvidenceChart({ table, attrs, image }, ctx) {
+  const chart = buildChart(table, attrs.claims);
+  ctx.chartCounter.value += 1;
+  const number = ctx.chartCounter.value;
+  // Ancho del texto, o menos si así no cabría en una página con su título.
+  const width = Math.round(Math.min(TEXT_WIDTH / 15, (MAX_CHART_HEIGHT * image.width) / image.height));
+  return [
+    new Paragraph({
+      keepNext: true,
+      spacing: { before: 200, after: 80 },
+      children: [
+        new TextRun({ text: `Gráfica ${number}. ${chart.caption}`, bold: true }),
+        addFootnote(attrs, ctx),
+      ],
+    }),
+    new Paragraph({
+      keepNext: true,
+      spacing: { after: 0 },
+      children: [
+        new ImageRun({
+          type: "png",
+          data: image.data,
+          transformation: { width, height: Math.round((width * image.height) / image.width) },
+          altText: { name: `Gráfica ${number}`, title: chart.title, description: describeChart(chart) },
+        }),
+      ],
+    }),
+    sourceLine(attrs),
+  ];
+}
+
+function sourceLine(attrs) {
+  return new Paragraph({
+    spacing: { before: 80 },
+    children: [
+      new TextRun({ text: `Fuente: ${attrs.publisher}. Consultado el ${dateText(attrs.executedAt)}.`, size: 20 }),
+      ...(attrs.warningRequired === true ? [new TextRun({ text: ` ${WARNING_TEXT}`, bold: true, size: 20 })] : []),
+    ],
+  });
+}
+
 function buildEvidenceTable(node, ctx) {
-  const { table, ...attrs } = node.attrs;
+  const { table, asChart, ...attrs } = node.attrs;
+  // Sin imagen (el navegador no pudo dibujarla) van las mismas cifras en tabla.
+  const image = asChart ? ctx.chartImages.get(attrs.citationId) : undefined;
+  if (image) return buildEvidenceChart({ table, attrs, image }, ctx);
+
   ctx.tableCounter.value += 1;
   const first = Math.round(TEXT_WIDTH * 0.4);
   const rest = Math.floor((TEXT_WIDTH - first) / (table.columns.length - 1));
@@ -296,13 +362,7 @@ function buildEvidenceTable(node, ctx) {
       ],
     }),
     buildTable([table.columns, ...table.rows], widths, { header: true, endLast: true }),
-    new Paragraph({
-      spacing: { before: 80 },
-      children: [
-        new TextRun({ text: `Fuente: ${attrs.publisher}. Consultado el ${dateText(attrs.executedAt)}.`, size: 20 }),
-        ...(attrs.warningRequired === true ? [new TextRun({ text: ` ${WARNING_TEXT}`, bold: true, size: 20 })] : []),
-      ],
-    }),
+    sourceLine(attrs),
   ];
 }
 
@@ -461,11 +521,13 @@ function buildParagraphsForBlock(node, ctx) {
  * cualquier nodo que no reconozca — el llamador debe tratar cualquier
  * excepción como un rechazo completo, nunca como una construcción parcial.
  */
-export function buildDocxDocument(documentModel, { tableOfContents = true, pageNumbers = true } = {}) {
+export function buildDocxDocument(documentModel, { tableOfContents = true, pageNumbers = true, chartImages = new Map() } = {}) {
   const ctx = {
     footnotes: {},
     footnoteCounter: { value: 0 },
     tableCounter: { value: 0 },
+    chartCounter: { value: 0 },
+    chartImages,
     annex: new Map(),
     list: null,
     blockquote: false,
@@ -567,13 +629,13 @@ const DOCUMENT_STYLES = {
   default: {
     document: {
       run: { font: "Calibri", size: 24, language: { value: "es-CO" } },
-      paragraph: { spacing: { after: 160, line: 300 } },
+      paragraph: { spacing: { after: 160, line: 300, lineRule: LineRuleType.AUTO } },
     },
     title: { run: { ...HEADING_RUN, size: 52 }, paragraph: { spacing: { after: 240 } } },
     heading1: { run: { ...HEADING_RUN, size: 32 }, paragraph: { spacing: { before: 360, after: 120 }, keepNext: true } },
     heading2: { run: { ...HEADING_RUN, size: 28 }, paragraph: { spacing: { before: 280, after: 100 }, keepNext: true } },
     heading3: { run: { ...HEADING_RUN, size: 26 }, paragraph: { spacing: { before: 240, after: 80 }, keepNext: true } },
     heading4: { run: { ...HEADING_RUN, size: 24 }, paragraph: { spacing: { before: 200, after: 80 }, keepNext: true } },
-    footnoteText: { run: { size: 20 }, paragraph: { spacing: { after: 60, line: 240 } } },
+    footnoteText: { run: { size: 20 }, paragraph: { spacing: { after: 60, line: 240, lineRule: LineRuleType.AUTO } } },
   },
 };

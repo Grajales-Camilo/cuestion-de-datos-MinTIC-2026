@@ -33,7 +33,8 @@
 import { Packer } from "docx";
 import { validateDocumentModel } from "./documentModel.js";
 import { redact } from "../api/redact.js";
-import { buildDocxDocument } from "./exportDocxTree.js";
+import { buildDocxDocument, collectCharts } from "./exportDocxTree.js";
+import { rasterizeSvg } from "./chartImage.js";
 import { EXPORT_DOCX_ERROR_CODES } from "./exportDocxErrorCodes.js";
 
 export { EXPORT_DOCX_ERROR_CODES };
@@ -113,6 +114,19 @@ export function sanitizeExportFilename(title) {
   return `${safe}${EXTENSION}`;
 }
 
+/** Una gráfica que no se pueda dibujar no impide exportar: queda su tabla. */
+async function renderCharts(documentModel, rasterize) {
+  const images = new Map();
+  for (const [citationId, chart] of collectCharts(documentModel)) {
+    try {
+      images.set(citationId, { ...chart, data: await rasterize(chart) });
+    } catch {
+      // Sin imagen: `exportDocxTree.js` escribe la tabla.
+    }
+  }
+  return images;
+}
+
 /**
  * Detecta datos sensibles reutilizando el ÚNICO redactor compartido
  * (`redact()`): si redactar `value` produce un resultado distinto, algo
@@ -164,7 +178,9 @@ export async function exportDocumentToDocx(documentModel, options = {}) {
   // incluye `error.message` (podría contener fragmentos del documento).
   let docxDocument;
   try {
-    docxDocument = buildDocxDocument(documentModel, options);
+    const { rasterize = rasterizeSvg, ...layout } = options;
+    const chartImages = await renderCharts(documentModel, rasterize);
+    docxDocument = buildDocxDocument(documentModel, { ...layout, chartImages });
   } catch {
     return { ok: false, code: EXPORT_DOCX_ERROR_CODES.GENERATION_FAILED };
   }

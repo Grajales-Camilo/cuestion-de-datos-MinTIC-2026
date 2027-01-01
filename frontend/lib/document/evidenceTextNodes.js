@@ -92,8 +92,13 @@ export const EvidenceFigureNodeBase = Node.create({
           };
           try {
             const evidenceId = payload.evidence?.evidence_id;
-            const withSentence = mode === INSERT_MODES.SENTENCE || mode === INSERT_MODES.SENTENCE_TABLE;
-            const withTable = mode === INSERT_MODES.TABLE || mode === INSERT_MODES.SENTENCE_TABLE;
+            const withSentence = [
+              INSERT_MODES.SENTENCE,
+              INSERT_MODES.SENTENCE_TABLE,
+              INSERT_MODES.SENTENCE_CHART,
+            ].includes(mode);
+            const asChart = mode === INSERT_MODES.CHART || mode === INSERT_MODES.SENTENCE_CHART;
+            const withTable = asChart || mode === INSERT_MODES.TABLE || mode === INSERT_MODES.SENTENCE_TABLE;
             if (!withSentence && !withTable) return abort();
 
             const { inline, prefix, ...point } = insertionPoint(state);
@@ -119,7 +124,7 @@ export const EvidenceFigureNodeBase = Node.create({
               const claims = payload.claims.filter((claim) => claim?.evidence_id === evidenceId);
               const attrs = table ? attrsFor(payload, claims) : null;
               if (attrs === null) return abort();
-              blocks.push({ type: "evidenceTable", attrs: { ...attrs, table } });
+              blocks.push({ type: "evidenceTable", attrs: { ...attrs, table, asChart } });
             }
             if (blocks.length > 0) tr.insert(at, blocks.map((block) => state.schema.nodeFromJSON(block)));
             if (!validateEvidenceCitationDocumentJson(tr.doc.toJSON()).ok) return abort();
@@ -141,7 +146,12 @@ export const EvidenceTableNodeBase = Node.create({
   draggable: false,
 
   addAttributes() {
-    return { ...evidenceAttributeSpec(), table: { default: null, rendered: false } };
+    return {
+      ...evidenceAttributeSpec(),
+      table: { default: null, rendered: false },
+      // La misma tabla verificada, mostrada como barras (`evidenceChart.js`).
+      asChart: { default: false, rendered: false },
+    };
   },
 
   parseHTML() {
