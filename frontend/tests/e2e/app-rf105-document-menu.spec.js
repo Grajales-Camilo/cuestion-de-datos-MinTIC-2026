@@ -146,6 +146,7 @@ test.describe("Menú del documento (RF-105)", () => {
     const downloadPromise = page.waitForEvent("download");
     await page.getByRole("menuitem", { name: "Archivo" }).click();
     await page.getByRole("menuitem", { name: "Descargar (.docx)" }).click();
+    await page.getByRole("button", { name: "Descargar Word" }).click();
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toMatch(/\.docx$/);
   });

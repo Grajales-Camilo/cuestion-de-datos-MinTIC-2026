@@ -125,11 +125,12 @@ export function TerminalPanel({ state, onRestart, onInsertEvidence, onAddManualS
               presentationWarnings={state.presentationWarnings}
               onInsertEvidence={
                 typeof onInsertEvidence === "function"
-                  ? ({ evidence: selectedEvidence, claims }) =>
+                  ? ({ evidence: selectedEvidence, claims, mode }) =>
                       onInsertEvidence({
                         runId: state.runId,
                         evidence: selectedEvidence,
                         claims,
+                        mode,
                       })
                   : undefined
               }

@@ -27,6 +27,12 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
+/** El botón abre "Preparar el documento para Word"; la descarga sale de ahí. */
+async function exportFromDialog(user) {
+  await user.click(screen.getByRole("button", { name: /Exportar en Word/ }));
+  await user.click(screen.getByRole("button", { name: "Descargar Word" }));
+}
+
 describe("ExportDocumentButton — F6-02B (RF-102/RF-103)", () => {
   let createObjectURLSpy;
   let revokeObjectURLSpy;
@@ -55,7 +61,7 @@ describe("ExportDocumentButton — F6-02B (RF-102/RF-103)", () => {
     exportDocumentToDocx.mockResolvedValue({ ok: true, blob: new Blob(["x"]), filename: "documento.docx" });
     render(<ExportDocumentButton documentModel={doc} />);
 
-    await user.click(screen.getByRole("button", { name: /Exportar en Word/ }));
+    await exportFromDialog(user);
 
     await waitFor(() => expect(exportDocumentToDocx).toHaveBeenCalledTimes(1));
   });
@@ -66,7 +72,8 @@ describe("ExportDocumentButton — F6-02B (RF-102/RF-103)", () => {
     exportDocumentToDocx.mockReturnValue(pending.promise);
     render(<ExportDocumentButton documentModel={doc} />);
 
-    const button = screen.getByRole("button", { name: /Exportar en Word/ });
+    await userEvent.setup().click(screen.getByRole("button", { name: /Exportar en Word/ }));
+    const button = screen.getByRole("button", { name: "Descargar Word" });
     // Dos clics SÍNCRONOS en el mismo tick (fireEvent, no `userEvent`, que
     // ya serializa esperas entre interacciones) — ejercita la guarda
     // inmediata (`isExportingRef`), no solo el `disabled` post-render.
@@ -77,16 +84,18 @@ describe("ExportDocumentButton — F6-02B (RF-102/RF-103)", () => {
     pending.resolve({ ok: true, blob: new Blob(["x"]), filename: "documento.docx" });
   });
 
-  it("3) recibe el DocumentModel actual EXACTO (misma referencia)", async () => {
+  it("3) exporta el DocumentModel actual, con índice y números de página por defecto", async () => {
     const user = userEvent.setup();
     const doc = createFreeTemplateDocument();
     doc.title = "Documento con edición reciente";
     exportDocumentToDocx.mockResolvedValue({ ok: true, blob: new Blob(["x"]), filename: "documento.docx" });
     render(<ExportDocumentButton documentModel={doc} />);
 
-    await user.click(screen.getByRole("button", { name: /Exportar en Word/ }));
+    await exportFromDialog(user);
 
-    await waitFor(() => expect(exportDocumentToDocx).toHaveBeenCalledWith(doc));
+    await waitFor(() =>
+      expect(exportDocumentToDocx).toHaveBeenCalledWith({ ...doc, executiveSummary: "" }, { tableOfContents: true, pageNumbers: true }),
+    );
   });
 
   it("4) muestra estado ocupado (aria-busy + texto) mientras la exportación está en curso", async () => {
@@ -96,7 +105,7 @@ describe("ExportDocumentButton — F6-02B (RF-102/RF-103)", () => {
     exportDocumentToDocx.mockReturnValue(pending.promise);
     render(<ExportDocumentButton documentModel={doc} />);
 
-    await user.click(screen.getByRole("button", { name: /Exportar en Word/ }));
+    await exportFromDialog(user);
 
     const busyButton = await screen.findByRole("button", { name: /Preparando documento/ });
     expect(busyButton).toHaveAttribute("aria-busy", "true");
@@ -113,7 +122,7 @@ describe("ExportDocumentButton — F6-02B (RF-102/RF-103)", () => {
     exportDocumentToDocx.mockResolvedValue({ ok: true, blob, filename: "reporte-2026.docx" });
     render(<ExportDocumentButton documentModel={doc} />);
 
-    await user.click(screen.getByRole("button", { name: /Exportar en Word/ }));
+    await exportFromDialog(user);
 
     await waitFor(() => expect(createObjectURLSpy).toHaveBeenCalledWith(blob));
     expect(clickSpy).toHaveBeenCalledTimes(1);
@@ -133,12 +142,14 @@ describe("ExportDocumentButton — F6-02B (RF-102/RF-103)", () => {
     appendChildSpy.mockClear();
     removeChildSpy.mockClear();
 
-    await user.click(screen.getByRole("button", { name: /Exportar en Word/ }));
+    await exportFromDialog(user);
 
     await waitFor(() => expect(revokeObjectURLSpy).toHaveBeenCalledTimes(1));
     expect(revokeObjectURLSpy).toHaveBeenCalledWith("blob:mock-export-url");
-    expect(removeChildSpy).toHaveBeenCalledTimes(1);
-    expect(appendChildSpy).toHaveBeenCalledTimes(1);
+    // El portal del diálogo también usa `body.appendChild`: solo cuentan los enlaces.
+    const links = (spy) => spy.mock.calls.filter(([node]) => node instanceof HTMLAnchorElement);
+    expect(links(removeChildSpy)).toHaveLength(1);
+    expect(links(appendChildSpy)).toHaveLength(1);
   });
 
   it.each([
@@ -157,7 +168,7 @@ describe("ExportDocumentButton — F6-02B (RF-102/RF-103)", () => {
     exportDocumentToDocx.mockResolvedValue({ ok: false, code });
     render(<ExportDocumentButton documentModel={doc} />);
 
-    await user.click(screen.getByRole("button", { name: /Exportar en Word/ }));
+    await exportFromDialog(user);
 
     expect(await screen.findByRole("alert")).toHaveTextContent(message);
     expect(screen.queryByText(code)).not.toBeInTheDocument();
@@ -170,7 +181,7 @@ describe("ExportDocumentButton — F6-02B (RF-102/RF-103)", () => {
     exportDocumentToDocx.mockResolvedValue({ ok: false, code: "UN_CODIGO_QUE_NO_EXISTE" });
     render(<ExportDocumentButton documentModel={doc} />);
 
-    await user.click(screen.getByRole("button", { name: /Exportar en Word/ }));
+    await exportFromDialog(user);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("No pudimos preparar el documento. Intenta de nuevo.");
     expect(screen.queryByText("UN_CODIGO_QUE_NO_EXISTE")).not.toBeInTheDocument();
@@ -187,7 +198,7 @@ describe("ExportDocumentButton — F6-02B (RF-102/RF-103)", () => {
     exportDocumentToDocx.mockRejectedValue(new Error("chunk load failed: Loading chunk 12 failed"));
     render(<ExportDocumentButton documentModel={doc} />);
 
-    await user.click(screen.getByRole("button", { name: /Exportar en Word/ }));
+    await exportFromDialog(user);
 
     expect(await screen.findByRole("alert")).toHaveTextContent("No pudimos preparar el documento. Intenta de nuevo.");
     expect(screen.queryByText(/chunk load failed/)).not.toBeInTheDocument();
@@ -203,7 +214,7 @@ describe("ExportDocumentButton — F6-02B (RF-102/RF-103)", () => {
     exportDocumentToDocx.mockReturnValue(pending.promise);
     const { unmount } = render(<ExportDocumentButton documentModel={doc} />);
 
-    await user.click(screen.getByRole("button", { name: /Exportar en Word/ }));
+    await exportFromDialog(user);
     await screen.findByRole("button", { name: /Preparando documento/ });
 
     unmount();
@@ -232,7 +243,7 @@ describe("ExportDocumentButton — F6-02B (RF-102/RF-103)", () => {
     exportDocumentToDocx.mockResolvedValue({ ok: true, blob: new Blob(["x"]), filename: "documento.docx" });
     render(<ExportDocumentButton documentModel={doc} />);
 
-    await user.click(screen.getByRole("button", { name: /Exportar en Word/ }));
+    await exportFromDialog(user);
     await waitFor(() => expect(createObjectURLSpy).toHaveBeenCalled());
 
     expect(createObjectURLSpy.mock.results[0]).toBeDefined();
@@ -240,5 +251,38 @@ describe("ExportDocumentButton — F6-02B (RF-102/RF-103)", () => {
       expect(JSON.stringify(call)).not.toMatch(/cdt_rt_[A-Za-z0-9_-]+/);
     }
     expect(document.body.innerHTML).not.toMatch(/cdt_rt_[A-Za-z0-9_-]+/);
+  });
+
+  it("13) el título y el resumen escritos en el diálogo se guardan y se exportan", async () => {
+    const user = userEvent.setup();
+    const onDetailsChange = vi.fn();
+    exportDocumentToDocx.mockResolvedValue({ ok: true, blob: new Blob(["x"]), filename: "documento.docx" });
+    render(<ExportDocumentButton documentModel={createFreeTemplateDocument()} onDetailsChange={onDetailsChange} />);
+
+    await user.click(screen.getByRole("button", { name: /Exportar en Word/ }));
+    await user.clear(screen.getByLabelText("Título"));
+    await user.click(screen.getByRole("button", { name: "Descargar Word" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Escribe un título para el documento.");
+    expect(exportDocumentToDocx).not.toHaveBeenCalled();
+
+    await user.type(screen.getByLabelText("Título"), "Deserción escolar");
+    await user.type(screen.getByLabelText(/Resumen ejecutivo/), "Un resumen.");
+    await user.click(screen.getByRole("checkbox", { name: "Índice" }));
+    await user.click(screen.getByRole("button", { name: "Descargar Word" }));
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    const details = { title: "Deserción escolar", executiveSummary: "Un resumen." };
+    expect(onDetailsChange).toHaveBeenCalledWith(details);
+    expect(exportDocumentToDocx).toHaveBeenCalledWith(expect.objectContaining(details), {
+      tableOfContents: false,
+      pageNumbers: true,
+    });
+  });
+
+  it("14) avisa qué falta antes de entregar", async () => {
+    const user = userEvent.setup();
+    render(<ExportDocumentButton documentModel={createFreeTemplateDocument()} />);
+    await user.click(screen.getByRole("button", { name: /Exportar en Word/ }));
+    expect(screen.getByText(/1 sección sin contenido/)).toBeInTheDocument();
   });
 });

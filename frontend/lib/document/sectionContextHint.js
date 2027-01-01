@@ -5,7 +5,8 @@
  * Extrae ÚNICAMENTE el texto visible — nunca JSON crudo, atributos de
  * `evidenceCitation`, SoQL ni metadatos ocultos. `evidenceCitation` es un
  * nodo hoja sin `content` (invariante de `evidenceCitation.js`), así que
- * queda excluido por construcción: solo se recorren nodos `text`.
+ * queda excluido por construcción. `evidenceFigure` sí aporta su cifra: es
+ * parte visible de la frase.
  */
 
 import { normalizeContextHint } from "../agent/contextHint";
@@ -23,6 +24,7 @@ function extractNodeText(node) {
   if (node.type === "text") {
     return typeof node.text === "string" ? node.text : "";
   }
+  if (node.type === "evidenceFigure") return node.attrs?.claims?.[0]?.displayValue ?? "";
   if (!Array.isArray(node.content) || node.content.length === 0) return "";
 
   const childTexts = node.content.map(extractNodeText).filter((text) => text.length > 0);

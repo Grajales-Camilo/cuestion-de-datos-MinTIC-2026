@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import uuid
 from collections.abc import Callable, Sequence
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from decimal import Decimal
 from typing import Any
@@ -74,6 +74,8 @@ class DatasetEvidenceMetadata:
     data_updated_at: datetime | None
     column_pii: dict[str, str]
     column_types: dict[str, str]
+    #: (descripción, nombre visible) tal como los publica la fuente.
+    column_texts: dict[str, tuple[str | None, str | None]] = field(default_factory=dict)
 
 
 def _json_default(value: Any) -> str:
@@ -113,10 +115,14 @@ async def load_dataset_evidence_metadata(
         if dataset is None:
             return None
         columns = (
-            await session.execute(
-                select(CatalogColumn).where(CatalogColumn.dataset_id == dataset_id)
+            (
+                await session.execute(
+                    select(CatalogColumn).where(CatalogColumn.dataset_id == dataset_id)
+                )
             )
-        ).scalars()
+            .scalars()
+            .all()
+        )
         return DatasetEvidenceMetadata(
             dataset_id=dataset.id,
             name=dataset.name,
@@ -128,6 +134,9 @@ async def load_dataset_evidence_metadata(
             data_updated_at=dataset.data_updated_at,
             column_pii={column.field_name: column.pii_risk_level for column in columns},
             column_types={column.field_name: column.data_type for column in columns},
+            column_texts={
+                column.field_name: (column.description, column.display_name) for column in columns
+            },
         )
 
 
@@ -353,6 +362,9 @@ async def persist_claims(
                     "source_hash": claim.source_hash,
                     "label": claim.label,
                     "label_status": claim.label_status,
+                    "presentation": (
+                        claim.presentation.as_dict() if claim.presentation is not None else None
+                    ),
                 }
             )
     return records

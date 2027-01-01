@@ -19,6 +19,30 @@ function storedAttribute(defaultValue = null) {
   return { default: defaultValue, rendered: false };
 }
 
+/** Atributos compartidos por los tres nodos que llevan una cita. */
+export function evidenceAttributeSpec() {
+  return {
+    citationId: storedAttribute(),
+    runId: storedAttribute(),
+    evidenceId: storedAttribute(),
+    datasetId: storedAttribute(),
+    datasetName: storedAttribute(),
+    publisher: storedAttribute(),
+    soqlQuery: storedAttribute(),
+    executedAt: storedAttribute(),
+    sourceUrl: storedAttribute(),
+    dataUpdatedAt: storedAttribute(),
+    dataCutoffAt: storedAttribute(),
+    dataCutoffBasis: storedAttribute(),
+    qualityScore: storedAttribute(),
+    qualityClassification: storedAttribute(),
+    eligibilityStatus: storedAttribute(),
+    warningRequired: storedAttribute(false),
+    claims: storedAttribute([]),
+    insertedAt: storedAttribute(),
+  };
+}
+
 function buildCommandPayload(payload, options) {
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
     return payload;
@@ -53,26 +77,7 @@ export const EvidenceCitationNodeBase = Node.create({
   },
 
   addAttributes() {
-    return {
-      citationId: storedAttribute(),
-      runId: storedAttribute(),
-      evidenceId: storedAttribute(),
-      datasetId: storedAttribute(),
-      datasetName: storedAttribute(),
-      publisher: storedAttribute(),
-      soqlQuery: storedAttribute(),
-      executedAt: storedAttribute(),
-      sourceUrl: storedAttribute(),
-      dataUpdatedAt: storedAttribute(),
-      dataCutoffAt: storedAttribute(),
-      dataCutoffBasis: storedAttribute(),
-      qualityScore: storedAttribute(),
-      qualityClassification: storedAttribute(),
-      eligibilityStatus: storedAttribute(),
-      warningRequired: storedAttribute(false),
-      claims: storedAttribute([]),
-      insertedAt: storedAttribute(),
-    };
+    return evidenceAttributeSpec();
   },
 
   parseHTML() {

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import re
 import uuid
-from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from collections.abc import Awaitable, Callable, Mapping
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal, DecimalException
 from typing import Any
@@ -31,6 +31,10 @@ from app.quality.claim_labels import (
     intent_relevance_tokens,
     is_identifier_field_name,
     question_calls_field_a_code,
+)
+from app.quality.claim_presentation import (
+    ClaimPresentation,
+    build_claim_presentation,
 )
 from app.quality.claims import (
     ClaimsBuildResult,
@@ -77,6 +81,8 @@ class ExecutionMetadata:
     dataset_eligibility_reasons: tuple[str, ...] = ()
     data_updated_at: datetime | None = None
     official_publisher_id: str | None = None
+    #: Descripción y nombre visible de cada columna, para redactar la cifra.
+    column_texts: Mapping[str, tuple[str | None, str | None]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -202,8 +208,46 @@ def _average_rounding(value: object) -> int | None:
     return average_rounding(number) if number.is_finite() else None
 
 
+def _presentation(
+    plan: ValidatedQueryPlan,
+    rendered: RenderedQuery,
+    row: dict,
+    alias: str,
+    column_field_names: dict[str, str],
+    column_texts: Mapping[str, tuple[str | None, str | None]],
+) -> ClaimPresentation | None:
+    field_name: str | None = column_field_names[alias]
+    operation = next(
+        (
+            metric.operation
+            for metric, metric_alias in zip(plan.metrics, rendered.metric_aliases, strict=True)
+            if metric_alias == alias
+        ),
+        plan.operation,
+    )
+    return build_claim_presentation(
+        plan,
+        operation=operation,
+        field_name=None if field_name == COUNT_FIELD_SENTINEL else field_name,
+        row_dimensions=(
+            {}
+            if plan.operation is QueryOperation.LOOKUP
+            else {
+                dimension.field_name: row.get(dimension_alias)
+                for dimension, dimension_alias in zip(
+                    plan.dimensions, rendered.dimension_aliases, strict=True
+                )
+            }
+        ),
+        column_texts=column_texts,
+    )
+
+
 def _claim_specs(
-    plan: ValidatedQueryPlan, rendered: RenderedQuery, rows: tuple[dict, ...]
+    plan: ValidatedQueryPlan,
+    rendered: RenderedQuery,
+    rows: tuple[dict, ...],
+    column_texts: Mapping[str, tuple[str | None, str | None]],
 ) -> tuple[ClaimSpec, ...]:
     specs: list[ClaimSpec] = []
     aliases = (
@@ -235,6 +279,11 @@ def _claim_specs(
         for metric, alias in zip(plan.metrics, rendered.metric_aliases, strict=True)
         if metric.operation is QueryOperation.AVG
     }
+    # Con varios registros, los filtros no bastan para saber cuál describe la
+    # frase; sin filtros, no describe ninguno en particular.
+    describable = plan.operation is not QueryOperation.LOOKUP or (
+        len(row_indexes) == 1 and len(rows) < plan.limit and bool(plan.filters)
+    )
     for row_index in row_indexes:
         row = rows[row_index]
         for alias in aliases:
@@ -248,6 +297,11 @@ def _claim_specs(
                     columns=(alias,),
                     rounding=_average_rounding(row[alias]) if alias in averages else None,
                     column_field_names=column_field_names,
+                    presentation=(
+                        _presentation(plan, rendered, row, alias, column_field_names, column_texts)
+                        if describable
+                        else None
+                    ),
                 )
             )
     return tuple(specs)
@@ -866,7 +920,8 @@ async def execute_validated_plan(
         ),
         # Si se pidió cuántos elementos distintos hay, los registros de cada uno
         # son el medio para contarlos y no otra respuesta posible.
-        _distinct_count_specs(plan, rendered, rows) or _claim_specs(plan, rendered, rows),
+        _distinct_count_specs(plan, rendered, rows)
+        or _claim_specs(plan, rendered, rows, metadata.column_texts),
     )
     textual_facts: tuple[PreparedTextualFact, ...] = ()
     textual_rejections: tuple[TextualRejection, ...] = ()

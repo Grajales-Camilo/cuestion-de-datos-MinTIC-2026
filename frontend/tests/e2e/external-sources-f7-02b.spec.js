@@ -202,6 +202,7 @@ test.describe("F7-02B — external_sources a aporte manual", () => {
     await expect(page.getByRole("group", { name: /Aporte manual — no verificado por el agente/ })).toContainText(USER_VALUE);
     const downloadPromise = page.waitForEvent("download");
     await page.getByRole("button", { name: "Exportar en Word (.docx)" }).click();
+    await page.getByRole("button", { name: "Descargar Word" }).click();
     const { documentXml, footnotesXml } = await readDocx(await downloadPromise, testInfo);
     expect(documentXml).toContain("Aporte manual — no verificado por el agente");
     expect(documentXml).toContain(USER_VALUE);

@@ -1,7 +1,16 @@
-import { useRef, useState } from "react";
+import { useId, useMemo, useRef, useState } from "react";
 import { AlertTriangle, FileInput } from "lucide-react";
 import { Button } from "../ui/Button";
 import { Modal } from "../ui/Modal";
+import { INSERT_MODES, availableInsertModes } from "../../lib/document/evidenceSentence.js";
+
+const MODE_LABELS = {
+  [INSERT_MODES.SENTENCE]: "Solo la frase",
+  [INSERT_MODES.SENTENCE_TABLE]: "La frase y una tabla",
+  [INSERT_MODES.SENTENCE_CHART]: "La frase y una gráfica",
+  [INSERT_MODES.TABLE]: "Una tabla",
+  [INSERT_MODES.CHART]: "Una gráfica",
+};
 
 function userWarnings(evidence) {
   const warnings = evidence?.quality?.warnings_user;
@@ -18,6 +27,10 @@ export function InsertEvidenceButton({ evidence, claims, onInsertEvidence }) {
   const [confirmationOpen, setConfirmationOpen] = useState(false);
   const [inserting, setInserting] = useState(false);
   const cancelButtonRef = useRef(null);
+  const groupName = useId();
+  const modes = useMemo(() => availableInsertModes(claims, evidence?.evidence_id), [claims, evidence?.evidence_id]);
+  const [selectedMode, setSelectedMode] = useState(null);
+  const mode = modes.includes(selectedMode) ? selectedMode : modes[0];
 
   if (typeof onInsertEvidence !== "function") return null;
 
@@ -27,7 +40,7 @@ export function InsertEvidenceButton({ evidence, claims, onInsertEvidence }) {
   async function insert() {
     setInserting(true);
     try {
-      await onInsertEvidence({ evidence, claims });
+      await onInsertEvidence({ evidence, claims, mode });
     } finally {
       setInserting(false);
       setConfirmationOpen(false);
@@ -44,6 +57,28 @@ export function InsertEvidenceButton({ evidence, claims, onInsertEvidence }) {
 
   return (
     <>
+      {modes.length > 1 ? (
+        <fieldset className="w-full">
+          <legend className="text-cdt-sm font-cdt-bold text-cdt-slate-900">Agregar al documento</legend>
+          <div className="flex flex-wrap gap-x-cdt-5">
+            {modes.map((option) => (
+              <label
+                key={option}
+                className="flex min-h-cdt-tap items-center gap-cdt-2 text-cdt-sm text-cdt-slate-900"
+              >
+                <input
+                  type="radio"
+                  name={groupName}
+                  className="h-4 w-4"
+                  checked={mode === option}
+                  onChange={() => setSelectedMode(option)}
+                />
+                {MODE_LABELS[option]}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+      ) : null}
       <Button variant="primary" onClick={handlePrimaryAction} loading={inserting}>
         <FileInput className="h-4 w-4" aria-hidden="true" focusable="false" />
         Insertar en el documento

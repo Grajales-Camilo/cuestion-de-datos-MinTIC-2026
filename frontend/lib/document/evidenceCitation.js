@@ -1,5 +1,7 @@
 import { redact } from "../api/redact.js";
 import { getSafeExternalUrl } from "../evidence/safeExternalUrl.js";
+import { buildChart } from "./evidenceChart.js";
+import { MAX_TABLE_ROWS } from "./evidenceSentence.js";
 
 const REQUIRED_SOURCE_FIELDS = Object.freeze([
   ["datasetId", "dataset_id"],
@@ -79,7 +81,7 @@ function readOptionalEvidenceField(evidence, field) {
   return value === undefined ? null : value;
 }
 
-function mapClaims(claims, evidenceId) {
+function mapClaims(claims, evidenceId, includeRawValue) {
   if (!Array.isArray(claims)) return [];
 
   return claims
@@ -90,6 +92,7 @@ function mapClaims(claims, evidenceId) {
       displayValue: claim.display_value ?? null,
       unit: claim.unit ?? null,
       sourceHash: claim.source_hash ?? null,
+      ...(includeRawValue && Number.isFinite(claim.raw_value) ? { rawValue: claim.raw_value } : {}),
     }));
 }
 
@@ -134,7 +137,9 @@ function validClaims(claims) {
 
   return claims.every((claim) => {
     if (!isPlainObject(claim)) return false;
-    const keys = Object.keys(claim);
+    // `rawValue` es opcional: los documentos guardados antes no lo tienen.
+    if (hasOwn(claim, "rawValue") && !Number.isFinite(claim.rawValue)) return false;
+    const keys = Object.keys(claim).filter((key) => key !== "rawValue");
     if (
       keys.length !== CLAIM_KEYS.length ||
       keys.some((key) => !CLAIM_KEYS.includes(key)) ||
@@ -241,6 +246,56 @@ export function validateEvidenceCitationAttrs(attrs) {
   return { ok: true };
 }
 
+/** La última celda de cada fila es la cifra de su claim, sin excepción: una
+ * tabla restaurada no puede mostrar un número que su cita no respalda. */
+function validTable(table, claims) {
+  if (!isPlainObject(table) || !isNonEmptyString(table.title)) return false;
+  const { columns, rows } = table;
+  return (
+    Object.keys(table).length === 3 &&
+    Array.isArray(columns) &&
+    columns.length >= 2 &&
+    columns.every(isNonEmptyString) &&
+    Array.isArray(rows) &&
+    rows.length > 0 &&
+    rows.length <= MAX_TABLE_ROWS &&
+    rows.length === claims.length &&
+    rows.every(
+      (row, index) =>
+        Array.isArray(row) &&
+        row.length === columns.length &&
+        row.every(isNonEmptyString) &&
+        row[row.length - 1] === claims[index].displayValue,
+    )
+  );
+}
+
+/** Invariantes de los nodos que llevan una cita: ficha, cifra y tabla. */
+export function validateEvidenceNode(node) {
+  if (node.type === "evidenceTable") {
+    const { table, asChart = false, ...attrs } = node.attrs ?? {};
+    const result = validateEvidenceCitationAttrs(attrs);
+    if (!result.ok) return result;
+    if (containsSensitiveData(table)) {
+      return { ok: false, code: EVIDENCE_CITATION_ERROR_CODES.SENSITIVE_DATA_DETECTED };
+    }
+    const valid =
+      validTable(table, attrs.claims) &&
+      typeof asChart === "boolean" &&
+      (!asChart || buildChart(table, attrs.claims) !== null);
+    return valid
+      ? { ok: true }
+      : { ok: false, code: EVIDENCE_CITATION_ERROR_CODES.INVALID_ATTRIBUTES };
+  }
+  const result = validateEvidenceCitationAttrs(node.attrs);
+  if (result.ok && node.type === "evidenceFigure" && node.attrs.claims.length !== 1) {
+    return { ok: false, code: EVIDENCE_CITATION_ERROR_CODES.INVALID_CLAIMS };
+  }
+  return result;
+}
+
+export const EVIDENCE_NODE_TYPES = new Set(["evidenceCitation", "evidenceFigure", "evidenceTable"]);
+
 function validateDocumentNode(node, citationIds) {
   if (!isPlainObject(node) || !isNonEmptyString(node.type)) {
     return {
@@ -249,8 +304,8 @@ function validateDocumentNode(node, citationIds) {
     };
   }
 
-  if (node.type === "evidenceCitation") {
-    const result = validateEvidenceCitationAttrs(node.attrs);
+  if (EVIDENCE_NODE_TYPES.has(node.type)) {
+    const result = validateEvidenceNode(node);
     if (!result.ok) return result;
 
     if (citationIds.has(node.attrs.citationId)) {
@@ -316,7 +371,7 @@ export function buildEvidenceCitationAttrs(payload) {
       return { ok: false, code: EVIDENCE_CITATION_ERROR_CODES.INVALID_PAYLOAD };
     }
 
-    const { runId, evidence, claims, citationId, insertedAt } = payload;
+    const { runId, evidence, claims, citationId, insertedAt, includeRawValue = false } = payload;
     const evidenceId = evidence?.evidence_id;
     const source = Object.fromEntries(
       REQUIRED_SOURCE_FIELDS.map(([attr, field]) => [
@@ -341,7 +396,7 @@ export function buildEvidenceCitationAttrs(payload) {
       qualityClassification,
       eligibilityStatus: evidence?.quality?.eligibility_status ?? null,
       warningRequired: qualityClassification === "no_recomendada",
-      claims: mapClaims(claims, evidenceId),
+      claims: mapClaims(claims, evidenceId, includeRawValue),
       insertedAt,
     };
     const validation = validateEvidenceCitationAttrs(attrs);

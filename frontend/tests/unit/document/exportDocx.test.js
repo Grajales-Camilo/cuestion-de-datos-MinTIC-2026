@@ -286,7 +286,7 @@ describe("exportDocumentToDocx — RF-101-01: las tres plantillas aprobadas", ()
     }
   });
 
-  it("las 7 secciones de MGA (título Y descripción de cada una, completas) llegan íntegras al OOXML", async () => {
+  it("las 7 secciones de MGA llegan con su título; la orientación de la plantilla no es texto del documento", async () => {
     const doc = createMgaTemplateDocument();
     // Recorre las secciones REALMENTE creadas por la factoría (no una copia
     // manual de ADR-0005 en la prueba): si la factoría cambiara alguna
@@ -302,11 +302,11 @@ describe("exportDocumentToDocx — RF-101-01: las tres plantillas aprobadas", ()
 
     for (const section of doc.sections) {
       expect(documentXml, `falta el título de la sección "${section.sectionId}"`).toContain(section.title);
-      expect(documentXml, `falta la descripción de la sección "${section.sectionId}"`).toContain(section.description);
+      expect(documentXml).not.toContain(section.description);
     }
   });
 
-  it("las 5 secciones de plan de desarrollo (título Y descripción de cada una, completas) llegan íntegras al OOXML", async () => {
+  it("las 5 secciones de plan de desarrollo llegan con su título; la orientación de la plantilla no es texto del documento", async () => {
     const doc = createPlanDeDesarrolloTemplateDocument();
     expect(doc.sections).toHaveLength(5);
 
@@ -318,7 +318,7 @@ describe("exportDocumentToDocx — RF-101-01: las tres plantillas aprobadas", ()
 
     for (const section of doc.sections) {
       expect(documentXml, `falta el título de la sección "${section.sectionId}"`).toContain(section.title);
-      expect(documentXml, `falta la descripción de la sección "${section.sectionId}"`).toContain(section.description);
+      expect(documentXml).not.toContain(section.description);
     }
   });
 });
@@ -394,7 +394,7 @@ describe("exportDocumentToDocx — mapeo mínimo de contenido (F6-02A, prueba 3)
 
     expect(documentXml).toContain("Título del documento de prueba");
     expect(documentXml).toContain("Título de sección");
-    expect(documentXml).toContain("Descripción de sección");
+    expect(documentXml).not.toContain("Descripción de sección");
     expect(documentXml).toContain("Encabezado H2");
     expect(documentXml).toContain("Encabezado H3");
     expect(documentXml).toContain("Encabezado H4");
@@ -466,7 +466,7 @@ describe("exportDocumentToDocx — EvidenceCitation y notas al pie (F6-02A, prue
     expect(footnotesXml).toContain(fixture.answer.evidence[0].citation.dataset_name);
   });
 
-  it("5) los seis campos obligatorios de RF-103 aparecen completos y SIN MODIFICACIÓN en la nota al pie", async () => {
+  it("5) los seis campos obligatorios de RF-103 aparecen completos y SIN MODIFICACIÓN en el anexo", async () => {
     const editor = createEditor({ type: "doc", content: [{ type: "paragraph" }] });
     editor.commands.insertEvidenceCitation(realFixturePayload());
     const doc = documentWithSections([{ sectionId: "s1", title: "Evidencia", content: editor.getJSON() }]);
@@ -476,14 +476,21 @@ describe("exportDocumentToDocx — EvidenceCitation y notas al pie (F6-02A, prue
 
     const zip = await unzipBlob(result.blob);
     const footnotesXml = xmlUnescape(await xmlPart(zip, "word/footnotes.xml"));
+    const documentXml = xmlUnescape(await xmlPart(zip, "word/document.xml"));
     const citation = fixture.answer.evidence[0].citation;
 
-    expect(footnotesXml).toContain(citation.dataset_id);
-    expect(footnotesXml).toContain(citation.dataset_name);
+    expect(documentXml).toContain(citation.dataset_id);
+    expect(documentXml).toContain(citation.dataset_name);
+    expect(documentXml).toContain(citation.publisher);
+    expect(documentXml).toContain(citation.soql_query);
+    expect(documentXml).toContain(citation.executed_at);
+    const documentRels = xmlUnescape(await xmlPart(zip, "word/_rels/document.xml.rels"));
+    expect(documentRels).toContain(citation.source_url);
+    // La nota es breve: fuente, conjunto de datos y fechas, sin la consulta.
     expect(footnotesXml).toContain(citation.publisher);
-    expect(footnotesXml).toContain(citation.soql_query);
-    expect(footnotesXml).toContain(citation.executed_at);
-    expect(footnotesXml).toContain(citation.source_url);
+    expect(footnotesXml).toContain(citation.dataset_id);
+    expect(footnotesXml).toContain("Anexo A");
+    expect(footnotesXml).not.toContain(citation.soql_query);
   });
 
   it("6) warningRequired:true permanece visible en el cuerpo y en la nota al pie", async () => {
@@ -585,13 +592,13 @@ describe("exportDocumentToDocx — label ausente nunca se inventa (F6-02A-R1, Ar
     expect(documentXml).toContain("3,2");
     expect(documentXml).toContain("%");
 
-    // Trazabilidad completa preservada en la nota al pie pese a la ausencia
-    // de label: los 6 campos RF-103 siguen presentes.
-    expect(footnotesXml).toContain("null-label-1234");
-    expect(footnotesXml).toContain("Dataset sintético etiqueta ausente");
-    expect(footnotesXml).toContain("Entidad pública sintética");
-    expect(footnotesXml).toContain("SELECT metric_sum_1 AS metric_sum_1");
-    expect(footnotesXml).toContain("2026-07-30T00:00:00Z");
+    // Trazabilidad completa preservada en el anexo pese a la ausencia de
+    // label: los 6 campos RF-103 siguen presentes.
+    expect(documentXml).toContain("null-label-1234");
+    expect(documentXml).toContain("Dataset sintético etiqueta ausente");
+    expect(documentXml).toContain("Entidad pública sintética");
+    expect(documentXml).toContain("SELECT metric_sum_1 AS metric_sum_1");
+    expect(documentXml).toContain("2026-07-30T00:00:00Z");
   });
 
   it("una label VÁLIDA se conserva exactamente en el cuerpo (fixture real, label 'Nueca')", async () => {

@@ -1,15 +1,12 @@
 import { NodeViewWrapper } from "@tiptap/react";
 import {
   AlertTriangle,
-  CalendarClock,
   CheckCircle2,
   Database,
-  ExternalLink,
   FileQuestion,
-  Landmark,
   ShieldCheck,
 } from "lucide-react";
-import { getSafeExternalUrl } from "../../../lib/evidence/safeExternalUrl";
+import { EvidenceSourceDetails, NotRecommendedNotice } from "./EvidenceSourceDetails";
 
 const QUALITY_LABELS = Object.freeze({
   alta: "Calidad alta",
@@ -37,41 +34,6 @@ const QUALITY_PRESENTATION = Object.freeze({
   },
 });
 
-function formatDateTime(value) {
-  if (typeof value !== "string" || value.trim() === "") return "No disponible";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "No disponible";
-  return new Intl.DateTimeFormat("es-CO", {
-    dateStyle: "medium",
-    timeStyle: "short",
-  }).format(date);
-}
-
-function cutoffLabel(attrs) {
-  if (attrs.dataCutoffBasis === "data_updated_at_fallback") {
-    return {
-      label: "Actualización del portal",
-      value: formatDateTime(attrs.dataUpdatedAt ?? attrs.dataCutoffAt),
-    };
-  }
-  if (attrs.dataCutoffAt) {
-    return { label: "Corte disponible", value: formatDateTime(attrs.dataCutoffAt) };
-  }
-  return { label: "Actualización disponible", value: formatDateTime(attrs.dataUpdatedAt) };
-}
-
-function MetadataRow({ icon: Icon, label, children }) {
-  return (
-    <div className="grid min-w-0 gap-cdt-1 sm:grid-cols-[10rem_minmax(0,1fr)] sm:gap-cdt-3">
-      <dt className="flex items-start gap-cdt-2 text-cdt-xs font-cdt-bold text-cdt-slate-600">
-        <Icon className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" focusable="false" />
-        {label}
-      </dt>
-      <dd className="min-w-0 break-words text-cdt-sm text-cdt-slate-900">{children}</dd>
-    </div>
-  );
-}
-
 /**
  * Vista React del nodo atómico `evidenceCitation` (T-504, RF-103/RF-404).
  * Renderiza solo la lista blanca persistida por F5-01. Nunca refleja el
@@ -79,9 +41,7 @@ function MetadataRow({ icon: Icon, label, children }) {
  */
 export function EvidenceCitationNodeView({ node, selected }) {
   const attrs = node.attrs ?? {};
-  const safeSourceUrl = getSafeExternalUrl(attrs.sourceUrl);
   const claims = Array.isArray(attrs.claims) ? attrs.claims : [];
-  const cutoff = cutoffLabel(attrs);
   // La clasificación persistida basta para mostrar la advertencia. El
   // validador contractual exige además `warningRequired: true`, pero la vista
   // falla hacia el lado seguro incluso si recibe un nodo aislado mal formado.
@@ -128,32 +88,12 @@ export function EvidenceCitationNodeView({ node, selected }) {
           </span>
         </div>
 
-        {isNotRecommended ? (
-          <p className="flex items-start gap-cdt-2 rounded-cdt-md bg-cdt-white p-cdt-3 text-cdt-sm font-cdt-bold text-cdt-warning">
-            <AlertTriangle className="mt-0.5 h-5 w-5 shrink-0" aria-hidden="true" focusable="false" />
-            Evidencia no recomendada: úsala con cautela.
-          </p>
-        ) : null}
-
-        <dl className="flex min-w-0 flex-col gap-cdt-3">
-          <MetadataRow icon={Landmark} label="Entidad publicadora">
-            {attrs.publisher ?? "No disponible"}
-          </MetadataRow>
-          <MetadataRow icon={FileQuestion} label="Consulta de origen">
-            <span className="whitespace-pre-wrap break-all">{attrs.soqlQuery ?? "No disponible"}</span>
-          </MetadataRow>
-          <MetadataRow icon={CalendarClock} label="Fecha de consulta">
-            {formatDateTime(attrs.executedAt)}
-          </MetadataRow>
-          <MetadataRow icon={CalendarClock} label={cutoff.label}>
-            {cutoff.value}
-          </MetadataRow>
-        </dl>
+        {isNotRecommended ? <NotRecommendedNotice /> : null}
 
         <div className="min-w-0">
           <h3 className="flex items-center gap-cdt-2 text-cdt-sm font-cdt-bold text-cdt-blue-900">
             <CheckCircle2 className="h-4 w-4 shrink-0" aria-hidden="true" focusable="false" />
-            Claims asociados
+            Cifras
           </h3>
           {claims.length > 0 ? (
             <ul className="mt-cdt-2 flex min-w-0 flex-col gap-cdt-2">
@@ -169,21 +109,11 @@ export function EvidenceCitationNodeView({ node, selected }) {
               ))}
             </ul>
           ) : (
-            <p className="mt-cdt-2 text-cdt-sm text-cdt-slate-600">No hay claims asociados.</p>
+            <p className="mt-cdt-2 text-cdt-sm text-cdt-slate-600">No hay cifras asociadas.</p>
           )}
         </div>
 
-        {safeSourceUrl ? (
-          <a
-            href={safeSourceUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex min-h-cdt-tap w-fit max-w-full items-center gap-cdt-2 break-words text-cdt-sm font-cdt-bold text-cdt-blue-700 underline underline-offset-4"
-          >
-            Abrir fuente original
-            <ExternalLink className="h-4 w-4 shrink-0" aria-hidden="true" focusable="false" />
-          </a>
-        ) : null}
+        <EvidenceSourceDetails attrs={attrs} />
       </div>
     </NodeViewWrapper>
   );

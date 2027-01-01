@@ -302,6 +302,31 @@ porque sigue siendo útil y verificable, RF-211):
   (JSONB), sin tocar la tabla relacional `quantitative_claims`
   (`data-model.md`).
 
+### 4d. Redacción de una cifra para el documento (RF-103, RF-208)
+
+Campo opcional y aditivo de `claims[]`: `presentation: ClaimPresentation | null`.
+
+```json
+"presentation": {
+  "lead": "Entre 2018 y 2022, el promedio de «Tasa de deserción intra - anual del sector oficial» en Antioquia fue de ",
+  "indicator": "Tasa de deserción intra - anual del sector oficial (promedio)",
+  "conditions": [
+    {"label": "Departamento", "value": "Antioquia"},
+    {"label": "Periodo", "value": "2018 a 2022"}
+  ]
+}
+```
+
+- La frase completa es `lead` + `display_value` + `.`. La cifra del resultado
+  nunca va dentro de `lead`; los años que aparecen ahí son condiciones
+  literales de la consulta ejecutada, no resultados.
+- Lo construye un módulo determinista desde el plan validado y los metadatos
+  que publica la fuente. El LLM no interviene.
+- Es `null` si alguna condición de la consulta no se puede redactar sin
+  ambigüedad. El cliente no completa la frase ni la reconstruye desde el SoQL.
+- Un histórico sin el campo equivale a `null`. No entra en `source_hash` ni
+  requiere migración.
+
 ## 5. Objeto `Evidencia`
 ```json
 {

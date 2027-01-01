@@ -3,6 +3,7 @@ import StarterKit from "@tiptap/starter-kit";
 import Superscript from "@tiptap/extension-superscript";
 import TextAlign from "@tiptap/extension-text-align";
 import { EvidenceCitationNodeBase } from "./evidenceCitationNode.js";
+import { EvidenceFigureNodeBase, EvidenceTableNodeBase } from "./evidenceTextNodes.js";
 import { ManualEntryNodeBase } from "./manualEntryNode.js";
 import { getSafeImportedLink } from "./safeImportedLink.js";
 
@@ -130,6 +131,8 @@ export function createDocumentEditorExtensions(evidenceCitationOptions = {}) {
   return [
     ...createBaseDocumentExtensions(),
     EvidenceCitationNodeBase.configure(evidenceCitationOptions),
+    EvidenceFigureNodeBase,
+    EvidenceTableNodeBase,
     ManualEntryNodeBase,
   ];
 }
