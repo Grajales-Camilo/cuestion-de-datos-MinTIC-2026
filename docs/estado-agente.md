@@ -10,7 +10,7 @@ fusione, mida o despliegue algo, y separa lo comprobado de lo supuesto.
 
 | Qué | Estado |
 |---|---|
-| Rama de trabajo | `v2`, con los PR 38 a 45 fusionados |
+| Rama de trabajo | `v2`, con los PR 38 a 51 fusionados |
 | Modelo | `gemini-3.5-flash-lite`, elegido por Juan Camilo por costo |
 | Staging | Render, rama `v2`, despliegue manual tras cada fusión. Commit activo: `94b651c` (PR 45), con una consulta real correcta. Vuelta atrás: `943a128`. Es lo que ven los visitantes: www.cuestiondedatos.com enlaza a preview.cuestiondedatos.com |
 | Producción | Sin cambios. T-702 depende de T-701 y T-617 |
@@ -54,8 +54,10 @@ contara el promedio de las tres. Fabricaciones y cifras huérfanas: 0. Peor p95:
   de contar suspensiones, sin aviso. Con las mismas propuestas del modelo, el
   código del PR 45 y el de cierre dan el mismo resultado en 029 y 040.
 - Smoke de 10 (`8ac29c64`): FAIL con `golden-v1`, porque 002 y 005 esperan cifras
-  que la fuente ya actualizó. Juan Camilo decidió juzgarlo con `golden-v3`, que
-  cumple (7/8 y 2/2).
+  que la fuente ya actualizó. Juan Camilo decidió juzgarlo con `golden-v3`: las
+  respuestas a las preguntas de `golden-v1`, con las referencias de `golden-v3`,
+  cumplen (7/8 y 2/2). Con las preguntas de `golden-v3`, 005, uno de los casos
+  sólidos, falla en las tres corridas completas.
 - `golden-v1` (`beb62caf`): FAIL, 19/40 y 10/10. El caso 017 quedó falseado porque
   el equipo se suspendió. De los otros 20, 2 son referencias viejas, 9 respuestas
   respaldadas por la fuente pero distintas de la esperada y 9 fallos del agente.

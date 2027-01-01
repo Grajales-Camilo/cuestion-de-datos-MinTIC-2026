@@ -242,6 +242,8 @@ class WorkerInstance(Base):
     heartbeat_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     lease_expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     status: Mapped[str] = mapped_column(Text, nullable=False)
+    deployment_version: Mapped[str | None] = mapped_column(Text)
+    agent_runtime: Mapped[str | None] = mapped_column(Text)
 
 
 class AgentRun(Base):

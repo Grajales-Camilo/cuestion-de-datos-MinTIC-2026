@@ -20,8 +20,17 @@ from app.db.models import AgentRun, WorkerInstance
 from app.schemas import ErrorDetail, ErrorEnvelope
 
 
-async def register_worker_instance(engine: AsyncEngine, ttl_s: int) -> str:
-    """Crea una instancia nueva con lease activa. Devuelve su `worker_instance_id`."""
+async def register_worker_instance(
+    engine: AsyncEngine,
+    ttl_s: int,
+    *,
+    deployment_version: str | None = None,
+    agent_runtime: str | None = None,
+) -> str:
+    """Crea una instancia nueva con lease activa. Devuelve su `worker_instance_id`.
+
+    La versión y el runtime permiten separar cohortes por despliegue (T-703).
+    """
 
     worker_instance_id = str(uuid.uuid4())
     now = datetime.now(UTC)
@@ -34,6 +43,8 @@ async def register_worker_instance(engine: AsyncEngine, ttl_s: int) -> str:
                 heartbeat_at=now,
                 lease_expires_at=now + timedelta(seconds=ttl_s),
                 status="active",
+                deployment_version=deployment_version,
+                agent_runtime=agent_runtime,
             )
         )
     return worker_instance_id

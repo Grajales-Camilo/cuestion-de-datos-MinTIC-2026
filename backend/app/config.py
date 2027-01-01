@@ -2,7 +2,7 @@ from functools import lru_cache
 from typing import Annotated, Literal
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
-from pydantic import AnyUrl, Field, SecretStr, field_validator, model_validator
+from pydantic import AliasChoices, AnyUrl, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 PostgresScheme = Literal["postgresql", "postgres"]
@@ -60,6 +60,11 @@ class Settings(BaseSettings):
     max_concurrent_runs: Annotated[int, Field(gt=0)] = Field(default=3, alias="MAX_CONCURRENT_RUNS")
     cors_allowed_origins: str = Field(default="http://localhost:3000", alias="CORS_ALLOWED_ORIGINS")
     admin_token: SecretStr | None = Field(default=None, alias="ADMIN_TOKEN")
+    # T-703: identifica el despliegue. Render publica el commit en RENDER_GIT_COMMIT.
+    deployment_version: str | None = Field(
+        default=None,
+        validation_alias=AliasChoices("DEPLOYMENT_VERSION", "RENDER_GIT_COMMIT"),
+    )
     eval_mode: bool = Field(default=False, alias="EVAL_MODE")
 
     @field_validator("embedding_model", mode="before")
@@ -68,6 +73,11 @@ class Settings(BaseSettings):
         if value is None or value == "":
             return None
         return str(value)
+
+    @field_validator("deployment_version", mode="before")
+    @classmethod
+    def empty_deployment_version_is_unknown(cls, value: object) -> str | None:
+        return str(value).strip() or None if value is not None else None
 
     @field_validator("cors_allowed_origins", mode="before")
     @classmethod
