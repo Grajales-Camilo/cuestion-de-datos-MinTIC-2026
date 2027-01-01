@@ -30,6 +30,7 @@ from app.agent.llm_contracts import (
     materialize_query_plan,
     normalize_distinct_count,
     normalize_explicit_date_filter,
+    normalize_metric_operation,
     normalize_missing_entity_filter,
     normalize_omitted_sort_direction,
     normalize_temporal_literals,
@@ -715,3 +716,27 @@ def test_source_warning_says_when_the_year_is_not_confirmed(soql, noted) -> None
         rejection_reason="CLAIMS_REJECTED",
     )
     assert ("no permite confirmar" in warning["message_user"]) is noted
+
+
+@pytest.mark.parametrize("label", ["max", "sum"])
+@pytest.mark.parametrize(("grouped", "expected"), [((0,), "sum"), ((), "max")])
+def test_the_largest_total_is_a_ranked_sum(label, grouped, expected) -> None:
+    """La intención dice `max`; agrupar y sumar es la lectura que propone el plan."""
+
+    selection = normalize_metric_operation(
+        EnumeratedPlanSelection(
+            dataset_index=0,
+            operation=label,
+            dimension_column_indexes=grouped,
+            metrics=(MetricChoice(operation="sum", column_index=0),),
+        )
+    )
+    question = "¿Qué puerto sumó más toneladas?"
+    resolved = resolve_planned_operation(
+        IntentExtraction(topic=question, operation="max"),
+        selection,
+        question=question,
+        context=DATED_CONTEXT,
+    )
+    assert selection.operation == "sum"
+    assert resolved.operation == expected

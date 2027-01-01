@@ -42,6 +42,7 @@ from app.agent.llm_contracts import (
     normalize_intent_for_observed_schema,
     normalize_lookup_output_columns,
     normalize_lookup_total_column,
+    normalize_metric_operation,
     normalize_missing_entity_filter,
     normalize_omitted_sort_direction,
     normalize_ranked_aggregate,
@@ -641,7 +642,12 @@ async def run_deterministic_agent(
                 requested_tokens=requested_tokens,
                 accepted_candidate_index=current,
                 column_names=(
-                    tuple(item.field_name for item in (*validated.dimensions, *validated.metrics))
+                    tuple(
+                        item.field_name
+                        for item in (*validated.dimensions, *validated.metrics)
+                        # `count(*)` no lee ninguna columna.
+                        if item.field_name is not None
+                    )
                     if validated is not None
                     else ()
                 ),
@@ -835,6 +841,7 @@ async def run_deterministic_agent(
                 validation_error,
             )
             llm_calls += 1
+            selection = normalize_metric_operation(selection)
             intent = resolve_planned_operation(
                 candidate_intent,
                 selection,
