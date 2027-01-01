@@ -571,6 +571,7 @@ def build_real_runtime_dependencies(
                 dataset_eligibility_reasons=metadata.eligibility_reasons,
                 data_updated_at=metadata.data_updated_at,
                 official_publisher_id=metadata.official_publisher_id,
+                column_texts=metadata.column_texts,
             ),
             textual_facts_enabled=settings.deterministic_textual_facts_enabled,
             is_cancelled=is_cancelled,

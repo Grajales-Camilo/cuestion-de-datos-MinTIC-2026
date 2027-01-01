@@ -2,13 +2,15 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import { FileDown } from "lucide-react";
 import { Button } from "../ui/Button";
 import { LiveRegion } from "../ui/LiveRegion";
+import { ExportDocumentDialog } from "./ExportDocumentDialog";
 import { EXPORT_DOCX_ERROR_CODES } from "../../lib/document/exportDocxErrorCodes";
 
 /**
- * Acción directa "Exportar en Word (.docx)" (F6-02B, RF-102/RF-103). Un solo
+ * "Exportar en Word (.docx)" (F6-02B, RF-102/RF-103): abre el diálogo de
+ * preparación (título, resumen, lo que falta) y desde allí descarga. Un solo
  * formato existe hoy — no hay dropdown ni menú con una opción disfrazada de
  * varias. Carga `exportDocx.js` (y `docx`, ~500 KB) con `import()` dinámico
- * SOLO al pulsar el botón: importar este archivo NUNCA debe arrastrar esa
+ * SOLO al pulsar "Descargar Word": importar este archivo NUNCA debe arrastrar esa
  * carga — por eso los mensajes de error se traducen desde
  * `exportDocxErrorCodes.js` (módulo liviano, sin `docx`), no desde
  * `exportDocx.js`.
@@ -50,8 +52,12 @@ function triggerDocxDownload(blob, filename) {
  * `import()` dinámico y el manejo de errores — un solo camino de
  * exportación, dos formas de llegar a él.
  */
-export const ExportDocumentButton = forwardRef(function ExportDocumentButton({ documentModel }, ref) {
+export const ExportDocumentButton = forwardRef(function ExportDocumentButton(
+  { documentModel, onDetailsChange },
+  ref,
+) {
   const [state, setState] = useState({ status: STATUS.IDLE, errorCode: null });
+  const [open, setOpen] = useState(false);
   // Guarda INMEDIATA (además de `disabled` vía `loading`): un segundo clic
   // en el mismo tick, antes de que React aplique el nuevo render, no debe
   // iniciar una segunda operación.
@@ -72,35 +78,37 @@ export const ExportDocumentButton = forwardRef(function ExportDocumentButton({ d
     };
   }, []);
 
-  const handleExport = useCallback(async () => {
+  const closeDialog = useCallback(() => setOpen(false), []);
+
+  const handleExport = useCallback(async (details, options) => {
     if (isExportingRef.current) return;
     isExportingRef.current = true;
     setState({ status: STATUS.EXPORTING, errorCode: null });
+    onDetailsChange?.(details);
 
     try {
       const exportModule = await import("../../lib/document/exportDocx.js");
       if (!mountedRef.current) return;
 
-      const result = await exportModule.exportDocumentToDocx(documentModel);
+      const result = await exportModule.exportDocumentToDocx({ ...documentModel, ...details }, options);
       if (!mountedRef.current) return;
 
       if (result.ok) {
         triggerDocxDownload(result.blob, result.filename);
         setState({ status: STATUS.SUCCESS, errorCode: null });
+        setOpen(false);
       } else {
         setState({ status: STATUS.ERROR, errorCode: result.code });
-        buttonRef.current?.focus();
       }
     } catch {
       // `import()` rechazado (red/chunk) u otro fallo inesperado: mismo
       // mensaje genérico que un `GENERATION_FAILED`, nunca el error nativo.
       if (!mountedRef.current) return;
       setState({ status: STATUS.ERROR, errorCode: null });
-      buttonRef.current?.focus();
     } finally {
       isExportingRef.current = false;
     }
-  }, [documentModel]);
+  }, [documentModel, onDetailsChange]);
 
   const isExporting = state.status === STATUS.EXPORTING;
   const announcement = state.status === STATUS.SUCCESS ? "Documento descargado." : "";
@@ -109,15 +117,28 @@ export const ExportDocumentButton = forwardRef(function ExportDocumentButton({ d
 
   return (
     <div className="flex flex-col items-start gap-cdt-2">
-      <Button ref={buttonRef} type="button" variant="secondary" loading={isExporting} onClick={handleExport}>
+      <Button
+        ref={buttonRef}
+        type="button"
+        variant="secondary"
+        aria-haspopup="dialog"
+        onClick={() => {
+          setState((current) => (isExportingRef.current ? current : { status: STATUS.IDLE, errorCode: null }));
+          setOpen(true);
+        }}
+      >
         <FileDown className="h-4 w-4" aria-hidden="true" focusable="false" />
-        {isExporting ? "Preparando documento…" : "Exportar en Word (.docx)"}
+        Exportar en Word (.docx)
       </Button>
       <LiveRegion message={announcement} />
-      {errorMessage ? (
-        <p role="alert" className="text-cdt-xs text-cdt-error">
-          {errorMessage}
-        </p>
+      {open ? (
+        <ExportDocumentDialog
+          documentModel={documentModel}
+          exporting={isExporting}
+          errorMessage={errorMessage}
+          onClose={closeDialog}
+          onDownload={handleExport}
+        />
       ) : null}
     </div>
   );

@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { Card, CardHeader, CardBody, CardFooter } from "../ui/Card";
 import { QualityBadge } from "./QualityBadge";
 import { EvidenceNarrative } from "./EvidenceNarrative";
@@ -10,7 +11,9 @@ import { CitationBlock } from "./CitationBlock";
 import { DownloadCsvButton } from "./DownloadCsvButton";
 import { CopyCitationButton } from "./CopyCitationButton";
 import { InsertEvidenceButton } from "./InsertEvidenceButton";
-import { buildQualityViewModel, isEligibleEvidence } from "../../lib/evidence";
+import { Disclosure } from "../ui/Disclosure";
+import { buildSentences } from "../../lib/document/evidenceSentence.js";
+import { buildQualityViewModel, describeCutoff, isEligibleEvidence } from "../../lib/evidence";
 
 function claimsForEvidence(claims, evidenceId) {
   if (!Array.isArray(claims) || !evidenceId) return [];
@@ -38,6 +41,9 @@ function warningsForEvidence(warnings, claimIds, evidenceId) {
  * evidencia válida O sin elegibilidad confirmada (`isEligibleEvidence`,
  * fail-closed, F4-02-R1), no renderiza nada (nunca una tarjeta vacía, nunca
  * dataset/filas/claims/cita bloqueados en el DOM).
+ *
+ * Si el backend envió la frase redactada (`claims[].presentation`), la frase
+ * encabeza la tarjeta y el detalle técnico queda en "Ver cómo se obtuvo".
  */
 export function EvidenceCard({ evidence, claims, presentationWarnings, onInsertEvidence }) {
   if (!evidence || typeof evidence !== "object") return null;
@@ -47,6 +53,7 @@ export function EvidenceCard({ evidence, claims, presentationWarnings, onInsertE
   const ownClaimIds = new Set(ownClaims.map((claim) => claim?.claim_id).filter(Boolean));
   const ownWarnings = warningsForEvidence(presentationWarnings, ownClaimIds, evidence.evidence_id);
   const viewModel = buildQualityViewModel(evidence);
+  const sentences = buildSentences(ownClaims, evidence.evidence_id);
 
   return (
     <Card
@@ -55,8 +62,8 @@ export function EvidenceCard({ evidence, claims, presentationWarnings, onInsertE
       className="flex flex-col"
     >
       <CardHeader className="flex flex-wrap items-center justify-between gap-cdt-2">
-        <div className="flex flex-col">
-          <span className="text-cdt-base font-cdt-bold text-cdt-slate-900">
+        <div className="flex min-w-0 flex-col">
+          <span className="break-words text-cdt-base font-cdt-bold text-cdt-slate-900">
             {evidence.dataset_name ?? "Dataset sin nombre"}
           </span>
           <span className="text-cdt-xs text-cdt-slate-600">{evidence.publisher ?? "Publicador no disponible"}</span>
@@ -64,13 +71,40 @@ export function EvidenceCard({ evidence, claims, presentationWarnings, onInsertE
         <QualityBadge classification={viewModel.classification} />
       </CardHeader>
       <CardBody className="flex flex-col gap-cdt-4">
-        <EvidenceNarrative narrative={evidence.narrative} claims={ownClaims} />
-        <ClaimList claims={ownClaims} />
-        <PresentationWarnings warnings={ownWarnings} />
-        <EvidenceTable evidence={evidence} claims={ownClaims} />
-        <EvidenceChart evidence={evidence} claims={ownClaims} />
-        <QualityDetails evidence={evidence} />
-        <CitationBlock evidence={evidence} />
+        {sentences.length > 0 ? (
+          <>
+            <p className="break-words text-cdt-base text-cdt-slate-900">
+              {sentences.map(({ claim, lead, value }, index) => (
+                <Fragment key={claim.claim_id ?? index}>
+                  {index > 0 ? " " : ""}
+                  {lead}
+                  <strong className="font-cdt-bold text-cdt-blue-900">{value}</strong>.
+                </Fragment>
+              ))}
+            </p>
+            <PresentationWarnings warnings={ownWarnings} />
+            <EvidenceChart evidence={evidence} claims={ownClaims} />
+            <p className="text-cdt-xs text-cdt-slate-600">{describeCutoff(evidence)}</p>
+            <Disclosure summary="Ver cómo se obtuvo">
+              <div className="mt-cdt-2 flex flex-col gap-cdt-4">
+                <ClaimList claims={ownClaims} />
+                <EvidenceTable evidence={evidence} claims={ownClaims} />
+                <QualityDetails evidence={evidence} />
+                <CitationBlock evidence={evidence} />
+              </div>
+            </Disclosure>
+          </>
+        ) : (
+          <>
+            <EvidenceNarrative narrative={evidence.narrative} claims={ownClaims} />
+            <ClaimList claims={ownClaims} />
+            <PresentationWarnings warnings={ownWarnings} />
+            <EvidenceTable evidence={evidence} claims={ownClaims} />
+            <EvidenceChart evidence={evidence} claims={ownClaims} />
+            <QualityDetails evidence={evidence} />
+            <CitationBlock evidence={evidence} />
+          </>
+        )}
       </CardBody>
       <CardFooter className="flex flex-wrap gap-cdt-2">
         <InsertEvidenceButton

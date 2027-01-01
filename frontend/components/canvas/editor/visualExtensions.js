@@ -1,5 +1,6 @@
 import { createBaseDocumentExtensions } from "../../../lib/document/schema.js";
 import { EvidenceCitationNode } from "./extensions/EvidenceCitationNode.js";
+import { EvidenceFigureNode, EvidenceTableNode } from "./extensions/EvidenceTextNodes.js";
 import { ManualEntryNode } from "./extensions/ManualEntryNode.js";
 
 /**
@@ -13,6 +14,8 @@ export function createVisualDocumentEditorExtensions(evidenceCitationOptions = {
   return [
     ...createBaseDocumentExtensions(),
     EvidenceCitationNode.configure(evidenceCitationOptions),
+    EvidenceFigureNode,
+    EvidenceTableNode,
     ManualEntryNode,
   ];
 }

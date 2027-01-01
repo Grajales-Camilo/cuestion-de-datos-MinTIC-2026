@@ -115,6 +115,7 @@ test.describe("/app — DOCX-IMPORT-01 local y controlado", () => {
     const downloadPromise = page.waitForEvent("download");
     await page.getByRole("menuitem", { name: "Archivo" }).click();
     await page.getByRole("menuitem", { name: "Descargar (.docx)" }).click();
+    await page.getByRole("button", { name: "Descargar Word" }).click();
     const download = await downloadPromise;
     expect(download.suggestedFilename()).toBe("informe-sintetico.docx");
     const outputPath = testInfo.outputPath(download.suggestedFilename());

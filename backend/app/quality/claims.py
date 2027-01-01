@@ -70,8 +70,12 @@ import re
 from collections.abc import Iterable, Sequence
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal, DecimalException
+from typing import TYPE_CHECKING
 
 from app.quality.claim_labels import LabelStatus, derive_claim_label, is_year_field_name
+
+if TYPE_CHECKING:
+    from app.quality.claim_presentation import ClaimPresentation
 
 #: v2.0.0 (T-617C-R1, RF-212): la identidad de columnas embebida en el hash
 #: pasa de alias de ejecución (`dim_N`/`metric_N`) a nombre de columna fuente
@@ -105,6 +109,8 @@ class ClaimSpec:
     #: dado, ese alias se usa tal cual como nombre público (compatibilidad
     #: retroactiva con specs que ya declaran nombres reales directamente).
     column_field_names: dict[str, str] = field(default_factory=dict)
+    #: Redacción determinista (`claim_presentation.py`); no entra en el hash.
+    presentation: ClaimPresentation | None = None
 
 
 @dataclass(frozen=True)
@@ -138,6 +144,7 @@ class BuiltClaim:
     #: `None` si `label_status="ambiguous"`.
     label: str | None = None
     label_status: LabelStatus = "ambiguous"
+    presentation: ClaimPresentation | None = None
 
 
 @dataclass(frozen=True)
@@ -450,6 +457,7 @@ def _build_one_claim(evidence: EvidenceContext, spec: ClaimSpec) -> BuiltClaim:
         public_columns=public_columns,
         label=label,
         label_status=label_status,
+        presentation=spec.presentation,
     )
 
 

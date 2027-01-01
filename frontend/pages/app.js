@@ -22,6 +22,7 @@ import { Button } from "../components/ui/Button";
 import {
   DocumentSections,
   DocumentPersistenceStatus,
+  DocumentTitleField,
   ExportDocumentButton,
   TemplatePicker,
   DocumentMenuBar,
@@ -227,6 +228,11 @@ export default function AppPage() {
         section.sectionId === sectionId ? { ...section, content: json } : section
       ),
     }));
+  }, []);
+
+  // Título y resumen ejecutivo: los usa el Word y se guardan con el documento.
+  const handleDetailsChange = useCallback((details) => {
+    setDocumentModel((previous) => (previous === null ? previous : { ...previous, ...details }));
   }, []);
 
   // Ruta compartida por la pregunta libre (RF-104 preexistente, sección de
@@ -532,9 +538,19 @@ export default function AppPage() {
                   <FileUp className="h-4 w-4" aria-hidden="true" focusable="false" />
                   Importar documento (.docx)
                 </Button>
-                <ExportDocumentButton ref={exportButtonRef} documentModel={documentModel} />
+                <ExportDocumentButton
+                  ref={exportButtonRef}
+                  documentModel={documentModel}
+                  onDetailsChange={handleDetailsChange}
+                />
               </div>
             </div>
+
+            <DocumentTitleField
+              key={`title-${documentGeneration}`}
+              title={documentModel.title}
+              onChange={(title) => handleDetailsChange({ title })}
+            />
 
             <DocumentSections
               key={documentGeneration}

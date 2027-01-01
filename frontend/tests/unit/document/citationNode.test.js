@@ -222,6 +222,8 @@ describe("EvidenceCitationNode (T-504, RF-103)", () => {
         "bulletList",
         "doc",
         "evidenceCitation",
+        "evidenceFigure",
+        "evidenceTable",
         "heading",
         "listItem",
         "manualEntry",

@@ -166,6 +166,12 @@ test.describe("/app — F6-02B exportación DOCX real (RF-102/RF-103, ESC-08)", 
     await tabUntil(page, (el) => el.text.includes("Exportar en Word"), "botón Exportar en Word (.docx)");
     await expect(exportButton).toBeFocused();
 
+    await page.keyboard.press("Enter");
+    const dialog = page.getByRole("dialog", { name: "Preparar el documento para Word" });
+    await expect(dialog.getByLabel("Título")).toBeFocused();
+    const dialogAxe = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag22aa"]).analyze();
+    expect(dialogAxe.violations, JSON.stringify(dialogAxe.violations, null, 2)).toEqual([]);
+
     const downloadPromise = page.waitForEvent("download");
     await page.keyboard.press("Enter");
     const download = await downloadPromise;
@@ -197,9 +203,10 @@ test.describe("/app — F6-02B exportación DOCX real (RF-102/RF-103, ESC-08)", 
 
     // Campos RF-103 del fixture real, y referencia+nota asociadas.
     expect(footnotesXml).toContain(CITATION.dataset_id);
-    expect(footnotesXml).toContain(CITATION.dataset_name);
     expect(footnotesXml).toContain(CITATION.publisher);
-    expect(footnotesXml).toContain(CITATION.executed_at);
+    // La cita completa va en el anexo.
+    expect(documentXml).toContain(CITATION.dataset_name);
+    expect(documentXml).toContain(CITATION.executed_at);
     const footnoteRefIds = [...documentXml.matchAll(/<w:footnoteReference[^>]*w:id="(-?\d+)"/g)]
       .map((m) => m[1])
       .filter((id) => Number(id) > 0);
@@ -230,6 +237,7 @@ test.describe("/app — F6-02B exportación DOCX real (RF-102/RF-103, ESC-08)", 
     const exportButton = page.getByRole("button", { name: "Exportar en Word (.docx)" });
     const downloadPromise = page.waitForEvent("download");
     await exportButton.click();
+    await page.getByRole("button", { name: "Descargar Word" }).click();
     const download = await downloadPromise;
 
     const outputPath = testInfo.outputPath(download.suggestedFilename());
@@ -296,6 +304,7 @@ test.describe("/app — F6-02B exportación DOCX real (RF-102/RF-103, ESC-08)", 
 
     const exportButton = page.getByRole("button", { name: "Exportar en Word (.docx)" });
     await exportButton.click();
+    await page.getByRole("button", { name: "Descargar Word" }).click();
 
     // Mensaje fijo y completo (`toHaveText`, no `toContainText`): por
     // construcción no puede llevar el token, sin necesidad de negar su
@@ -308,6 +317,7 @@ test.describe("/app — F6-02B exportación DOCX real (RF-102/RF-103, ESC-08)", 
     ).toHaveText(
       "No pudimos exportar porque el documento contiene información sensible. Revísalo antes de intentarlo de nuevo.",
     );
+    await page.getByRole("button", { name: "Cancelar" }).click();
     await expect(page.getByRole("button", { name: "Exportar en Word (.docx)" })).toBeEnabled();
     await expect(editor).toBeEditable();
   });

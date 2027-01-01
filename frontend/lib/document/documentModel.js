@@ -5,7 +5,7 @@
  *
  * Forma:
  * {
- *   version, templateId, title,
+ *   version, templateId, title, executiveSummary?,
  *   sections: [{ sectionId, title, description?, content: ProseMirrorJSON }]
  * }
  *
@@ -43,6 +43,7 @@ export const DOCUMENT_MODEL_ERROR_CODES = Object.freeze({
   INVALID_VERSION: "INVALID_VERSION",
   INVALID_TEMPLATE_ID: "INVALID_TEMPLATE_ID",
   INVALID_TITLE: "INVALID_TITLE",
+  INVALID_SUMMARY: "INVALID_SUMMARY",
   INVALID_SECTIONS: "INVALID_SECTIONS",
   INVALID_SECTION_ID: "INVALID_SECTION_ID",
   DUPLICATE_SECTION_ID: "DUPLICATE_SECTION_ID",
@@ -88,6 +89,10 @@ export function validateDocumentModel(doc) {
   }
   if (!isNonEmptyString(doc.title)) {
     return { ok: false, code: DOCUMENT_MODEL_ERROR_CODES.INVALID_TITLE };
+  }
+  // Opcional: los documentos guardados antes no lo tienen.
+  if (doc.executiveSummary !== undefined && typeof doc.executiveSummary !== "string") {
+    return { ok: false, code: DOCUMENT_MODEL_ERROR_CODES.INVALID_SUMMARY };
   }
   if (!Array.isArray(doc.sections) || doc.sections.length === 0) {
     return { ok: false, code: DOCUMENT_MODEL_ERROR_CODES.INVALID_SECTIONS };

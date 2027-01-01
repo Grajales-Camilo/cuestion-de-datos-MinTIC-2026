@@ -151,6 +151,7 @@ test.describe("/app — ESC-01 integral, fixture real completo (F8-01)", () => {
     // 8) Exportar en Word con nota al pie real de la cita.
     const downloadPromise = page.waitForEvent("download");
     await page.getByRole("button", { name: "Exportar en Word (.docx)" }).click();
+    await page.getByRole("button", { name: "Descargar Word" }).click();
     const download = await downloadPromise;
     const outputPath = testInfo.outputPath(download.suggestedFilename());
     await download.saveAs(outputPath);
@@ -163,7 +164,7 @@ test.describe("/app — ESC-01 integral, fixture real completo (F8-01)", () => {
     expect(documentXml).toContain(SECTION_TEXT);
     const citationMeta = REAL_ANSWER.evidence[0].citation;
     expect(footnotesXml).toContain(citationMeta.dataset_id);
-    expect(footnotesXml).toContain(citationMeta.dataset_name);
+    expect(documentXml).toContain(citationMeta.dataset_name);
     expect(footnotesXml).toContain(citationMeta.publisher);
 
     // 9) Cero token en TODO momento: DOM, consola, URLs de red y el propio

@@ -12,19 +12,33 @@
  * sección por sección) — nunca del orden de iteración de un objeto/mapa —
  * así que dos citas distintas siempre quedan en un orden determinista y
  * reproducible entre corridas.
+ *
+ * La nota es breve y legible; la cita completa (consulta, fechas exactas,
+ * calidad) va en el "Anexo A", que siempre se incluye si hay evidencia: por
+ * eso ninguna opción de exportación puede quitar lo que exige RF-103.
  */
 
 import {
   AlignmentType,
   Document,
   ExternalHyperlink,
+  Footer,
   FootnoteReferenceRun,
   HeadingLevel,
   LevelFormat,
+  PageNumber,
   Paragraph,
+  ShadingType,
+  Table,
+  TableCell,
+  TableOfContents,
+  TableRow,
   TextRun,
+  WidthType,
 } from "docx";
+import { formatSpanishDate } from "../evidence/describeCutoff.js";
 import { getSafeExternalUrl } from "../evidence/safeExternalUrl.js";
+import { hasConfirmedCutoff, isSectionEmpty } from "./documentReadiness.js";
 import { validateManualEntryAttrs } from "./manualEntry.js";
 import { getSafeImportedLink } from "./safeImportedLink.js";
 
@@ -50,11 +64,12 @@ function isPlainObject(value) {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
-function runsFromInline(content) {
+function runsFromInline(content, ctx) {
   if (content === undefined) return [];
   if (!Array.isArray(content)) throw new UnsupportedContentError("inline_content_not_array");
 
-  return content.map((node) => {
+  return content.flatMap((node) => {
+    if (isPlainObject(node) && node.type === "evidenceFigure") return buildFigureRuns(node.attrs, ctx);
     if (!isPlainObject(node) || node.type !== "text" || typeof node.text !== "string") {
       throw new UnsupportedContentError(`inline_node:${node?.type ?? "unknown"}`);
     }
@@ -90,7 +105,7 @@ function paragraphOptionsForContext(ctx) {
 }
 
 function buildParagraph(inlineContent, ctx, extra = {}) {
-  const runs = runsFromInline(inlineContent);
+  const runs = runsFromInline(inlineContent, ctx);
   return new Paragraph({
     children: runs.length > 0 ? runs : [new TextRun("")],
     ...paragraphOptionsForContext(ctx),
@@ -136,49 +151,203 @@ function sourceUrlParagraph(sourceUrl, label = "Fuente") {
   });
 }
 
-/** Cuerpo de la nota al pie de una cita (RF-103): los 6 campos obligatorios
- * (F5-01) tal cual están almacenados, sin reformular ni completar, más los
- * metadatos temporales/de calidad que el nodo realmente tenga. Nunca inventa
- * un campo ausente: los opcionales solo aparecen si el atributo existe. */
-function buildFootnoteBody(attrs) {
-  const lines = [
-    labeledParagraph("Conjunto de datos", `${attrs.datasetName} (${attrs.datasetId})`, {}),
-    labeledParagraph("Entidad publicadora", attrs.publisher, {}),
-    labeledParagraph("Consulta SoQL", attrs.soqlQuery, {}),
-    labeledParagraph("Fecha de consulta", attrs.executedAt, {}),
-    sourceUrlParagraph(attrs.sourceUrl),
-  ];
+const WARNING_TEXT =
+  "Advertencia: esta evidencia no es recomendada. Revísela con especial cuidado antes de citarla.";
 
-  if (attrs.dataUpdatedAt !== undefined && attrs.dataUpdatedAt !== null) {
-    lines.push(labeledParagraph("Fecha de actualización de la fuente", attrs.dataUpdatedAt, {}));
-  }
-  if (attrs.dataCutoffAt !== undefined && attrs.dataCutoffAt !== null) {
-    lines.push(labeledParagraph("Corte de los datos", attrs.dataCutoffAt, {}));
-  }
-  if (attrs.dataCutoffBasis !== undefined && attrs.dataCutoffBasis !== null) {
-    lines.push(labeledParagraph("Base del corte", attrs.dataCutoffBasis, {}));
-  }
-  if (attrs.qualityScore !== undefined && attrs.qualityScore !== null) {
-    lines.push(labeledParagraph("Puntaje de calidad", attrs.qualityScore, {}));
-  }
-  if (attrs.qualityClassification !== undefined && attrs.qualityClassification !== null) {
-    lines.push(labeledParagraph("Clasificación de calidad", attrs.qualityClassification, {}));
-  }
+function dateText(value) {
+  return formatSpanishDate(value) ?? value;
+}
+
+function readableName(attrs) {
+  return attrs.datasetName.replace(/_+/g, " ").trim();
+}
+
+/** Página pública del conjunto de datos si la fuente es datos.gov.co; en otro
+ * caso, la URL de la consulta. */
+function datasetPageUrl(attrs) {
+  const safeUrl = getSafeExternalUrl(attrs.sourceUrl);
+  if (safeUrl === null) throw new UnsupportedContentError("unsafe_source_url");
+  const isPortal = new URL(safeUrl).hostname === "www.datos.gov.co";
+  return isPortal && /^[a-z0-9]{4}-[a-z0-9]{4}$/.test(attrs.datasetId)
+    ? `https://www.datos.gov.co/d/${attrs.datasetId}`
+    : safeUrl;
+}
+
+/** Una fecha de actualización del portal nunca se presenta como corte. */
+function cutoffSentence(attrs) {
+  if (hasConfirmedCutoff(attrs)) return `Datos con corte al ${dateText(attrs.dataCutoffAt)}.`;
+  return attrs.dataUpdatedAt
+    ? `Actualizado en el portal el ${dateText(attrs.dataUpdatedAt)}; fecha de corte de los datos sin confirmar.`
+    : "Fecha de corte de los datos sin confirmar.";
+}
+
+function buildFootnoteBody(attrs) {
+  const url = datasetPageUrl(attrs);
+  const paragraphs = [
+    new Paragraph({
+      children: [
+        new TextRun(` ${attrs.publisher}, «${readableName(attrs)}», `),
+        new ExternalHyperlink({
+          children: [new TextRun({ text: attrs.datasetId, style: "Hyperlink" })],
+          link: url,
+        }),
+        new TextRun(
+          `. Consultado el ${dateText(attrs.executedAt)}. ${cutoffSentence(attrs)} Detalle en el Anexo A.`,
+        ),
+      ],
+    }),
+  ];
   if (attrs.warningRequired === true) {
-    lines.push(
+    paragraphs.push(new Paragraph({ children: [new TextRun({ text: WARNING_TEXT, bold: true })] }));
+  }
+  return paragraphs;
+}
+
+/** Registra la nota y agrupa por evidencia lo que irá al anexo. */
+function addFootnote(attrs, ctx) {
+  ctx.footnoteCounter.value += 1;
+  const footnoteId = ctx.footnoteCounter.value;
+  ctx.footnotes[String(footnoteId)] = { children: buildFootnoteBody(attrs) };
+
+  const key = JSON.stringify([attrs.runId, attrs.evidenceId]);
+  const entry = ctx.annex.get(key) ?? { attrs, notes: [], claims: new Map() };
+  entry.notes.push(footnoteId);
+  for (const claim of attrs.claims ?? []) {
+    const previous = entry.claims.get(claim.claimId);
+    if (previous?.rawValue === undefined) entry.claims.set(claim.claimId, claim);
+  }
+  ctx.annex.set(key, entry);
+  return new FootnoteReferenceRun(footnoteId);
+}
+
+function buildFigureRuns(attrs, ctx) {
+  const runs = [new TextRun(attrs.claims[0].displayValue), addFootnote(attrs, ctx)];
+  if (attrs.warningRequired === true) {
+    runs.push(new TextRun({ text: " (Advertencia: evidencia no recomendada)", bold: true }));
+  }
+  return runs;
+}
+
+const CELL_MARGINS = { top: 80, bottom: 80, left: 120, right: 120 };
+const BORDER = { style: "single", size: 4, color: "6B91C0" };
+const TABLE_BORDERS = {
+  top: BORDER,
+  bottom: BORDER,
+  left: { style: "nil" },
+  right: { style: "nil" },
+  insideVertical: { style: "nil" },
+  insideHorizontal: BORDER,
+};
+
+function cell(text, { bold = false, header = false, width, end = false } = {}) {
+  return new TableCell({
+    width: { size: width, type: WidthType.DXA },
+    shading: header ? { type: ShadingType.CLEAR, fill: "DEE5ED", color: "auto" } : undefined,
+    children: [
       new Paragraph({
-        children: [
-          new TextRun({
-            text: "Advertencia: esta evidencia no es recomendada. Revísela con especial cuidado antes de citarla.",
-            bold: true,
-          }),
-        ],
+        alignment: end ? AlignmentType.END : undefined,
+        spacing: { after: 0 },
+        children: [new TextRun({ text, bold: bold || header })],
       }),
+    ],
+  });
+}
+
+const PAGE = { width: 12240, height: 15840, margin: 1440 };
+const TEXT_WIDTH = PAGE.width - 2 * PAGE.margin;
+
+function buildTable(rows, widths, { header = false, boldFirst = false, endLast = false } = {}) {
+  return new Table({
+    width: { size: TEXT_WIDTH, type: WidthType.DXA },
+    columnWidths: widths,
+    margins: CELL_MARGINS,
+    borders: TABLE_BORDERS,
+    rows: rows.map(
+      (values, rowIndex) =>
+        new TableRow({
+          tableHeader: header && rowIndex === 0,
+          cantSplit: true,
+          children: values.map((text, index) =>
+            cell(text, {
+              width: widths[index],
+              header: header && rowIndex === 0,
+              bold: boldFirst && index === 0,
+              end: endLast && index === values.length - 1,
+            }),
+          ),
+        }),
+    ),
+  });
+}
+
+function buildEvidenceTable(node, ctx) {
+  const { table, ...attrs } = node.attrs;
+  ctx.tableCounter.value += 1;
+  const first = Math.round(TEXT_WIDTH * 0.4);
+  const rest = Math.floor((TEXT_WIDTH - first) / (table.columns.length - 1));
+  const widths = table.columns.map((_, index) => (index === 0 ? first : rest));
+  return [
+    new Paragraph({
+      keepNext: true,
+      spacing: { before: 200, after: 80 },
+      children: [
+        new TextRun({ text: `Tabla ${ctx.tableCounter.value}. ${table.title}`, bold: true }),
+        addFootnote(attrs, ctx),
+      ],
+    }),
+    buildTable([table.columns, ...table.rows], widths, { header: true, endLast: true }),
+    new Paragraph({
+      spacing: { before: 80 },
+      children: [
+        new TextRun({ text: `Fuente: ${attrs.publisher}. Consultado el ${dateText(attrs.executedAt)}.`, size: 20 }),
+        ...(attrs.warningRequired === true ? [new TextRun({ text: ` ${WARNING_TEXT}`, bold: true, size: 20 })] : []),
+      ],
+    }),
+  ];
+}
+
+function rawValueText(claim) {
+  return claim.rawValue === undefined ? "" : ` (sin redondear: ${String(claim.rawValue).replace(".", ",")})`;
+}
+
+/** Cita completa de cada evidencia (RF-103), con los valores tal como están
+ * almacenados. Los opcionales solo aparecen si existen. */
+function buildAnnex(ctx) {
+  if (ctx.annex.size === 0) return [];
+  const labelWidth = Math.round(TEXT_WIDTH * 0.3);
+  const blocks = [
+    new Paragraph({ text: ANNEX_TITLE, heading: HeadingLevel.HEADING_1, pageBreakBefore: true }),
+    new Paragraph({ text: "Esta información permite repetir cada consulta y comprobar las cifras." }),
+  ];
+  for (const { attrs, notes, claims } of ctx.annex.values()) {
+    const figures = [...claims.values()].map((claim) => `${formatClaimText(claim)}${rawValueText(claim)}`);
+    const rows = [
+      ["Conjunto de datos", `${attrs.datasetName} (${attrs.datasetId})`],
+      ["Entidad publicadora", attrs.publisher],
+      ...(figures.length > 0 ? [["Cifras", figures.join("; ")]] : []),
+      ["Consulta ejecutada", attrs.soqlQuery],
+      ["Fecha de consulta", attrs.executedAt],
+      ...(attrs.dataUpdatedAt ? [["Actualización en el portal", attrs.dataUpdatedAt]] : []),
+      ["Corte de los datos", hasConfirmedCutoff(attrs) ? attrs.dataCutoffAt : "Sin confirmar"],
+      ...(attrs.qualityClassification
+        ? [["Calidad", `${attrs.qualityClassification.replace(/_/g, " ")}${attrs.qualityScore == null ? "" : `, ${attrs.qualityScore} de 100`}`]]
+        : []),
+      ...(attrs.warningRequired === true ? [["Advertencia", WARNING_TEXT]] : []),
+    ];
+    blocks.push(
+      new Paragraph({
+        text: `${notes.length === 1 ? "Nota" : "Notas"} ${notes.join(", ")}`,
+        heading: HeadingLevel.HEADING_2,
+      }),
+      buildTable(rows, [labelWidth, TEXT_WIDTH - labelWidth], { boldFirst: true }),
+      new Paragraph({ spacing: { after: 0 } }),
+      sourceUrlParagraph(attrs.sourceUrl, "Consulta en línea"),
     );
   }
-
-  return lines;
+  return blocks;
 }
+
+const ANNEX_TITLE = "Anexo A. Fuentes y consultas";
 
 /** `claim.label === null` es un estado LEGÍTIMO (evidenceCitation.js:
  * `claim.label === null || isNonEmptyString(claim.label)`), no un error ni
@@ -196,9 +365,6 @@ function formatClaimText(claim) {
  * compartidos por referencia durante todo el recorrido del documento. */
 function buildCitationParagraphs(node, ctx) {
   const attrs = isPlainObject(node.attrs) ? node.attrs : {};
-  ctx.footnoteCounter.value += 1;
-  const footnoteId = ctx.footnoteCounter.value;
-
   const claims = Array.isArray(attrs.claims) ? attrs.claims : [];
   const claimsText =
     claims.length > 0
@@ -210,9 +376,7 @@ function buildCitationParagraphs(node, ctx) {
     bodyRuns.push(new TextRun({ text: "Advertencia — evidencia no recomendada: ", bold: true }));
   }
   bodyRuns.push(new TextRun(claimsText));
-  bodyRuns.push(new FootnoteReferenceRun(footnoteId));
-
-  ctx.footnotes[String(footnoteId)] = { children: buildFootnoteBody(attrs) };
+  bodyRuns.push(addFootnote(attrs, ctx));
 
   return [new Paragraph({ children: bodyRuns, ...paragraphOptionsForContext(ctx) })];
 }
@@ -281,6 +445,8 @@ function buildParagraphsForBlock(node, ctx) {
       return buildList(node, ctx, "number");
     case "evidenceCitation":
       return buildCitationParagraphs(node, ctx);
+    case "evidenceTable":
+      return buildEvidenceTable(node, ctx);
     case "manualEntry":
       return buildManualEntryParagraphs(node, ctx);
     default:
@@ -295,29 +461,58 @@ function buildParagraphsForBlock(node, ctx) {
  * cualquier nodo que no reconozca — el llamador debe tratar cualquier
  * excepción como un rechazo completo, nunca como una construcción parcial.
  */
-export function buildDocxDocument(documentModel) {
+export function buildDocxDocument(documentModel, { tableOfContents = true, pageNumbers = true } = {}) {
   const ctx = {
     footnotes: {},
     footnoteCounter: { value: 0 },
+    tableCounter: { value: 0 },
+    annex: new Map(),
     list: null,
     blockquote: false,
   };
 
-  const bodyChildren = [new Paragraph({ text: documentModel.title, heading: HeadingLevel.TITLE })];
-
-  for (const section of documentModel.sections) {
-    bodyChildren.push(new Paragraph({ text: section.title, heading: HeadingLevel.HEADING_1 }));
-    if (typeof section.description === "string" && section.description.trim() !== "") {
-      bodyChildren.push(new Paragraph({ children: [new TextRun(section.description)] }));
+  const sectionBlocks = documentModel.sections.flatMap((section, index) => {
+    const heading = new Paragraph({
+      text: section.title,
+      heading: HeadingLevel.HEADING_1,
+      pageBreakBefore: index === 0 && tableOfContents,
+    });
+    // `section.description` orienta a quien escribe; no es texto del documento.
+    if (isSectionEmpty(section)) {
+      return [heading, new Paragraph({ children: [new TextRun({ text: "Pendiente", italics: true })] })];
     }
+    const nodes = Array.isArray(section.content?.content) ? section.content.content : [];
+    return [heading, ...nodes.flatMap((node) => buildParagraphsForBlock(node, ctx))];
+  });
+  const annexBlocks = buildAnnex(ctx);
 
-    const contentNodes = Array.isArray(section.content?.content) ? section.content.content : [];
-    for (const node of contentNodes) {
-      bodyChildren.push(...buildParagraphsForBlock(node, ctx));
-    }
+  const front = [new Paragraph({ text: documentModel.title, heading: HeadingLevel.TITLE })];
+  const summary = documentModel.executiveSummary?.trim();
+  if (summary) {
+    front.push(
+      frontHeading("Resumen ejecutivo"),
+      ...summary.split(/\n+/).map((text) => new Paragraph({ text: text.trim() })),
+    );
+  }
+  if (tableOfContents) {
+    const titles = documentModel.sections.map((section) => section.title);
+    if (annexBlocks.length > 0) titles.push(ANNEX_TITLE);
+    front.push(
+      frontHeading("Contenido"),
+      // Las entradas guardadas se ven aunque el lector no actualice el campo;
+      // los números de página los calcula Word al abrir.
+      new TableOfContents("Contenido", {
+        hyperlink: true,
+        headingStyleRange: "1-1",
+        cachedEntries: titles.map((title) => ({ title, level: 1 })),
+      }),
+    );
   }
 
   return new Document({
+    title: documentModel.title,
+    features: { updateFields: tableOfContents },
+    styles: DOCUMENT_STYLES,
     footnotes: ctx.footnotes,
     numbering: {
       config: [
@@ -332,6 +527,53 @@ export function buildDocxDocument(documentModel) {
         },
       ],
     },
-    sections: [{ children: bodyChildren }],
+    sections: [
+      {
+        properties: {
+          page: {
+            size: { width: PAGE.width, height: PAGE.height },
+            margin: { top: PAGE.margin, right: PAGE.margin, bottom: PAGE.margin, left: PAGE.margin },
+          },
+        },
+        footers: pageNumbers
+          ? {
+              default: new Footer({
+                children: [
+                  new Paragraph({
+                    alignment: AlignmentType.CENTER,
+                    children: [new TextRun({ children: [PageNumber.CURRENT] })],
+                  }),
+                ],
+              }),
+            }
+          : undefined,
+        children: [...front, ...sectionBlocks, ...annexBlocks],
+      },
+    ],
   });
 }
+
+/** Título visible que no entra en el índice. */
+function frontHeading(text) {
+  return new Paragraph({
+    keepNext: true,
+    spacing: { before: 360, after: 120 },
+    children: [new TextRun({ text, bold: true, size: 32, color: "001C40" })],
+  });
+}
+
+const HEADING_RUN = { bold: true, color: "001C40", font: "Calibri" };
+const DOCUMENT_STYLES = {
+  default: {
+    document: {
+      run: { font: "Calibri", size: 24, language: { value: "es-CO" } },
+      paragraph: { spacing: { after: 160, line: 300 } },
+    },
+    title: { run: { ...HEADING_RUN, size: 52 }, paragraph: { spacing: { after: 240 } } },
+    heading1: { run: { ...HEADING_RUN, size: 32 }, paragraph: { spacing: { before: 360, after: 120 }, keepNext: true } },
+    heading2: { run: { ...HEADING_RUN, size: 28 }, paragraph: { spacing: { before: 280, after: 100 }, keepNext: true } },
+    heading3: { run: { ...HEADING_RUN, size: 26 }, paragraph: { spacing: { before: 240, after: 80 }, keepNext: true } },
+    heading4: { run: { ...HEADING_RUN, size: 24 }, paragraph: { spacing: { before: 200, after: 80 }, keepNext: true } },
+    footnoteText: { run: { size: 20 }, paragraph: { spacing: { after: 60, line: 240 } } },
+  },
+};

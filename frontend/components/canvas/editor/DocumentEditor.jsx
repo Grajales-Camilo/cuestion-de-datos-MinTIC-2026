@@ -2,6 +2,7 @@ import { forwardRef, useImperativeHandle, useMemo, useState } from "react";
 import { EditorContent, useEditor } from "@tiptap/react";
 import { FileText } from "lucide-react";
 import { EMPTY_DOCUMENT_JSON, validateDocumentEditorJson } from "../../../lib/document/documentSchema.js";
+import { INSERT_MODES } from "../../../lib/document/evidenceSentence.js";
 import { createVisualDocumentEditorExtensions } from "./visualExtensions.js";
 import { EditorToolbar } from "./EditorToolbar";
 
@@ -58,7 +59,11 @@ const ReadyDocumentEditor = forwardRef(function ReadyDocumentEditor(
       },
       insertEvidenceCitation(payload) {
         if (!editor) return false;
-        const inserted = editor.commands.insertEvidenceCitation(payload);
+        // Sin `mode`, o si el backend no envió la redacción, se inserta la ficha.
+        const asText = payload?.mode && payload.mode !== INSERT_MODES.CARD;
+        const inserted = asText
+          ? editor.commands.insertEvidenceText(payload)
+          : editor.commands.insertEvidenceCitation(payload);
         if (inserted) editor.commands.focus("end");
         return inserted;
       },

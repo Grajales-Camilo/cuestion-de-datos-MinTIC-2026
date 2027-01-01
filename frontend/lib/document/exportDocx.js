@@ -138,12 +138,13 @@ function containsSensitiveData(value) {
  * Genera el `.docx` de `documentModel` enteramente en el navegador.
  *
  * @param {unknown} documentModel — el `DocumentModel` completo (F5/F6).
+ * @param {{tableOfContents?: boolean, pageNumbers?: boolean}} [options]
  * @returns {Promise<
  *   {ok: true, blob: Blob, filename: string}
  *   | {ok: false, code: string}
  * >}
  */
-export async function exportDocumentToDocx(documentModel) {
+export async function exportDocumentToDocx(documentModel, options = {}) {
   const validation = validateDocumentModel(documentModel);
   if (!validation.ok) {
     return { ok: false, code: EXPORT_DOCX_ERROR_CODES.INVALID_DOCUMENT };
@@ -163,7 +164,7 @@ export async function exportDocumentToDocx(documentModel) {
   // incluye `error.message` (podría contener fragmentos del documento).
   let docxDocument;
   try {
-    docxDocument = buildDocxDocument(documentModel);
+    docxDocument = buildDocxDocument(documentModel, options);
   } catch {
     return { ok: false, code: EXPORT_DOCX_ERROR_CODES.GENERATION_FAILED };
   }

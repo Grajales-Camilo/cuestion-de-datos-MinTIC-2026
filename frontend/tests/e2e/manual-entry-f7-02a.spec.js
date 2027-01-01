@@ -177,6 +177,7 @@ test.describe("F7-02A — aporte manual visual, persistencia y DOCX", () => {
     const exportButton = page.getByRole("button", { name: "Exportar en Word (.docx)" });
     const downloadPromise = page.waitForEvent("download");
     await exportButton.click();
+    await page.getByRole("button", { name: "Descargar Word" }).click();
     const { documentXml, footnotesXml } = await readDocx(await downloadPromise, testInfo);
     expect(documentXml).toContain("Aporte manual — no verificado por el agente");
     expect(footnotesXml).toContain(KEYBOARD_MANUAL.source);
