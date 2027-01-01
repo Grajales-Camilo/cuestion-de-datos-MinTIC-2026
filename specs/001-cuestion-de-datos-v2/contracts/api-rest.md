@@ -283,8 +283,10 @@ porque sigue siendo útil y verificable, RF-211):
   verificable), `ALTERNATE_SOURCE` (respondió una fuente distinta de la que
   mejor coincidía con la pregunta), `REQUESTED_SOURCE_NOT_CONFIRMED` (la
   pregunta nombra un publicador o registro que no se pudo confirmar en la
-  fuente usada) y `PARTIAL_LISTING` (la lista sale de una parte de los
-  registros y puede faltar algún valor). Los tres últimos describen la evidencia completa: llevan `claim_id=null` y
+  fuente usada), `PARTIAL_LISTING` (la lista sale de una parte de los
+  registros y puede faltar algún valor) y `PERIOD_NOT_CONFIRMED` (la pregunta
+  nombra un año que ni la consulta ni la fuente permiten confirmar). Todos
+  menos `AMBIGUOUS_LABEL` describen la evidencia completa: llevan `claim_id=null` y
   `evidence_id` con la evidencia a la que se refieren.
   `message_user` sigue el mismo estándar que `quality.warnings_user`
   (Art. V.5): español claro, sin nombres técnicos de checks.
@@ -448,6 +450,11 @@ Límites: `q` 3–500 chars no vacíos tras trim; `k` 1–25 (default 10); `k > 
 - `POST /v2/admin/publishers/reload` → recarga fixture versionado de publicadores oficiales y aliases (T-106/T-201A). Responde `202` con resumen de altas/cambios/aliases ambiguos.
 - `POST /v2/admin/retention/run` → dispara manualmente el barrido idempotente de retención (T-306). Responde `202` con conteos planificados/ejecutados. Forma mínima: `{ "status": "accepted" | "skipped", "reason": null | "already_running", "planned": {...}, "executed": {...} }`. Si otro barrido ya posee el advisory lock PostgreSQL de retención, responde `202` con `status="skipped"` y `reason="already_running"`, sin copiar métricas ni borrar datos.
 - `GET /v2/admin/metrics` → agregados de corridas y evaluación. Fuente normativa: RNF-001/RNF-009 desde `agent_runs` recientes y `technical_metrics`; RNF-002/RNF-003/RNF-004/RNF-005 desde `eval_runs` y `eval_case_results`, nunca estimado desde logs textuales. Para la validación operativa T-703 acepta `window_days` (default `7`, rango `1..90`) y devuelve, como mínimo, `window_started_at`, `window_ended_at`, `runtime`, `deployment_version`, `simple.sample_size`, `simple.latency_p95_ms`, `multistep.sample_size`, `multistep.latency_p95_ms`, `cost.sample_size`, `cost.avg_usd`, `completeness`, `excluded_eval_count`, `excluded_canary_count` y `verdict` (`PASS` | `FAIL` | `INSUFFICIENT_EVIDENCE`). La clasificación simple/multietapa se deriva de la traza estructurada, no del texto de la pregunta. La respuesta no incluye identificadores de corrida ni contenido de usuario. El reporte T-703 conserva por separado los IDs sintéticos generados por T-701 únicamente para excluirlos de la cohorte; esos IDs no forman parte de la respuesta agregada.
+  - Los IDs sintéticos se envían en `exclude_run_id`, repetible hasta 100 veces. Sin ninguno, el veredicto es `INSUFFICIENT_EVIDENCE`, porque T-701 deja al menos una corrida sintética dentro de la ventana.
+  - La ventana empieza, como pronto, en el arranque del despliegue vigente. `deployment_version` proviene de `DEPLOYMENT_VERSION` o, en Render, de `RENDER_GIT_COMMIT`. Un reinicio de la misma versión no corta la ventana; otra versión u otro runtime, sí.
+  - Una corrida sin consulta o sin evidencia, y sin exploraciones, no es simple ni multietapa: se cuenta en `completeness.unclassified_count`. Su costo y su latencia deben estar medidos igual que los demás.
+  - Campos adicionales: `llm_models`, `verdict_reasons` (códigos de cada hueco o umbral incumplido), `evaluation` (última corrida terminada de `eval_runs`, o `null`) y `catalog_index` (datasets con `index_stale`).
+  - Las corridas que un usuario borró durante la ventana solo sobreviven en `technical_metrics`, sin traza para clasificarlas. Se informan en `completeness.deleted_user_runs_count` y no entran en las muestras.
 
 ## 10. Compatibilidad y versionado
 - El prefijo `/v2` es estable; cambios incompatibles ⇒ `/v3`.

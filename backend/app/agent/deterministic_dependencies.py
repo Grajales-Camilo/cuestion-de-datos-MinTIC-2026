@@ -8,6 +8,7 @@ import re
 import unicodedata
 from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from functools import partial
 from typing import Any
 
 import httpx
@@ -94,6 +95,31 @@ def _exploration_terms(
     plain_tokens = tuple(token for token in re.findall(r"[A-Za-z0-9]+", plain) if len(token) >= 4)
     candidates = (proposed, *original_tokens, plain, *plain_tokens)
     return tuple(dict.fromkeys(term for term in candidates if term))[:max_tool_calls]
+
+
+class _CachedQueryEmbeddings:
+    """Evita pedir dos veces el embedding de la misma consulta en una corrida."""
+
+    def __init__(self, client: QueryEmbeddingClient) -> None:
+        self._client = client
+        self._vectors: dict[str, list[float]] = {}
+
+    async def aembed_query(
+        self,
+        text: str,
+        *,
+        task_type: str | None = None,
+        title: str | None = None,
+        output_dimensionality: int | None = None,
+    ) -> list[float]:
+        if text not in self._vectors:
+            self._vectors[text] = await self._client.aembed_query(
+                text,
+                task_type=task_type,
+                title=title,
+                output_dimensionality=output_dimensionality,
+            )
+        return self._vectors[text]
 
 
 @dataclass
@@ -358,16 +384,24 @@ def build_real_runtime_dependencies(
         )
 
     async def retrieve(intent: IntentExtraction):
-        async def searcher(query: str, k: int):
+        # Las dos búsquedas de una misma consulta comparten su embedding.
+        cached_client = _CachedQueryEmbeddings(embedding_client)
+
+        async def search(query: str, k: int, *, eligible_only: bool):
             return await search_catalog(
                 engine,
-                embedding_client=embedding_client,
+                embedding_client=cached_client,
                 query=query,
                 k=k,
                 stale_after_days=settings.catalog_stale_after_days,
+                eligible_only=eligible_only,
             )
 
-        return await retrieve_candidates_multiquery(intent, searcher=searcher)
+        return await retrieve_candidates_multiquery(
+            intent,
+            searcher=partial(search, eligible_only=False),
+            eligible_searcher=partial(search, eligible_only=True),
+        )
 
     async def profile(dataset_id: str) -> ProfiledCandidate:
         metadata = await load_dataset_evidence_metadata(engine, dataset_id)
@@ -517,6 +551,7 @@ def build_real_runtime_dependencies(
             raise ValueError("el plan solicitó exploración sin filtro textual pendiente")
         column = profile.option.columns[target.column_index]
         found: list[str] = []
+        truncated = False
         search_term = target.values[0]
         calls = 0
         for proposed in target.values:
@@ -544,12 +579,14 @@ def build_real_runtime_dependencies(
                     raise ValueError(message)
                 if output.get("values"):
                     found.extend(str(value) for value in output["values"])
+                    truncated = truncated or bool(output.get("truncated"))
                     break
         return ExploredColumnValues(
             column_index=target.column_index,
             search_term=search_term,
             values=tuple(dict.fromkeys(found)),
             tool_calls=calls,
+            truncated=truncated,
         )
 
     async def execute(validated):

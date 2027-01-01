@@ -51,6 +51,7 @@ from app.agent.query_plan import (
     DatasetOption,
     EnumeratedPlanningContext,
 )
+from app.agent.question_constraints import unconfirmed_years
 from app.quality.claim_labels import build_source_warning
 from app.tools.explorar_valores import accent_tolerant_like
 
@@ -715,6 +716,9 @@ def test_source_warning_says_when_the_year_is_not_confirmed(soql, noted) -> None
         evidence={**EVIDENCE, "soql_query": soql, "rows": [{"n": 1}]},
         best_match_name="Otra",
         rejection_reason="CLAIMS_REJECTED",
+        unconfirmed_years=unconfirmed_years(
+            "¿Cuántos homicidios hubo en 2023?", dataset_name="", soql=soql, rows=[{"n": 1}]
+        ),
     )
     assert ("no permite confirmar" in warning["message_user"]) is noted
 

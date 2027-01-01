@@ -8,9 +8,9 @@ import uuid
 from collections.abc import AsyncIterator, Callable
 from contextlib import asynccontextmanager
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Any
 
-from fastapi import Depends, FastAPI, Header, Request, Response, status
+from fastapi import Depends, FastAPI, Header, Query, Request, Response, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, StreamingResponse
@@ -32,6 +32,7 @@ from app.db.publishers import (
     load_fixture,
     reload_official_publishers,
 )
+from app.operational_metrics import AdminMetricsResponse, collect_admin_metrics
 from app.schemas import (
     AgentQueryRequest,
     AgentQueryResponse,
@@ -136,7 +137,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         app.state.catalog_search_resources_lock = asyncio.Lock()
 
         worker_instance_id, _closed_on_startup = await _startup_worker_lifecycle_with_platform_loop(
-            database_engine, settings.worker_lease_ttl_s
+            database_engine,
+            settings.worker_lease_ttl_s,
+            deployment_version=settings.deployment_version,
+            agent_runtime=settings.agent_runtime,
         )
     except BaseException:
         try:
@@ -182,35 +186,65 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
 
 async def _startup_worker_lifecycle_with_platform_loop(
-    database: str | AsyncEngine, lease_ttl_s: int
+    database: str | AsyncEngine,
+    lease_ttl_s: int,
+    *,
+    deployment_version: str | None = None,
+    agent_runtime: str | None = None,
 ) -> tuple[str, int]:
     if not isinstance(database, str):
-        worker_instance_id = await worker_lease.register_worker_instance(database, lease_ttl_s)
+        worker_instance_id = await worker_lease.register_worker_instance(
+            database,
+            lease_ttl_s,
+            deployment_version=deployment_version,
+            agent_runtime=agent_runtime,
+        )
         closed = await worker_lease.close_stale_running_runs(database, worker_instance_id)
         return worker_instance_id, closed
     if sys.platform == "win32":
         return await asyncio.to_thread(
-            _run_startup_worker_lifecycle_with_selector, database, lease_ttl_s
+            _run_startup_worker_lifecycle_with_selector,
+            database,
+            lease_ttl_s,
+            deployment_version,
+            agent_runtime,
         )
-    return await _startup_worker_lifecycle_async(database, lease_ttl_s)
+    return await _startup_worker_lifecycle_async(
+        database, lease_ttl_s, deployment_version, agent_runtime
+    )
 
 
 def _run_startup_worker_lifecycle_with_selector(
-    database_url: str, lease_ttl_s: int
+    database_url: str,
+    lease_ttl_s: int,
+    deployment_version: str | None = None,
+    agent_runtime: str | None = None,
 ) -> tuple[str, int]:
     return asyncio.run(
-        _startup_worker_lifecycle_async(database_url, lease_ttl_s),
+        _startup_worker_lifecycle_async(
+            database_url, lease_ttl_s, deployment_version, agent_runtime
+        ),
         loop_factory=asyncio.SelectorEventLoop,
     )
 
 
-async def _startup_worker_lifecycle_async(database_url: str, lease_ttl_s: int) -> tuple[str, int]:
+async def _startup_worker_lifecycle_async(
+    database_url: str,
+    lease_ttl_s: int,
+    deployment_version: str | None = None,
+    agent_runtime: str | None = None,
+) -> tuple[str, int]:
     """Registra la instancia y cierra huerfanas de instancias con lease vencida
     (arranque idempotente, plan.md §11), en una sola conexion."""
 
     engine = create_app_async_engine(database_url, pool_pre_ping=True)
     try:
-        worker_instance_id = await worker_lease.register_worker_instance(engine, lease_ttl_s)
+        worker_instance_id = await worker_lease.register_worker_instance(
+            engine,
+            lease_ttl_s,
+            deployment_version=deployment_version,
+            agent_runtime=agent_runtime,
+        )
         closed = await worker_lease.close_stale_running_runs(engine, worker_instance_id)
         return worker_instance_id, closed
     finally:
@@ -630,6 +664,50 @@ async def _run_retention_sweep_async(
             retention_tech_months=retention_tech_months,
             retention_hash_salt=retention_hash_salt,
         )
+    finally:
+        await engine.dispose()
+
+
+@app.get(
+    "/v2/admin/metrics",
+    response_model=AdminMetricsResponse,
+    dependencies=[Depends(require_admin_token)],
+)
+async def admin_metrics(
+    request: Request,
+    window_days: Annotated[int, Query(ge=1, le=90)] = 7,
+    exclude_run_id: Annotated[list[uuid.UUID] | None, Query(max_length=100)] = None,
+) -> AdminMetricsResponse:
+    """T-703/RNF-001/RNF-009: agregado operativo del despliegue vigente."""
+
+    settings = request.app.state.settings
+    arguments = {
+        "now": datetime.now(UTC),
+        "window_days": window_days,
+        "runtime": settings.agent_runtime,
+        "deployment_version": settings.deployment_version,
+        "canary_run_ids": exclude_run_id or [],
+        "catalog_stale_after_days": settings.catalog_stale_after_days,
+    }
+    engine = create_app_async_engine(settings.sqlalchemy_database_url, pool_pre_ping=True)
+    if sys.platform == "win32":
+        return await asyncio.to_thread(_run_collect_metrics_with_selector, engine, arguments)
+    return await _collect_metrics_async(engine, arguments)
+
+
+def _run_collect_metrics_with_selector(
+    engine: AsyncEngine, arguments: dict[str, Any]
+) -> AdminMetricsResponse:
+    return asyncio.run(
+        _collect_metrics_async(engine, arguments), loop_factory=asyncio.SelectorEventLoop
+    )
+
+
+async def _collect_metrics_async(
+    engine: AsyncEngine, arguments: dict[str, Any]
+) -> AdminMetricsResponse:
+    try:
+        return await collect_admin_metrics(engine, **arguments)
     finally:
         await engine.dispose()
 
@@ -1205,6 +1283,18 @@ async def delete_agent_run(
 # PoC demuestra solo la mecanica de durabilidad de plan.md §11 sobre un
 # grafo de juguete de 3 nodos; T-304 reutilizara `app/agent/durability.py`,
 # `worker_lease.py`, `heartbeat_sweep.py` y `runner.py`.
+# Como estas rutas no exigen `run_access_token` (RF-801/RF-803), estan cerradas
+# con 404 salvo que `POC_ENDPOINTS_ENABLED=true`.
+
+
+def require_poc_endpoints_enabled(request: Request) -> None:
+    if getattr(request.app.state.settings, "poc_endpoints_enabled", False) is not True:
+        raise ApiError(
+            status.HTTP_404_NOT_FOUND,
+            "RUN_NOT_FOUND",
+            "No se encontro la investigacion solicitada.",
+            message_dev="Rutas de demostracion T-300 deshabilitadas.",
+        )
 
 
 class PocAgentQueryRequest(BaseModel):
@@ -1221,6 +1311,8 @@ class PocAgentQueryResponse(BaseModel):
     "/v2/_poc/agent/query",
     status_code=status.HTTP_202_ACCEPTED,
     response_model=PocAgentQueryResponse,
+    dependencies=[Depends(require_poc_endpoints_enabled)],
+    include_in_schema=False,
 )
 async def poc_agent_query(request: Request, body: PocAgentQueryRequest) -> PocAgentQueryResponse:
     """T-300: crea una corrida del grafo de juguete de 3 nodos (plan.md §11)."""
@@ -1280,7 +1372,11 @@ async def _create_run_async(
         await engine.dispose()
 
 
-@app.get("/v2/_poc/agent/stream/{run_id}")
+@app.get(
+    "/v2/_poc/agent/stream/{run_id}",
+    dependencies=[Depends(require_poc_endpoints_enabled)],
+    include_in_schema=False,
+)
 async def poc_agent_stream(
     request: Request,
     run_id: uuid.UUID,
@@ -1380,7 +1476,12 @@ async def _fetch_stream_batch_async(database_url: str, run_id: uuid.UUID, since_
         await engine.dispose()
 
 
-@app.delete("/v2/_poc/agent/runs/{run_id}", status_code=status.HTTP_204_NO_CONTENT)
+@app.delete(
+    "/v2/_poc/agent/runs/{run_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_poc_endpoints_enabled)],
+    include_in_schema=False,
+)
 async def poc_delete_agent_run(request: Request, run_id: uuid.UUID) -> Response:
     """RF-803: cancela cooperativamente si esta activa (DELETE_ACTIVE_GRACE_S)
     y borra corrida + checkpoints (`adelete_thread`) de forma irreversible."""

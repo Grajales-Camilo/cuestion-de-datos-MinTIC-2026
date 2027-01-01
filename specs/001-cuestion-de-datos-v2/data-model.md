@@ -155,6 +155,8 @@ Lease operacional para evitar interrumpir corridas sanas durante despliegues sol
 | `heartbeat_at` | timestamptz NOT NULL | Se actualiza periódicamente mientras la instancia vive. |
 | `lease_expires_at` | timestamptz NOT NULL | Solo corridas de una instancia con lease vencida pueden cerrarse como huérfanas al arrancar. |
 | `status` | text NOT NULL | CHECK IN (`active`, `expired`, `shutdown`). |
+| `deployment_version` | text | Versión desplegada que registró la instancia. `NULL` si se desconoce. Separa cohortes en T-703. |
+| `agent_runtime` | text | `AGENT_RUNTIME` efectivo de la instancia. `NULL` en instancias anteriores a esta columna. |
 
 ## 3. Entidades de ejecución del agente
 

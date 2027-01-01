@@ -18,7 +18,7 @@
 # texto adicional (hallazgo T-303, verificado contra el catálogo real).
 # Orden de evaluación: high -> medium -> low -> default.
 
-fixture_version: "1.3.0"
+fixture_version: "1.4.1"
 updated_at: "2027-01-01T00:00:00Z"
 default_column_risk: unknown
 
@@ -125,6 +125,22 @@ dataset_level_keywords:
 # a `unknown`. Estas reglas se aplican después de high/medium, por lo que no
 # pueden rebajar una señal sensible.
 reviewed_dataset_columns:
+  # Bloqueadas tras revisar una muestra de filas el 2027-01-01. Aquí
+  # `risk_level: high` con `override_medium` eleva el riesgo, no lo rebaja, y
+  # bloquea la fuente. Se listan todas las columnas para que renombrar una no
+  # levante el bloqueo. No rebajar sin una nueva revisión de filas.
+  65ge-hi8s:
+    risk_level: high
+    override_medium: true
+    source: "https://www.datos.gov.co/api/views/65ge-hi8s"
+    reason: "Solicitantes de restitución de tierras por municipio y grupo de edad, con grupos de una sola persona que podría ser identificable."
+    columns: [codigodanemunicipiopredio, departamentodelpredio, grupoetariodelsolicitante, municipiodelpredio, numerodesolicitantes]
+  ktzy-x8mu:
+    risk_level: high
+    override_medium: true
+    source: "https://www.datos.gov.co/api/views/ktzy-x8mu"
+    reason: "Publica direcciones exactas de viviendas junto con su estrato socioeconómico, aunque su título anuncia una distribución."
+    columns: [cantidad_de_predios, direccion_estrato_cantidad, estrato, uso_del_predio, vigencia]
   2d3i-f9wd:
     risk_level: low
     source: "https://www.datos.gov.co/api/v3/views/fn2v-r4gu/query.json"
@@ -320,10 +336,14 @@ reviewed_dataset_columns:
     source: "https://www.datos.gov.co/api/views/d7pt-p5fi"
     reason: "Operación y toneladas de residuos por empresa prestadora y área de servicio, sin datos de usuarios o personas naturales."
     columns: [id_empresa, nombre_empresa, a_o_del_cargue, nuap, departamento_rea_de_prestaci, municipio_rea_de_prestaci, tipo_de_sitio_destino, no_de_sitio_destino, toneladas_de_limpieza_urbana, toneladas_de_barrido_y, toneladas_de_residuos_no, toneladas_del_rechazo_de, toneladas_de_residuos, sistema_de_medici_n, valor_peaje]
-  # Primer lote de 79 fuentes, aprobado por el responsable del proyecto
+  # Primer lote, de 79 fuentes, aprobado por el responsable del proyecto
   # el 2026-12-31 (Bogotá). Se clasificó con los nombres, tipos y descripciones
   # de las columnas; no se revisaron filas. Sin `override_medium`: las columnas
   # de riesgo medio de estas fuentes siguen siendo `medium`.
+  # Retirada después 6vbg-yxvj (programa Mujer y Equidad, Neiva): publica una fila
+  # por participante con edad, sexo y comuna, incluidos menores. No reincorporar.
+  # Retirada t8ux-wikm (transportadoras, Sucre): algunas empresas llevan el nombre
+  # de una persona junto a su dirección.
   q2ib-t9am:
     risk_level: low
     source: "https://www.datos.gov.co/api/views/q2ib-t9am"
@@ -579,11 +599,6 @@ reviewed_dataset_columns:
     source: "https://www.datos.gov.co/api/views/2ijd-648y"
     reason: 'Ubicación de zonas wifi'
     columns: [name, point]
-  t8ux-wikm:
-    risk_level: low
-    source: "https://www.datos.gov.co/api/views/t8ux-wikm"
-    reason: 'Empresas de transporte de pasajeros'
-    columns: [direcci_n, empresa_transporte_de_pasajeros]
   k4n6-64tw:
     risk_level: low
     source: "https://www.datos.gov.co/api/views/k4n6-64tw"
@@ -714,8 +729,3 @@ reviewed_dataset_columns:
     source: "https://www.datos.gov.co/api/views/8thx-84fi"
     reason: 'Escenarios deportivos'
     columns: [direccion, enlace_google_maps, escenario]
-  6vbg-yxvj:
-    risk_level: low
-    source: "https://www.datos.gov.co/api/views/6vbg-yxvj"
-    reason: 'Actividades del programa Mujer y Equidad'
-    columns: [corregimiento, estrategia_de_atencion_escuela, fecha_de_la_actividad_dd]

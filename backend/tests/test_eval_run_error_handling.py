@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import sys
 import uuid
 from decimal import Decimal
@@ -158,6 +159,19 @@ def test_final_snapshot_preserves_existing_completed_answer_without_technical_ov
     assert snapshot is not final_answer
 
 
+def test_failed_run_snapshot_is_json_serializable_with_the_database_cost_type() -> None:
+    snapshot = run_module._final_snapshot_from_run(
+        SimpleNamespace(
+            status="failed",
+            terminal_error_code="INTERNAL",
+            final_answer=None,
+            estimated_cost_usd=Decimal("0.004125"),
+        )
+    )
+
+    assert json.loads(json.dumps(snapshot))["usage"]["estimated_cost_usd"] == 0.004125
+
+
 def test_final_snapshot_from_none_is_safe_and_does_not_fabricate_public_answer() -> None:
     snapshot = run_module._final_snapshot_from_run(None)
 
@@ -242,16 +256,17 @@ def test_structured_output_invalid_decimal_cost_reaches_case_metrics_and_aggrega
         error_code="STRUCTURED_OUTPUT_INVALID",
     )
 
-    assert final["usage"]["estimated_cost_usd"] == Decimal("0.009912")
-    assert diagnostics["estimated_cost_usd"] == Decimal("0.009912")
+    assert final["usage"]["estimated_cost_usd"] == 0.009912
+    assert diagnostics["estimated_cost_usd"] == 0.009912
     assert diagnostics["failure_owner"] == "agent"
     assert diagnostics["failure_code"] == "structured_output_invalid"
     assert outcome.cost_usd == Decimal("0.009912")
     assert outcome.infrastructure_failure is False
     assert aggregate.avg_cost_usd == Decimal("0.009912")
     assert aggregate.infrastructure_failure_count == 0
-    assert persisted.metrics["usage"]["estimated_cost_usd"] == Decimal("0.009912")
-    assert persisted.metrics["stage_diagnostics"]["estimated_cost_usd"] == Decimal("0.009912")
+    assert persisted.metrics["usage"]["estimated_cost_usd"] == 0.009912
+    assert persisted.metrics["stage_diagnostics"]["estimated_cost_usd"] == 0.009912
+    json.dumps(persisted.metrics)  # columna JSON: un Decimal tumbaba la corrida
     assert case.question not in repr(persisted.metrics)
 
 

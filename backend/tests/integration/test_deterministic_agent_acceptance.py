@@ -745,7 +745,8 @@ async def test_t615h_single_row_text_fallback_is_persisted_before_rendering_with
     final_answer = result["final_answer"]
     assert final_answer["status"] == "completed"
     assert final_answer["summary"] == "Se encontraron hechos textuales verificables."
-    assert final_answer["narrative"] == ("Resultado verificado: El valor observado es Medellín.")
+    # La columna verificada da el nombre del dato, igual que en los demás hechos.
+    assert final_answer["narrative"] == "Resultado verificado: Municipio: Medellín."
     assert len(final_answer["evidence"]) == 1
     assert final_answer["claims"] == []
     assert final_answer["no_evidence_report"] is None

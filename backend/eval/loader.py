@@ -50,7 +50,7 @@ class AcceptancePolicy:
 STRICT_ACCEPTANCE = AcceptancePolicy()
 
 #: Preguntas selladas antes de medir; no certifican ninguna puerta.
-RESERVE_SUITES = frozenset({"reserva-v1", "reserva-v2"})
+RESERVE_SUITES = frozenset({"reserva-v1", "reserva-v2", "reserva-v3"})
 
 
 @dataclass(frozen=True)
@@ -70,7 +70,7 @@ def default_suite_path(name: str, *, base_dir: Path | None = None) -> Path:
     allowed = {"golden-v1", "golden-v2", "golden-v3", *RESERVE_SUITES}
     if not name or Path(name).name != name or name not in allowed:
         raise GoldenSuiteError(
-            "Solo se admiten las suites congeladas golden-v1 a v3 y reserva-v1 y v2."
+            "Solo se admiten las suites congeladas golden-v1 a v3 y reserva-v1 a v3."
         )
     root = base_dir or Path(__file__).resolve().parent / "golden"
     return root / f"{name}.yaml"

@@ -270,7 +270,17 @@ def decide_next_transition(state: SupervisorSnapshot) -> Transition:
                 reason="resultado textual interno no expuesto por T-615F",
                 stop_reason=StopReason.CLAIMS_NOT_AVAILABLE,
             )
-        return Transition(node=SupervisorNode.DERIVE_CLAIMS, reason="evidencia elegible sin claims")
+        # `execute` ya intentó derivar los claims: repetirlo no daría otro
+        # resultado. Filas sin ninguna cifra utilizable no responden.
+        if _has_unseen_candidate(state):
+            return Transition(
+                node=SupervisorNode.NEXT_CANDIDATE, reason="evidencia elegible sin claims"
+            )
+        return Transition(
+            node=SupervisorNode.ABSTAIN,
+            reason="ninguna evidencia elegible contiene una cifra utilizable",
+            stop_reason=StopReason.CLAIMS_NOT_AVAILABLE,
+        )
     if not state.claims_materially_relevant:
         # T-617B-C2: evidencia técnicamente elegible cuyos claims no derivan
         # de ninguna columna pertinente a la intención (RF-205/RF-211) no
