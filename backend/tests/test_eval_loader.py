@@ -128,6 +128,7 @@ def test_rescore_applies_the_suite_acceptance_to_stored_answers() -> None:
         ("reserva-v1", "vehiculos_atendidos: '2078'"),
         ("reserva-v2", "cabotaje: '23520'"),
         ("reserva-v3", "numpersonas: '14964'"),
+        ("reserva-v4", "almuerzo: '370'"),
     ],
 )
 def test_reserve_suite_is_sealed_and_does_not_repeat_golden(
