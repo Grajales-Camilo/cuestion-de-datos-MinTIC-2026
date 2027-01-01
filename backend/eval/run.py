@@ -144,6 +144,8 @@ def _final_snapshot_from_run(run: object | None) -> dict[str, object]:
     persisted = getattr(run, "final_answer", None) if run is not None else None
     if isinstance(persisted, dict):
         return dict(persisted)
+    # La columna es NUMERIC y el diagnóstico se guarda como JSON.
+    cost = getattr(run, "estimated_cost_usd", None)
     return {
         "status": getattr(run, "status", None) or "failed",
         "usage": {
@@ -151,7 +153,7 @@ def _final_snapshot_from_run(run: object | None) -> dict[str, object]:
             "latency_ms": getattr(run, "latency_ms", None),
             "input_tokens": getattr(run, "input_tokens", None),
             "output_tokens": getattr(run, "output_tokens", None),
-            "estimated_cost_usd": getattr(run, "estimated_cost_usd", None),
+            "estimated_cost_usd": float(cost) if cost is not None else None,
             "termination_reason": getattr(run, "terminal_error_code", None),
         },
     }
