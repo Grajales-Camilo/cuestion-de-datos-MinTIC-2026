@@ -66,6 +66,9 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("DEPLOYMENT_VERSION", "RENDER_GIT_COMMIT"),
     )
     eval_mode: bool = Field(default=False, alias="EVAL_MODE")
+    # Rutas de demostracion de T-300: no piden token de corrida, asi que solo
+    # se abren de forma explicita en pruebas locales.
+    poc_endpoints_enabled: bool = Field(default=False, alias="POC_ENDPOINTS_ENABLED")
 
     @field_validator("embedding_model", mode="before")
     @classmethod

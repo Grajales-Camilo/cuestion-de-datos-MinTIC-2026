@@ -1283,6 +1283,18 @@ async def delete_agent_run(
 # PoC demuestra solo la mecanica de durabilidad de plan.md §11 sobre un
 # grafo de juguete de 3 nodos; T-304 reutilizara `app/agent/durability.py`,
 # `worker_lease.py`, `heartbeat_sweep.py` y `runner.py`.
+# Como estas rutas no exigen `run_access_token` (RF-801/RF-803), estan cerradas
+# con 404 salvo que `POC_ENDPOINTS_ENABLED=true`.
+
+
+def require_poc_endpoints_enabled(request: Request) -> None:
+    if getattr(request.app.state.settings, "poc_endpoints_enabled", False) is not True:
+        raise ApiError(
+            status.HTTP_404_NOT_FOUND,
+            "RUN_NOT_FOUND",
+            "No se encontro la investigacion solicitada.",
+            message_dev="Rutas de demostracion T-300 deshabilitadas.",
+        )
 
 
 class PocAgentQueryRequest(BaseModel):
@@ -1299,6 +1311,8 @@ class PocAgentQueryResponse(BaseModel):
     "/v2/_poc/agent/query",
     status_code=status.HTTP_202_ACCEPTED,
     response_model=PocAgentQueryResponse,
+    dependencies=[Depends(require_poc_endpoints_enabled)],
+    include_in_schema=False,
 )
 async def poc_agent_query(request: Request, body: PocAgentQueryRequest) -> PocAgentQueryResponse:
     """T-300: crea una corrida del grafo de juguete de 3 nodos (plan.md §11)."""
@@ -1358,7 +1372,11 @@ async def _create_run_async(
         await engine.dispose()
 
 
-@app.get("/v2/_poc/agent/stream/{run_id}")
+@app.get(
+    "/v2/_poc/agent/stream/{run_id}",
+    dependencies=[Depends(require_poc_endpoints_enabled)],
+    include_in_schema=False,
+)
 async def poc_agent_stream(
     request: Request,
     run_id: uuid.UUID,
@@ -1458,7 +1476,12 @@ async def _fetch_stream_batch_async(database_url: str, run_id: uuid.UUID, since_
         await engine.dispose()
 
 
-@app.delete("/v2/_poc/agent/runs/{run_id}", status_code=status.HTTP_204_NO_CONTENT)
+@app.delete(
+    "/v2/_poc/agent/runs/{run_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    dependencies=[Depends(require_poc_endpoints_enabled)],
+    include_in_schema=False,
+)
 async def poc_delete_agent_run(request: Request, run_id: uuid.UUID) -> Response:
     """RF-803: cancela cooperativamente si esta activa (DELETE_ACTIVE_GRACE_S)
     y borra corrida + checkpoints (`adelete_thread`) de forma irreversible."""
