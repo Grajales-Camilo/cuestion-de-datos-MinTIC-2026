@@ -731,6 +731,7 @@ def test_diagnostics_provider_error_outranks_golden_ambiguous() -> None:
     assert diagnostics["failure_owner"] != "golden"
 
 
+ANSWER_TEXT = AcceptancePolicy(answer_text=True)
 GOLDEN_V3 = AcceptancePolicy(outdated_figure_margin=0.05, alternate_source=True)
 
 
@@ -792,3 +793,41 @@ def test_margin_never_accepts_the_reading_of_another_hour() -> None:
         "claims": [],
     }
     assert assess_case(case, answer, acceptance=GOLDEN_V3).passed is False
+
+
+@pytest.mark.parametrize(
+    ("expected", "narrative", "passed"),
+    [
+        ({"total": "9355.39"}, "Toneladas: 9.355,39.", True),
+        ({"total": "4,526,836.00"}, "Apropiación: 4.526.836.", True),
+        ({"total": "0"}, "Precipitación: 0.", True),
+        ({"total": "61"}, "Conteo de registros: 27.", False),
+        ({"codigo_dane": "05"}, "Código: 05.", True),
+        ({"codigo_dane": "05"}, "Código: 5.", False),
+        ({"codigo_etc": "3758"}, "Código: 3.758.", False),
+        ({"puerto": "Bahía S.A."}, "El valor observado es BAHIA S.A.", True),
+        ({"puerto": "Bahía"}, "Se encontraron hechos verificables.", False),
+    ],
+)
+def test_correct_rows_need_a_text_that_states_them(expected, narrative, passed) -> None:
+    case = _positive_case(expected_facts=({"expected_value": expected, "tolerance": 0},))
+    answer = {
+        "status": "completed",
+        "evidence": [{"dataset_id": "abcd-1234", "rows": [expected]}],
+        "claims": [],
+        "narrative": narrative,
+    }
+    assert assess_case(case, answer).passed
+    assert assess_case(case, answer, acceptance=ANSWER_TEXT).passed is passed
+
+
+@pytest.mark.parametrize(("narrative", "passed"), [("Hay 3.", True), ("Hay 27.", False)])
+def test_derived_total_passes_when_the_text_states_it(narrative, passed) -> None:
+    case = _positive_case(expected_facts=({"expected_value": {"n": "3"}, "tolerance": 0},))
+    answer = {
+        "status": "completed",
+        "evidence": [{"dataset_id": "abcd-1234", "rows": [{"c": 7}, {"c": 27}, {"c": 5}]}],
+        "claims": [{"claim_type": "derived", "raw_value": 3}],
+        "narrative": narrative,
+    }
+    assert assess_case(case, answer, acceptance=ANSWER_TEXT).passed is passed

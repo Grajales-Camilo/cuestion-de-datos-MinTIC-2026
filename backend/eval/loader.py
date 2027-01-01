@@ -43,6 +43,8 @@ class AcceptancePolicy:
 
     outdated_figure_margin: float = 0.0
     alternate_source: bool = False
+    #: Exige además que el texto que lee el usuario contenga el dato esperado.
+    answer_text: bool = False
 
 
 STRICT_ACCEPTANCE = AcceptancePolicy()
@@ -150,10 +152,12 @@ def _load_derived_suite(path: Path, raw: dict[str, Any]) -> GoldenSuite:
     _require(suite.get("name") == "golden-v3", "suite.name debe coincidir con schema_version.")
     _require(base.get("suite") == "golden-v2", "golden-v3 solo puede derivar de golden-v2.")
     margin, alternate = policy.get("outdated_figure_margin"), policy.get("alternate_source")
+    answer_text = policy.get("answer_text")
     _require(
         isinstance(margin, float) and 0 <= margin <= 0.05 and isinstance(alternate, bool),
         "acceptance inválido: el margen aprobado es como máximo 0.05.",
     )
+    _require(answer_text is True, "golden-v3 exige revisar el texto de la respuesta.")
     base_path = path.with_name("golden-v2.yaml")
     # `read_text` normaliza CRLF: la huella no depende del sistema operativo.
     digest = hashlib.sha256(base_path.read_text(encoding="utf-8").encode()).hexdigest()
@@ -165,7 +169,7 @@ def _load_derived_suite(path: Path, raw: dict[str, Any]) -> GoldenSuite:
         snapshot_at=suite["snapshot_at"],
         source_path=path,
         schema_version="golden-v3",
-        acceptance=AcceptancePolicy(margin, alternate),
+        acceptance=AcceptancePolicy(margin, alternate, answer_text),
     )
 
 

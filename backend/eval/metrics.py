@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from typing import Any
 
@@ -496,6 +497,76 @@ def _verified_structural_claim_label(claim: dict[str, Any]) -> str | None:
     return expected_label
 
 
+def _fold_words(value: str) -> str:
+    plain = unicodedata.normalize("NFKD", value.casefold()).encode("ascii", "ignore").decode()
+    return " ".join(re.findall(r"[a-z0-9#]+", plain))
+
+
+def _text_states(text: str, key: str, expected: Any, *, margin: float) -> bool:
+    """¿El texto escrito contiene `expected`, sea cifra, código o nombre?"""
+
+    literal = str(expected).strip()
+    if re.search(rf"(?<![\w.,]){re.escape(literal)}(?![\w]|[.,]\d)", text):
+        return True
+    # Algunas fuentes guardan las cifras como texto con comas: "4,526,836.00".
+    plain_number = re.sub(r",(?=\d{3}(?:[,.]|$))", "", literal)
+    if not _is_numeric(plain_number):
+        return f" {_fold_words(literal)} " in f" {_fold_words(text)} "
+    # Un código o un año mal escrito ("3.758", "5" por "05") no es el dato.
+    if _EXACT_KEY_RE.search(key) or re.match(r"0\d", literal):
+        return False
+    value = float(plain_number)
+    allowed = max(0.005, margin * abs(value))
+    shown = (
+        float(token.replace(".", "").replace(",", "."))
+        for token in re.findall(r"-?(?:\d{1,3}(?:\.\d{3})+|\d+)(?:,\d+)?(?![\d.]*\d)", text)
+    )
+    return any(abs(number - value) <= allowed for number in shown)
+
+
+def _missing_from_answer(
+    case: GoldenCase, final_answer: dict[str, Any], *, margin: float
+) -> tuple[str, ...]:
+    """Datos esperados que la respuesta escrita no da.
+
+    Lo que la propia pregunta ya nombra no hace falta repetirlo.
+    """
+
+    text = " ".join(str(final_answer.get(field) or "") for field in ("summary", "narrative"))
+    return tuple(
+        dict.fromkeys(
+            str(value)
+            for fact in case.expected_facts
+            for key, value in (fact.get("expected_value") or {}).items()
+            if not _text_states(text, key, value, margin=margin)
+            and (_is_numeric(value) or not _text_states(case.question, key, value, margin=0.0))
+        )
+    )
+
+
+def _derived_claims_match(case: GoldenCase, claims: list[dict[str, Any]]) -> bool:
+    """Reconoce una cifra calculada sobre las filas, que ninguna fila contiene.
+
+    "¿Cuántas estaciones distintas?" se responde contando grupos: el total
+    solo existe como claim derivado y verificado.
+    """
+
+    derived = [
+        claim.get("raw_value")
+        for claim in claims
+        if claim.get("claim_type") == "derived" and _is_numeric(claim.get("raw_value"))
+    ]
+    values = [
+        value
+        for fact in case.expected_facts
+        for value in (fact.get("expected_value") or {}).values()
+    ]
+    return bool(values) and all(
+        _is_numeric(value) and any(_value_matches(item, value, 0.0) for item in derived)
+        for value in values
+    )
+
+
 def assess_case(
     case: GoldenCase,
     final_answer: dict[str, Any],
@@ -536,6 +607,26 @@ def assess_case(
                 )
                 if relaxed is not None:
                     reason += f" {relaxed} (requiere revisión)."
+                if (
+                    acceptance.answer_text
+                    and expected_hit
+                    and status == "completed"
+                    and _derived_claims_match(case, claims)
+                ):
+                    passed, reason = True, None
+                    accepted_by = "La cifra esperada se calculó sobre las filas consultadas"
+        if passed and acceptance.answer_text:
+            missing = _missing_from_answer(
+                case,
+                final_answer,
+                margin=acceptance.outdated_figure_margin if accepted_by else 0.0,
+            )
+            if missing:
+                passed, accepted_by = False, None
+                reason = (
+                    "Las filas consultadas contienen el dato, pero el texto de la respuesta "
+                    f"no lo da: {', '.join(missing[:5])}."
+                )
         return CaseAssessment(
             passed,
             expected_hit,
