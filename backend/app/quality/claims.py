@@ -377,6 +377,25 @@ def _infer_direct_rounding(raw_value: Decimal) -> int:
     return max(0, -exponent)
 
 
+#: Decimales con los que se presenta un promedio calculado por la consulta.
+_AVERAGE_DECIMALS = 2
+
+
+def average_rounding(raw_value: Decimal) -> int:
+    """Dos decimales para un promedio, o dos cifras significativas si es menor
+    que uno. La fuente devuelve el cociente con una precisión que no mide nada
+    ("3.9660000000000000"); el valor bruto se conserva en `raw_value`."""
+
+    normalized = raw_value.normalize()
+    exponent = normalized.as_tuple().exponent
+    if not isinstance(exponent, int) or exponent >= 0:
+        return 0
+    wanted = (
+        _AVERAGE_DECIMALS if abs(normalized) >= 1 else _AVERAGE_DECIMALS - 1 - normalized.adjusted()
+    )
+    return min(-exponent, wanted)
+
+
 def _build_one_claim(evidence: EvidenceContext, spec: ClaimSpec) -> BuiltClaim:
     if spec.claim_type not in ("direct", "derived"):
         raise ClaimRejected(f"claim_type '{spec.claim_type}' no reconocido")
