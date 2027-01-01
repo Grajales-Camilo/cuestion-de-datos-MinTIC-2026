@@ -126,12 +126,15 @@ class RuntimeLLMUsage:
 # las invocaciones del planificador, para todos los casos golden.
 PLANNER_THINKING_BUDGET_TOKENS = 4096
 
-# T-617B0-R4A: el presupuesto de razonamiento solo se envía a modelos con
-# evidencia propia; cualquier otro queda sin `thinking_budget`, igual que
-# Anthropic. `gemini-3.5-flash-lite` razona al mínimo por defecto: en la sonda
-# del 2026-12-31 el plan salió inválido en 2 de 2 llamadas sin presupuesto y
-# válido en 2 de 2 con 4096, usando menos de 200 tokens de razonamiento.
-_PLANNER_THINKING_BUDGET_LLM_MODELS = frozenset({"gemini-2.5-flash", "gemini-3.5-flash-lite"})
+# T-617B0-R4A: la evidencia de §8/§9 del diagnóstico se produjo
+# específicamente contra `gemini-2.5-flash`; no hay evidencia equivalente
+# para otro modelo Google. El presupuesto de razonamiento se acota a este
+# modelo exacto -- cualquier otro modelo Google (presente o futuro) queda
+# sin `thinking_budget`, igual que Anthropic.
+# Medido el 2026-12-31 con `gemini-3.5-flash-lite` y 4096 tokens sobre
+# reserva-v1 (3 corridas): 72 de 120 aciertos con y sin razonamiento, el doble
+# de costo y p95 de 24 a 29 s. Por eso no se activa.
+_PLANNER_THINKING_BUDGET_LLM_MODEL = "gemini-2.5-flash"
 
 
 def _model[T: BaseModel](
@@ -145,8 +148,8 @@ def _model[T: BaseModel](
     ``thinking_budget`` es específico de ``ChatGoogleGenerativeAI``
     (``langchain_google_genai._common.thinking_budget``, en tokens): NUNCA se
     envía cuando ``settings.llm_provider != "google"`` (Anthropic no expone
-    este parámetro) ni cuando ``settings.llm_model`` no está en
-    ``_PLANNER_THINKING_BUDGET_LLM_MODELS`` (T-617B0-R4A: sin evidencia propia).
+    este parámetro) ni cuando ``settings.llm_model !=
+    "gemini-2.5-flash"`` (T-617B0-R4A: sin evidencia para otro modelo Google).
     No modifica ``timeout``/``max_retries``, que se mantienen fijos en 30/2
     para todos los modelos y proveedores."""
 
@@ -154,7 +157,7 @@ def _model[T: BaseModel](
     if (
         thinking_budget is not None
         and settings.llm_provider == "google"
-        and settings.llm_model in _PLANNER_THINKING_BUDGET_LLM_MODELS
+        and settings.llm_model == _PLANNER_THINKING_BUDGET_LLM_MODEL
     ):
         provider_kwargs["thinking_budget"] = thinking_budget
     return get_structured_chat_model(
@@ -314,7 +317,7 @@ def build_real_runtime_dependencies(
         else QuantitativePlanSelection
     )
     # T-617B0-R4/R4A: solo el planificador recibe thinking_budget, y solo se
-    # aplica de verdad en los modelos con evidencia propia (ver
+    # aplica de verdad cuando el modelo efectivo es gemini-2.5-flash (ver
     # _model); intent, síntesis y plan de síntesis quedan sin cambios.
     planner_model = _model(settings, planner_schema, thinking_budget=PLANNER_THINKING_BUDGET_TOKENS)
     synthesis_model = _model(settings, GroundedSynthesis)

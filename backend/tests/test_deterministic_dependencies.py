@@ -443,7 +443,7 @@ def test_model_signature_has_no_case_or_dataset_specific_parameter() -> None:
             "google",
             "gemini-3.5-flash-lite",
             {"GOOGLE_API_KEY": "fake-google-key"},
-            PLANNER_THINKING_BUDGET_TOKENS,
+            None,
         ),
         (
             "anthropic",
@@ -453,7 +453,7 @@ def test_model_signature_has_no_case_or_dataset_specific_parameter() -> None:
         ),
     ],
 )
-def test_thinking_budget_is_scoped_to_models_with_evidence(
+def test_thinking_budget_is_scoped_to_google_gemini_2_5_flash(
     llm_provider: str,
     llm_model: str,
     api_key_kwargs: dict[str, str],
@@ -461,8 +461,8 @@ def test_thinking_budget_is_scoped_to_models_with_evidence(
 ) -> None:
     """T-617B0-R4A, requisito 4 (parametrizada, sin mocks, claves falsas, sin
     red): `_model()` real, pidiendo siempre `thinking_budget=4096`, solo lo
-    envía de verdad cuando `llm_provider=="google"` **y** el modelo tiene
-    evidencia propia. Otro modelo Google (`gemini-2.5-pro`) y
+    envía de verdad cuando `llm_provider=="google"` **y**
+    `llm_model=="gemini-2.5-flash"`. Otro modelo Google (`gemini-2.5-pro`) y
     Anthropic quedan sin `thinking_budget`, y `timeout`/`max_retries`
     permanecen en 30/2 en los tres casos (requisitos 1, 2 y 3)."""
 
