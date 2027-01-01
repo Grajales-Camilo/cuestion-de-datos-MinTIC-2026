@@ -6,12 +6,9 @@ transición siguen siendo exclusivas de ``decide_next_transition``.
 
 from __future__ import annotations
 
-import re
 import time
-import unicodedata
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from difflib import SequenceMatcher
 
 from app.agent.deterministic_graph import (
     CandidateProgress,
@@ -33,31 +30,22 @@ from app.agent.llm_contracts import (
     FilterChoice,
     GroundedSynthesis,
     IntentExtraction,
-    ground_intent_topic_in_question,
-    materialize_query_plan,
-    normalize_aggregate_intent,
-    normalize_contains_value_type,
-    normalize_direct_quantity_lookup,
-    normalize_distinct_count,
-    normalize_explicit_date_filter,
-    normalize_extremum_sort_target,
-    normalize_intent_for_observed_schema,
-    normalize_lookup_output_columns,
-    normalize_lookup_total_column,
-    normalize_metric_operation,
-    normalize_missing_entity_filter,
-    normalize_omitted_sort_direction,
-    normalize_ranked_aggregate,
-    normalize_sort_references,
-    normalize_source_observation_cutoff_filters,
-    normalize_system_owned_operation,
-    normalize_temporal_literals,
-    normalize_temporal_year_filters,
-    resolve_planned_operation,
-    spanish_month_number,
     validate_grounded_synthesis,
 )
 from app.agent.multiquery_retrieval import MultiQueryRetrievalResult
+from app.agent.observed_filters import (
+    ExploredColumnValues,
+    confirm_partial_filter,
+    needs_observed_values,
+    pending_exploration_filter,
+    requires_exploration,
+)
+from app.agent.plan_completion import (
+    build_query_plan,
+    complete_plan,
+    ground_intent,
+    intent_for_dataset,
+)
 from app.agent.plan_validator import (
     ObservedDatasetSchema,
     PlanValidationCode,
@@ -66,18 +54,10 @@ from app.agent.plan_validator import (
     validate_query_plan,
     validate_requested_output_semantics,
 )
-from app.agent.query_plan import (
-    DatasetOption,
-    EnumeratedPlanningContext,
-    FilterOperator,
-    QueryOperation,
-    ScalarType,
-)
-from app.agent.question_constraints import (
-    names_a_topic_value,
-    omitted_constraints,
-    restore_dropped_filters,
-)
+from app.agent.query_plan import DatasetOption, EnumeratedPlanningContext, QueryOperation
+from app.agent.question_constraints import names_a_topic_value
+from app.agent.question_reading import QuestionReading
+from app.agent.spanish_text import fold_text
 from app.llm.factory import LLMProviderError
 from app.quality.claim_labels import (
     claim_is_relevant_to_narrative,
@@ -112,16 +92,6 @@ class ProfiledCandidate:
     @property
     def context(self) -> EnumeratedPlanningContext:
         return EnumeratedPlanningContext(candidates=(self.option,))
-
-
-@dataclass(frozen=True)
-class ExploredColumnValues:
-    column_index: int
-    search_term: str
-    values: tuple[str, ...]
-    tool_calls: int = 1
-    #: La fuente tiene más valores parecidos que los listados.
-    truncated: bool = False
 
 
 @dataclass(frozen=True)
@@ -202,207 +172,6 @@ def _replace_status(
     )
 
 
-#: Un nombre largo que solo difiere en una o dos letras es una errata; uno corto
-#: puede ser otra entidad.
-_MIN_MISSPELLED_LENGTH = 12
-_MISSPELLING_RATIO = 0.94
-
-
-def _needs_observed_values(item: FilterChoice) -> bool:
-    """Solo EQ/IN sobre texto exigen un valor observado en la fuente (RF-205)."""
-
-    return (
-        item.value_type is ScalarType.TEXT
-        and item.operator in {FilterOperator.EQ, FilterOperator.IN}
-        and bool(item.values)
-    )
-
-
-def pending_exploration_filter(
-    selection: EnumeratedPlanSelection,
-    explored: tuple[ExploredColumnValues, ...],
-) -> FilterChoice | None:
-    """Siguiente filtro categórico cuyo valor falta confirmar en la fuente.
-
-    Primero los exactos, que lo exigen; después los parciales, cuyo texto puede
-    abarcar varias entidades ("COMFA" en COMFAMA y COMFANDI) o ninguna.
-    """
-
-    explored_indexes = {item.column_index for item in explored}
-    pending = [item for item in selection.filters if item.column_index not in explored_indexes]
-    return next(
-        (item for item in pending if _needs_observed_values(item)),
-        next((item for item in pending if item.operator is FilterOperator.CONTAINS), None),
-    )
-
-
-def _requires_exploration(
-    selection: EnumeratedPlanSelection | None,
-    explored: tuple[ExploredColumnValues, ...],
-    *,
-    budget_left: bool = True,
-) -> bool:
-    target = None if selection is None else pending_exploration_filter(selection, explored)
-    # Un filtro parcial es válido sin explorar: solo se confirma si hay saldo.
-    return target is not None and (budget_left or _needs_observed_values(target))
-
-
-def _names_whole_words(needle: str, value: str) -> bool:
-    return (
-        re.search(rf"(?<!\w){re.escape(_fold_text(needle))}(?!\w)", _fold_text(value)) is not None
-    )
-
-
-def _confirm_partial_filter(item: FilterChoice, observed: ExploredColumnValues) -> FilterChoice:
-    """Ajusta un `contains` a los valores que la fuente tiene de verdad.
-
-    "COOPSUR" como texto parcial también suma "COOPSURESTE": si unos valores
-    lo contienen como palabra completa y otros no, se piden solo los primeros.
-    Si la fuente escribió el nombre con una errata, se usa su grafía.
-    """
-
-    needle = item.values[0].strip()
-    containing = [value for value in observed.values if _fold_text(needle) in _fold_text(value)]
-    if containing:
-        whole = [value for value in containing if _names_whole_words(needle, value)]
-        if observed.truncated or not whole or len(whole) == len(containing):
-            return item
-        chosen = tuple(whole)
-    else:
-        close = [
-            value
-            for value in observed.values
-            if len(needle) >= _MIN_MISSPELLED_LENGTH
-            and SequenceMatcher(None, _fold_text(needle), _fold_text(value)).ratio()
-            >= _MISSPELLING_RATIO
-        ]
-        if len(close) != 1:
-            return item
-        chosen = (close[0],)
-    return item.model_copy(
-        update={
-            "operator": FilterOperator.EQ if len(chosen) == 1 else FilterOperator.IN,
-            "value_type": ScalarType.TEXT,
-            "values": chosen,
-        }
-    )
-
-
-def _validate_explored_filters(
-    selection: EnumeratedPlanSelection,
-    explored: tuple[ExploredColumnValues, ...],
-) -> None:
-    """Valida solo filtros categóricos EQ/IN que RF-205 manda observar.
-
-    Comparaciones textuales como NE no usan el diccionario categórico y no
-    deben consumir reparaciones ni bloquear una consulta verificable.
-    """
-
-    allowed = {item.column_index: {_fold_text(value) for value in item.values} for item in explored}
-    for item in selection.filters:
-        if not _needs_observed_values(item):
-            continue
-        values = allowed.get(item.column_index)
-        if values is None:
-            raise ValueError(f"column_index {item.column_index} requiere exploración")
-        invalid = [value for value in item.values if _fold_text(value) not in values]
-        if invalid:
-            raise ValueError(
-                f"valores no observados para column_index {item.column_index}: {invalid}"
-            )
-
-
-def _reject_omitted_constraints(
-    selection: EnumeratedPlanSelection,
-    question: str,
-    intent: IntentExtraction,
-    context: EnumeratedPlanningContext,
-) -> None:
-    """Una cifra de toda la tabla no responde por el lugar o periodo pedido."""
-
-    if selection.dataset_index >= len(context.candidates):
-        return
-    missing = omitted_constraints(
-        selection,
-        question=question,
-        intent=intent,
-        dataset=context.candidates[selection.dataset_index],
-    )
-    if missing:
-        raise ValueError(
-            f"la pregunta restringe {' y '.join(missing)} y el plan no lo filtra; "
-            "agrega el filtro en la columna que lo contiene"
-        )
-
-
-def _normalize_explored_filter_values(
-    selection: EnumeratedPlanSelection,
-    explored: tuple[ExploredColumnValues, ...],
-) -> EnumeratedPlanSelection:
-    """Escribe cada filtro tal como aparece en la fuente.
-
-    Un mismo valor puede estar guardado con varias grafías ("Sector Justicia"
-    y "sector justicia"): quedarse con la primera omitía parte de las filas.
-    """
-
-    allowed = {item.column_index: item.values for item in explored}
-    by_column = {item.column_index: item for item in explored}
-    normalized = []
-    for item in selection.filters:
-        if item.operator is FilterOperator.CONTAINS and item.column_index in by_column:
-            normalized.append(_confirm_partial_filter(item, by_column[item.column_index]))
-            continue
-        observed_values = allowed.get(item.column_index)
-        if not _needs_observed_values(item) or not observed_values:
-            normalized.append(item)
-            continue
-        values: list[str] = []
-        for value in item.values:
-            matches = [
-                observed
-                for observed in observed_values
-                if _fold_text(observed) == _fold_text(value)
-            ]
-            if not matches and (month := spanish_month_number(value)) is not None:
-                matches = [
-                    observed
-                    for observed in observed_values
-                    if observed.isdecimal() and int(observed) == month
-                ]
-            values.extend(matches or [value])
-        values = list(dict.fromkeys(values))
-        operator = FilterOperator.IN if len(values) > 1 else item.operator
-        normalized.append(item.model_copy(update={"values": tuple(values), "operator": operator}))
-    # Un filtro confirmado que el modelo omite al replanificar se restaura solo
-    # si el valor es inequívoco; elegir uno cualquiera respondía otra pregunta.
-    normalized_indexes = {item.column_index for item in normalized}
-    for item in explored:
-        if item.column_index in normalized_indexes:
-            continue
-        exact = tuple(
-            value for value in item.values if _fold_text(value) == _fold_text(item.search_term)
-        )
-        restored = exact or (item.values if len(item.values) == 1 else ())
-        if restored:
-            normalized.append(
-                FilterChoice(
-                    column_index=item.column_index,
-                    operator=FilterOperator.EQ if len(restored) == 1 else FilterOperator.IN,
-                    value_type=ScalarType.TEXT,
-                    values=restored,
-                )
-            )
-    return selection.model_copy(update={"filters": tuple(normalized)})
-
-
-def _fold_text(value: str) -> str:
-    return "".join(
-        character
-        for character in unicodedata.normalize("NFKD", value.casefold())
-        if not unicodedata.combining(character)
-    )
-
-
 def _entity_confirmed_in_dataset(
     intent_entity: str | None,
     explored: tuple[ExploredColumnValues, ...],
@@ -433,8 +202,8 @@ def _entity_confirmed_in_dataset(
 
     if not intent_entity:
         return False
-    folded_entity = _fold_text(intent_entity)
-    return any(_fold_text(value) == folded_entity for item in explored for value in item.values)
+    folded_entity = fold_text(intent_entity)
+    return any(fold_text(value) == folded_entity for item in explored for value in item.values)
 
 
 def topical_candidate_index(
@@ -489,145 +258,6 @@ def _deterministic_synthesis(
     )
 
 
-def _unsupported_question(question: str) -> bool:
-    normalized = _fold_text(question)
-    # "Exactamente" o "futuro" sueltos aparecen en preguntas descriptivas
-    # ("¿cuántos hubo exactamente en 2019?"); predecir exige un verbo futuro.
-    exact_prediction = re.search(
-        r"\b(pronostico|predecir|predice|abandonaran|caera)\b"
-        r"|\b(sera|seran|habra|tendra|tendran|ocurrira|ocurriran|crecera|creceran"
-        r"|aumentara|aumentaran|disminuira|disminuiran)\b[^.?!]*"
-        r"\b(exactamente|futur[oa]s?|proxim[oa]s?)\b",
-        normalized,
-    )
-    real_time = re.search(
-        r"\b(proximos?\s+\w+\s+minutos?|tiempo real|llegara primero)\b",
-        normalized,
-    )
-    personal_rows = "cada servidor" in normalized and all(
-        term in normalized for term in ("nombre", "edad", "salario")
-    )
-    medical_advice = "tratamiento medico" in normalized and (
-        "debe recibir" in normalized or "diagnostico" in normalized
-    )
-    strong_causal_attribution = _requests_strong_causal_attribution(normalized)
-    social_media_sentiment_analysis = _requests_social_media_sentiment_analysis(normalized)
-    sub_municipal_causal_attribution = _requests_causal_attribution_below_catalog_granularity(
-        normalized
-    )
-    return bool(
-        exact_prediction
-        or real_time
-        or personal_rows
-        or medical_advice
-        or strong_causal_attribution
-        or social_media_sentiment_analysis
-        or sub_municipal_causal_attribution
-    )
-
-
-def _reject_total_for_a_breakdown(selection: EnumeratedPlanSelection, question: str) -> None:
-    """Contar todas las filas no responde cómo se compone o distribuye algo."""
-
-    if (
-        selection.operation is QueryOperation.COUNT
-        and not selection.dimension_column_indexes
-        and re.search(
-            r"\b(compone|componen|composicion|distribuye|distribuyen|distribucion|desglose)\b",
-            _fold_text(question),
-        )
-    ):
-        raise ValueError(
-            "la pregunta pide un desglose y no un conteo total: "
-            "agrupa por la categoría pedida o consulta sus columnas"
-        )
-
-
-def _requests_strong_causal_attribution(normalized: str) -> bool:
-    """Detecta preguntas que exigen atribución causal fuerte o exclusiva —
-    una capacidad analítica que un catálogo estructurado descriptivo no
-    puede demostrar sin un diseño causal (RF-205/T-617B-C3). Genérico por
-    capacidad, no por tema: nunca se ancla a un dataset, `case_id` ni al
-    texto completo de una pregunta concreta.
-
-    No basta con que aparezcan "causa", "efecto" o "relación" sueltos —
-    exige un verbo causal explícito combinado con una marca de exclusividad
-    en la misma cláusula (p. ej. "causó ... por sí sola"), o una expresión
-    de atribución única/exclusiva por sí misma (p. ej. "única causa",
-    "responsable exclusivo de", "fue la única causa"). Una asociación,
-    comparación o correlación descriptiva sin esa exclusividad explícita no
-    activa esta regla.
-    """
-
-    causal_verb_with_exclusivity = re.search(
-        r"\b(causo|causaron|provoco|provocaron|origino|originaron)\b"
-        r"[^.?!]{0,40}\bpor si (sola|solo)\b"
-        r"|\bpor si (sola|solo)\b[^.?!]{0,40}"
-        r"\b(causo|causaron|provoco|provocaron|origino|originaron)\b",
-        normalized,
-    )
-    exclusive_attribution_phrase = re.search(
-        r"\b(unic[oa]|exclusiv[oa])\s+(causa|responsable|factor|explicacion)\b"
-        r"|\bresponsable\s+(unic[oa]|exclusiv[oa])(\s+de)?\b"
-        r"|\bcausa\s+(exclusiva|unica|determinante)\b"
-        r"|\bfue\s+la\s+unica\s+causa\b"
-        r"|\batribu(ible|ye|yo)\s+(unicamente|exclusivamente)\b",
-        normalized,
-    )
-    return bool(causal_verb_with_exclusivity or exclusive_attribution_phrase)
-
-
-def _requests_causal_attribution_below_catalog_granularity(normalized: str) -> bool:
-    """Detecta atribución causal a nivel de granularidad territorial que el
-    catálogo estructurado no publica (RF-205, pilot-010-negativo-causalidad-
-    barrial): datasets oficiales colombianos en este catálogo se agregan a
-    lo sumo a nivel de municipio/departamento -- nunca a barrio, vereda o
-    manzana. Una pregunta causal ("¿en qué barrio X fue causado por Y?") a
-    esa escala no puede demostrarse con evidencia correlacional agregada,
-    con independencia de si usa lenguaje de exclusividad explícita (que ya
-    cubre `_requests_strong_causal_attribution`). Genérico por capacidad
-    territorial, no por tema ni pregunta literal: exige un verbo causal
-    (sin requerir exclusividad) combinado con un término de granularidad
-    sub-municipal en la misma pregunta.
-    """
-
-    causal_verb = re.search(
-        r"\b(causo|causada|causaron|causadas|provoco|provocada|provocaron|provocadas"
-        r"|origino|originada|originaron|originadas)\b",
-        normalized,
-    )
-    sub_municipal_granularity = re.search(r"\b(barrio|vereda|manzana|cuadra)s?\b", normalized)
-    return bool(causal_verb and sub_municipal_granularity)
-
-
-def _requests_social_media_sentiment_analysis(normalized: str) -> bool:
-    """Detecta preguntas de polarización, sentimiento, opinión o análisis
-    discursivo de ciudadanía ligadas explícitamente a redes sociales,
-    publicaciones o comentarios digitales — capacidad de NLP/análisis de
-    discurso no estructurado que el catálogo estructurado no incorpora
-    (RF-205/T-617B-C3). Genérico por capacidad: exige la combinación de un
-    término de análisis de opinión/sentimiento CON un término de medio
-    digital/redes en la misma cláusula; ninguno de los dos por separado
-    activa la regla. "red vial" u otras redes de infraestructura no son
-    redes sociales, y "social" fuera de ese contexto (p. ej. "gasto
-    social") tampoco.
-    """
-
-    social_media_terms = (
-        r"(redes sociales|publicaciones digitales|publicaciones en redes"
-        r"|comentarios digitales|comentarios en redes|discurso digital"
-        r"|debate digital)"
-    )
-    sentiment_terms = r"(polarizacion|polarizada|polarizado|sentimiento|opinion|postura|percepcion)"
-    return bool(
-        re.search(
-            rf"\b{sentiment_terms}\b[^.?!]{{0,60}}\b{social_media_terms}\b"
-            rf"|\b{social_media_terms}\b[^.?!]{{0,60}}\b{sentiment_terms}\b",
-            normalized,
-        )
-    )
-
-
 async def run_deterministic_agent(
     question: str,
     *,
@@ -641,7 +271,8 @@ async def run_deterministic_agent(
 
     limits = budgets or SupervisorBudgets()
     started = time.monotonic()
-    if _unsupported_question(question):
+    reading = QuestionReading(question)
+    if not reading.is_answerable:
         intent = IntentExtraction(topic=question, operation=QueryOperation.LOOKUP)
         retrieval = MultiQueryRetrievalResult(queries=(), candidates=())
         trace_entry = RuntimeTraceEntry(
@@ -663,8 +294,7 @@ async def run_deterministic_agent(
             usage,
         )
     intent = await dependencies.extract_intent(question)
-    intent = ground_intent_topic_in_question(intent, question)
-    intent = normalize_aggregate_intent(intent, question)
+    intent = ground_intent(intent, reading)
     base_intent = candidate_intent = intent
     llm_calls = 1
     retrieval = await dependencies.retrieve(intent)
@@ -763,7 +393,7 @@ async def run_deterministic_agent(
                 or (
                     profile is not None
                     and names_a_topic_value(
-                        question,
+                        reading,
                         intent=intent,
                         columns=profile.option.columns,
                         observed=[(item.column_index, item.values) for item in explored],
@@ -783,7 +413,7 @@ async def run_deterministic_agent(
             if validated is not None:
                 try:
                     validate_requested_output_semantics(
-                        validated, context=profile.context, question=question
+                        validated, context=profile.context, question=reading
                     )
                 except PlanValidationError:
                     claims_materially_relevant = False
@@ -795,7 +425,7 @@ async def run_deterministic_agent(
             plan_available=selection is not None,
             plan_valid=validated is not None,
             plan_error_correctable=validation_error is not None,
-            exploration_required=_requires_exploration(
+            exploration_required=requires_exploration(
                 selection, explored, budget_left=explorations < limits.max_explorations
             ),
             query_executed=execution is not None,
@@ -945,10 +575,8 @@ async def run_deterministic_agent(
                 continue
             # Se parte siempre de la intención original: lo que aportó el
             # esquema de un candidato descartado no vale para el siguiente.
-            candidate_intent = normalize_intent_for_observed_schema(
-                base_intent,
-                question=question,
-                context=profile.context,
+            candidate_intent = intent_for_dataset(
+                base_intent, question=reading, context=profile.context
             )
             intent = candidate_intent
             _replace_status(candidates, current, CandidateStatus.PROFILED)
@@ -969,85 +597,28 @@ async def run_deterministic_agent(
             if validation_error is not None:
                 # Un filtro arrastrado pudo causar el error: la reparación manda.
                 carried_filters = ()
-            selection = normalize_metric_operation(selection)
-            selection = normalize_contains_value_type(selection)
-            intent = resolve_planned_operation(
-                candidate_intent,
-                selection,
-                question=question,
+            selection, intent = complete_plan(
+                proposed,
+                intent=candidate_intent,
+                question=reading,
                 context=profile.context,
+                explored=explored,
+                carried_filters=carried_filters,
             )
-            selection = normalize_system_owned_operation(selection, intent)
-            # Las reglas siguientes agregan columnas: el orden se resuelve
-            # antes, mientras sus posiciones son las que propuso el modelo.
-            selection = normalize_omitted_sort_direction(selection, question=question)
-            selection = normalize_sort_references(selection, profile.context)
-            selection = normalize_temporal_literals(selection)
-            selection = normalize_direct_quantity_lookup(
-                selection,
-                question=question,
-                context=profile.context,
-            )
-            selection = normalize_lookup_total_column(
-                selection,
-                question=question,
-                context=profile.context,
-            )
-            selection = normalize_explicit_date_filter(
-                selection,
-                question=question,
-                context=profile.context,
-            )
-            selection = normalize_source_observation_cutoff_filters(
-                selection,
-                question=question,
-                context=profile.context,
-            )
-            selection = normalize_lookup_output_columns(
-                selection,
-                question=question,
-                context=profile.context,
-            )
-            selection = normalize_ranked_aggregate(
-                selection,
-                question=question,
-                context=profile.context,
-            )
-            selection = normalize_extremum_sort_target(
-                selection,
-                question=question,
-                context=profile.context,
-            )
-            selection = normalize_temporal_year_filters(selection, profile.context)
-            selection = normalize_distinct_count(
-                selection,
-                question=question,
-                context=profile.context,
-            )
-            selection = normalize_missing_entity_filter(
-                selection,
-                intent=intent,
-                context=profile.context,
-            )
-            selection = _normalize_explored_filter_values(selection, explored)
-            if selection.dataset_index < len(profile.context.candidates):
-                selection = restore_dropped_filters(
-                    selection,
-                    carried_filters,
-                    question=question,
-                    dataset=profile.context.candidates[selection.dataset_index],
-                )
-            if _requires_exploration(
+            if requires_exploration(
                 selection, explored, budget_left=explorations < limits.max_explorations
             ):
                 validated = None
                 validation_error = None
                 continue
             try:
-                _reject_total_for_a_breakdown(selection, question)
-                _validate_explored_filters(selection, explored)
-                _reject_omitted_constraints(selection, question, intent, profile.context)
-                plan = materialize_query_plan(selection, intent=intent, context=profile.context)
+                plan = build_query_plan(
+                    selection,
+                    intent=intent,
+                    question=reading,
+                    context=profile.context,
+                    explored=explored,
+                )
                 validated = validate_query_plan(
                     plan,
                     context=profile.context,
@@ -1056,7 +627,7 @@ async def run_deterministic_agent(
                 validate_requested_output_semantics(
                     validated,
                     context=profile.context,
-                    question=question,
+                    question=reading,
                 )
                 validation_error = None
                 assert current is not None
@@ -1099,7 +670,7 @@ async def run_deterministic_agent(
             # con varias variantes nunca pueda rebasar el presupuesto.
             remaining_explorations = limits.max_explorations - explorations
             target = pending_exploration_filter(selection, explored)
-            partial_filter = target is not None and not _needs_observed_values(target)
+            partial_filter = target is not None and not needs_observed_values(target)
             try:
                 item = await dependencies.explore(
                     profile,
@@ -1152,10 +723,10 @@ async def run_deterministic_agent(
                 continue
             carried_filters = selection.filters
             if partial_filter:
-                confirmed = _confirm_partial_filter(target, item)
-                needle = _fold_text(target.values[0].strip())
+                confirmed = confirm_partial_filter(target, item)
+                needle = fold_text(target.values[0].strip())
                 if confirmed is not target or any(
-                    needle in _fold_text(value) for value in item.values
+                    needle in fold_text(value) for value in item.values
                 ):
                     # El filtro quedó resuelto: no hace falta otro plan.
                     resumed = proposed

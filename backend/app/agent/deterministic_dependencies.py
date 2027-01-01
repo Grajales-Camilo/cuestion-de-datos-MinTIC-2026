@@ -25,20 +25,18 @@ from app.agent.deterministic_pipeline import (
 from app.agent.deterministic_runtime import (
     DeterministicRuntimeDependencies,
     DeterministicToolInfrastructureError,
-    ExploredColumnValues,
     ProfiledCandidate,
-    pending_exploration_filter,
 )
 from app.agent.llm_contracts import (
     EnumeratedPlanSelection,
     GroundedSynthesis,
     IntentExtraction,
     QuantitativePlanSelection,
-    publishes_requested_measure,
-    spanish_month_number,
 )
 from app.agent.multiquery_retrieval import retrieve_candidates_multiquery
+from app.agent.observed_filters import ExploredColumnValues, pending_exploration_filter
 from app.agent.persistence import load_dataset_evidence_metadata
+from app.agent.plan_completion import publishes_requested_measure
 from app.agent.plan_validator import ObservedColumn, ObservedDatasetSchema
 from app.agent.query_plan import (
     MAX_COLUMNS_PER_CANDIDATE,
@@ -49,6 +47,8 @@ from app.agent.query_plan import (
     EnumeratedPlanningContext,
     PiiRiskLevel,
 )
+from app.agent.question_reading import QuestionReading
+from app.agent.spanish_text import spanish_month_number
 from app.catalog.search import QueryEmbeddingClient, search_catalog
 from app.config import Settings
 from app.llm.factory import (
@@ -500,7 +500,7 @@ def build_real_runtime_dependencies(
                             "si cada fila trae una cifra cerrada (un indicador, una tasa o un "
                             "corte acumulado) y `sum` si cada fila es un evento o un parcial; "
                             "nunca `count`. Aquí `operation` puede diferir de la intención."
-                            if publishes_requested_measure(intent.topic, context)
+                            if publishes_requested_measure(QuestionReading(intent.topic), context)
                             else ""
                         )
                         + (

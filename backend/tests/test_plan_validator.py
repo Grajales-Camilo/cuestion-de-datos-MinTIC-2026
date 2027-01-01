@@ -7,7 +7,6 @@ from app.agent.plan_validator import (
     PlanValidationCode,
     PlanValidationError,
     column_satisfies_named_output_system,
-    named_output_system,
     validate_query_plan,
     validate_requested_output_semantics,
 )
@@ -27,6 +26,7 @@ from app.agent.query_plan import (
     ScalarType,
     ScalarValue,
 )
+from app.agent.question_reading import QuestionReading
 from tests.test_query_plan import context, provenance, sum_plan
 
 
@@ -253,12 +253,19 @@ def test_rejects_invalid_typed_literal_before_renderer() -> None:
 
 def test_named_output_system_extracts_all_caps_token_after_codigo() -> None:
     assert (
-        named_output_system("¿Qué código NUSD corresponde a la empresa 82, SOCIEDAD DE ACUEDUCTO?")
+        QuestionReading(
+            "¿Qué código NUSD corresponde a la empresa 82, SOCIEDAD DE ACUEDUCTO?"
+        ).named_code_system
         == "NUSD"
     )
-    assert named_output_system("¿Cuál es el código DIVIPOLA municipal de Medellín?") == "DIVIPOLA"
     assert (
-        named_output_system("¿Qué códigos DIVIPOLA departamental y municipal corresponden?")
+        QuestionReading("¿Cuál es el código DIVIPOLA municipal de Medellín?").named_code_system
+        == "DIVIPOLA"
+    )
+    assert (
+        QuestionReading(
+            "¿Qué códigos DIVIPOLA departamental y municipal corresponden?"
+        ).named_code_system
         == "DIVIPOLA"
     )
 
@@ -269,10 +276,19 @@ def test_named_output_system_ignores_generic_lowercase_wording() -> None:
     sistema específico, es fraseo genérico. Falso positivo real evitado:
     "tiene" (verbo) casi nunca respalda ninguna columna."""
 
-    assert named_output_system("¿Qué código tiene la entidad territorial certificada?") is None
-    assert named_output_system("¿Qué código de municipio corresponde a Abriaquí?") is None
-    assert named_output_system("¿Qué códigos postales publica la fuente?") is None
-    assert named_output_system("¿Qué código departamental corresponde a Antioquia?") is None
+    assert (
+        QuestionReading("¿Qué código tiene la entidad territorial certificada?").named_code_system
+        is None
+    )
+    assert (
+        QuestionReading("¿Qué código de municipio corresponde a Abriaquí?").named_code_system
+        is None
+    )
+    assert QuestionReading("¿Qué códigos postales publica la fuente?").named_code_system is None
+    assert (
+        QuestionReading("¿Qué código departamental corresponde a Antioquia?").named_code_system
+        is None
+    )
 
 
 def test_column_satisfies_named_output_system_requires_literal_match_for_generic_system() -> None:
@@ -397,7 +413,11 @@ def test_validate_requested_output_semantics_rejects_unrelated_code_column() -> 
         lambda: validate_requested_output_semantics(
             validated,
             context=_named_system_context(field_name="nuap", display_name="NUAP"),
-            question=("¿Qué código NUSD corresponde a la empresa 82, SOCIEDAD DE ACUEDUCTO?"),
+            question=(
+                QuestionReading(
+                    "¿Qué código NUSD corresponde a la empresa 82, SOCIEDAD DE ACUEDUCTO?"
+                )
+            ),
         ),
     )
 
@@ -414,7 +434,9 @@ def test_validate_requested_output_semantics_accepts_literal_match() -> None:
     validate_requested_output_semantics(
         validated,
         context=_named_system_context(field_name="nusd", display_name="NUSD"),
-        question="¿Qué código NUSD corresponde a la empresa 82, SOCIEDAD DE ACUEDUCTO?",
+        question=QuestionReading(
+            "¿Qué código NUSD corresponde a la empresa 82, SOCIEDAD DE ACUEDUCTO?"
+        ),
     )
 
 
@@ -431,7 +453,7 @@ def test_validate_requested_output_semantics_accepts_divipola_structural_evidenc
     validate_requested_output_semantics(
         validated,
         context=_named_system_context(field_name="cod_mpio", display_name="Código Municipio"),
-        question="¿Cuál es el código DIVIPOLA municipal de Medellín (Antioquia)?",
+        question=QuestionReading("¿Cuál es el código DIVIPOLA municipal de Medellín (Antioquia)?"),
     )
 
 
@@ -449,7 +471,9 @@ def test_validate_requested_output_semantics_accepts_divipola_abbreviated_eviden
         validated,
         context=_named_system_context(field_name="c_d_mun", display_name="CÓD. MUN."),
         question=(
-            "¿Qué códigos DIVIPOLA departamental y municipal corresponden a Busbanzá, Boyacá?"
+            QuestionReading(
+                "¿Qué códigos DIVIPOLA departamental y municipal corresponden a Busbanzá, Boyacá?"
+            )
         ),
     )
 
@@ -462,5 +486,5 @@ def test_validate_requested_output_semantics_ignores_questions_without_named_sys
     validate_requested_output_semantics(
         validated,
         context=context(),
-        question="¿Cuál es el total por municipio en Pasto?",
+        question=QuestionReading("¿Cuál es el total por municipio en Pasto?"),
     )

@@ -51,7 +51,6 @@ from app.agent.deterministic_runtime import (
     DeterministicToolInfrastructureError,
     RuntimeTraceEntry,
     SynthesisIntegrityError,
-    pending_exploration_filter,
     run_deterministic_agent,
     topical_candidate_index,
 )
@@ -65,6 +64,7 @@ from app.agent.graph import (
     build_graph,
     initial_state,
 )
+from app.agent.observed_filters import pending_exploration_filter
 from app.agent.persistence import (
     load_allowed_grounded_facts,
     load_dataset_evidence_metadata,
@@ -74,6 +74,7 @@ from app.agent.persistence import (
     update_step_tool_result,
 )
 from app.agent.question_constraints import unconfirmed_years
+from app.agent.question_reading import QuestionReading
 from app.agent.toy_graph import NODES, build_toy_graph
 from app.config import Settings
 from app.db.engine import create_app_async_engine
@@ -837,7 +838,7 @@ async def execute_deterministic_agent_run_async(
                 best_match_name=best_match_name,
                 rejection_reason=rejection_reason,
                 unconfirmed_years=unconfirmed_years(
-                    run.question,
+                    QuestionReading(run.question),
                     dataset_name=str(persisted.evidence.get("dataset_name") or ""),
                     soql=persisted.evidence.get("soql_query"),
                     rows=persisted.evidence.get("rows"),
