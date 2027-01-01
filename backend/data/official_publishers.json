@@ -1,6 +1,6 @@
 {
-  "fixture_version": "2026-07-09",
-  "updated_at": "2026-07-09T03:15:13Z",
+  "fixture_version": "2027-01-01",
+  "updated_at": "2027-01-01T05:20:37Z",
   "publishers": [
     {
       "id": "dane",
@@ -144,6 +144,11 @@
         },
         {
           "alias_raw": "Ministerio de Tecnologias de la Informacion y las Comunicaciones",
+          "verification_source": "https://www.mintic.gov.co/portal/inicio/"
+        },
+        {
+          "alias_raw": "Ministerio de Tecnologías de la Información y las Comunicaciones - Datos Abiertos",
+          "ambiguous": false,
           "verification_source": "https://www.mintic.gov.co/portal/inicio/"
         }
       ]
@@ -319,6 +324,11 @@
         },
         {
           "alias_raw": "Superintendencia de Servicios Públicos Domiciliarios - AAA",
+          "verification_source": "https://www.superservicios.gov.co/Nuestra-entidad"
+        },
+        {
+          "alias_raw": "Grupo SUI - AAA",
+          "ambiguous": false,
           "verification_source": "https://www.superservicios.gov.co/Nuestra-entidad"
         }
       ]
@@ -1152,6 +1162,11 @@
           "alias_raw": "UNGRD",
           "ambiguous": false,
           "verification_source": "https://portal.gestiondelriesgo.gov.co/"
+        },
+        {
+          "alias_raw": "UNIDA NACIONAL PARA LA GESTIÓN DEL RIESGO DE DESASTRES",
+          "ambiguous": false,
+          "verification_source": "https://portal.gestiondelriesgo.gov.co/"
         }
       ]
     },
@@ -1169,7 +1184,13 @@
       "entity_type": "gobernacion",
       "active": true,
       "verification_source": "https://www.bolivar.gov.co/",
-      "aliases": []
+      "aliases": [
+        {
+          "alias_raw": "datosabiertosbolivar",
+          "ambiguous": false,
+          "verification_source": "https://www.bolivar.gov.co/"
+        }
+      ]
     },
     {
       "id": "gobernacion-caqueta",
@@ -1177,7 +1198,13 @@
       "entity_type": "gobernacion",
       "active": true,
       "verification_source": "https://www.caqueta.gov.co/",
-      "aliases": []
+      "aliases": [
+        {
+          "alias_raw": "Dirección TIC Caquetá",
+          "ambiguous": false,
+          "verification_source": "https://www.caqueta.gov.co/"
+        }
+      ]
     },
     {
       "id": "gobernacion-cauca",
@@ -1265,7 +1292,13 @@
       "entity_type": "gobernacion",
       "active": true,
       "verification_source": "https://www.nortedesantander.gov.co/",
-      "aliases": []
+      "aliases": [
+        {
+          "alias_raw": "datosabiertos@nortedesantander.gov.co",
+          "ambiguous": false,
+          "verification_source": "https://www.nortedesantander.gov.co/"
+        }
+      ]
     },
     {
       "id": "gobernacion-putumayo",
@@ -1331,6 +1364,748 @@
           "alias_raw": "Instituto Nacional de Vías - INVIAS",
           "ambiguous": false,
           "verification_source": "https://www.invias.gov.co/"
+        }
+      ]
+    },
+    {
+      "id": "uptc",
+      "canonical_name": "Universidad Pedagógica y Tecnológica de Colombia",
+      "entity_type": "universidad_publica",
+      "active": true,
+      "verification_source": "https://www.uptc.edu.co/sitio/portal/sitios/universidad/index.html",
+      "aliases": [
+        {
+          "alias_raw": "Universidad Pedagógica y Tecnológica de Colombia",
+          "ambiguous": false,
+          "verification_source": "https://www.uptc.edu.co/sitio/portal/sitios/universidad/index.html"
+        }
+      ]
+    },
+    {
+      "id": "alcaldia-cartagena",
+      "canonical_name": "Alcaldía Mayor de Cartagena de Indias",
+      "entity_type": "alcaldia",
+      "active": true,
+      "verification_source": "https://www.cartagena.gov.co/Transparencia/informacion-entidad/mision-vision-funciones-y-deberes",
+      "aliases": [
+        {
+          "alias_raw": "Alcaldía Mayor de Cartagena",
+          "ambiguous": false,
+          "verification_source": "https://www.cartagena.gov.co/Transparencia/informacion-entidad/mision-vision-funciones-y-deberes"
+        }
+      ]
+    },
+    {
+      "id": "corantioquia",
+      "canonical_name": "Corporación Autónoma Regional del Centro de Antioquia",
+      "entity_type": "otra_estatal",
+      "active": true,
+      "verification_source": "https://www.corantioquia.gov.co/quienes-somos/",
+      "aliases": [
+        {
+          "alias_raw": "Corantioquia",
+          "ambiguous": false,
+          "verification_source": "https://www.corantioquia.gov.co/quienes-somos/"
+        }
+      ]
+    },
+    {
+      "id": "alcaldia-la-estrella",
+      "canonical_name": "Alcaldía de La Estrella",
+      "entity_type": "alcaldia",
+      "active": true,
+      "verification_source": "https://indeportesantioquia.gov.co/wp-content/uploads/2022/09/F-GD-37_Directorio_Alcaldes_Antioquia.pdf",
+      "aliases": [
+        {
+          "alias_raw": "Datos Abiertos La Estrella",
+          "ambiguous": false,
+          "verification_source": "https://indeportesantioquia.gov.co/wp-content/uploads/2022/09/F-GD-37_Directorio_Alcaldes_Antioquia.pdf"
+        }
+      ]
+    },
+    {
+      "id": "corpoboyaca",
+      "canonical_name": "Corporación Autónoma Regional de Boyacá",
+      "entity_type": "otra_estatal",
+      "active": true,
+      "verification_source": "https://www.corpoboyaca.gov.co/la-corporacion/mision-vision-funciones-y-deberes/",
+      "aliases": [
+        {
+          "alias_raw": "Corpoboyacá",
+          "ambiguous": false,
+          "verification_source": "https://www.corpoboyaca.gov.co/la-corporacion/mision-vision-funciones-y-deberes/"
+        }
+      ]
+    },
+    {
+      "id": "epm",
+      "canonical_name": "Empresas Públicas de Medellín E.S.P.",
+      "entity_type": "empresa_estado",
+      "active": true,
+      "verification_source": "https://www.funcionpublica.gov.co/eva/gestornormativo/norma_pdf.php?i=164899",
+      "aliases": [
+        {
+          "alias_raw": "EPM",
+          "ambiguous": false,
+          "verification_source": "https://www.funcionpublica.gov.co/eva/gestornormativo/norma_pdf.php?i=164899"
+        }
+      ]
+    },
+    {
+      "id": "alcaldia-sabaneta",
+      "canonical_name": "Alcaldía de Sabaneta",
+      "entity_type": "alcaldia",
+      "active": true,
+      "verification_source": "https://sabaneta.gov.co/",
+      "aliases": [
+        {
+          "alias_raw": "Alcaldia de Sabaneta",
+          "ambiguous": false,
+          "verification_source": "https://sabaneta.gov.co/"
+        }
+      ]
+    },
+    {
+      "id": "alcaldia-sevilla-valle",
+      "canonical_name": "Alcaldía de Sevilla, Valle del Cauca",
+      "entity_type": "alcaldia",
+      "active": true,
+      "verification_source": "https://cvc.gov.co/directorios-alcaldes-valle-del-cauca",
+      "aliases": [
+        {
+          "alias_raw": "datossevilla",
+          "ambiguous": false,
+          "verification_source": "https://cvc.gov.co/directorios-alcaldes-valle-del-cauca"
+        }
+      ]
+    },
+    {
+      "id": "unidad-solidaria",
+      "canonical_name": "Unidad Administrativa Especial de Organizaciones Solidarias",
+      "entity_type": "otra_estatal",
+      "active": true,
+      "verification_source": "https://www.unidadsolidaria.gov.co/index.php/la-entidad/qui%C3%A9nes-somos/misi%C3%B3n-visi%C3%B3n-y-deberes",
+      "aliases": [
+        {
+          "alias_raw": "soportetics@unidadsolidaria.gov.co",
+          "ambiguous": false,
+          "verification_source": "https://www.unidadsolidaria.gov.co/index.php/la-entidad/qui%C3%A9nes-somos/misi%C3%B3n-visi%C3%B3n-y-deberes"
+        }
+      ]
+    },
+    {
+      "id": "alcaldia-acacias",
+      "canonical_name": "Alcaldía de Acacías",
+      "entity_type": "alcaldia",
+      "active": true,
+      "verification_source": "https://acacias.gov.co/",
+      "aliases": [
+        {
+          "alias_raw": "Alcaldia - Acacias",
+          "ambiguous": false,
+          "verification_source": "https://acacias.gov.co/"
+        }
+      ]
+    },
+    {
+      "id": "alcaldia-armenia",
+      "canonical_name": "Alcaldía de Armenia, Quindío",
+      "entity_type": "alcaldia",
+      "active": true,
+      "verification_source": "https://www.armenia.gov.co/la-alcaldia/ubicacion-de-la-alcaldia-de-armenia",
+      "aliases": [
+        {
+          "alias_raw": "Alcaldía de Armenia",
+          "ambiguous": false,
+          "verification_source": "https://www.armenia.gov.co/la-alcaldia/ubicacion-de-la-alcaldia-de-armenia"
+        }
+      ]
+    },
+    {
+      "id": "alcaldia-villavicencio",
+      "canonical_name": "Alcaldía de Villavicencio",
+      "entity_type": "alcaldia",
+      "active": true,
+      "verification_source": "https://villavicencio.gov.co/municipio/presentacion/",
+      "aliases": [
+        {
+          "alias_raw": "Alcaldía de Villavicencio",
+          "ambiguous": false,
+          "verification_source": "https://villavicencio.gov.co/municipio/presentacion/"
+        }
+      ]
+    },
+    {
+      "id": "colmayor-antioquia",
+      "canonical_name": "Institución Universitaria Colegio Mayor de Antioquia",
+      "entity_type": "establecimiento_publico",
+      "active": true,
+      "verification_source": "https://www.colmayor.edu.co/institucional/micolmayor/",
+      "aliases": [
+        {
+          "alias_raw": "colmayor",
+          "ambiguous": false,
+          "verification_source": "https://www.colmayor.edu.co/institucional/micolmayor/"
+        }
+      ]
+    },
+    {
+      "id": "isabu",
+      "canonical_name": "E.S.E. Instituto de Salud de Bucaramanga",
+      "entity_type": "empresa_estado",
+      "active": true,
+      "verification_source": "https://www.bucaramanga.gov.co/wp-content/uploads/2021/05/ISABU-INFORME-III-TRIMESTRE-2016.pdf",
+      "aliases": [
+        {
+          "alias_raw": "ISABU",
+          "ambiguous": false,
+          "verification_source": "https://www.bucaramanga.gov.co/wp-content/uploads/2021/05/ISABU-INFORME-III-TRIMESTRE-2016.pdf"
+        }
+      ]
+    },
+    {
+      "id": "sic",
+      "canonical_name": "Superintendencia de Industria y Comercio",
+      "entity_type": "otra_estatal",
+      "active": true,
+      "verification_source": "https://sedeelectronica.sic.gov.co/nuestra-entidad",
+      "aliases": [
+        {
+          "alias_raw": "SIC",
+          "ambiguous": false,
+          "verification_source": "https://sedeelectronica.sic.gov.co/nuestra-entidad"
+        }
+      ]
+    },
+    {
+      "id": "urt",
+      "canonical_name": "Unidad Administrativa Especial de Gestión de Restitución de Tierras Despojadas",
+      "entity_type": "otra_estatal",
+      "active": true,
+      "verification_source": "https://urt.gov.co/la-unidad/quienes-somos",
+      "aliases": [
+        {
+          "alias_raw": "Unidad de Restitución",
+          "ambiguous": false,
+          "verification_source": "https://urt.gov.co/la-unidad/quienes-somos"
+        }
+      ]
+    },
+    {
+      "id": "alcaldia-los-patios",
+      "canonical_name": "Alcaldía de Los Patios",
+      "entity_type": "alcaldia",
+      "active": true,
+      "verification_source": "https://administrador.nortedesantander.gov.co/admin-departamental/alcaldes/",
+      "aliases": [
+        {
+          "alias_raw": "Alcaldía de Los Patios",
+          "ambiguous": false,
+          "verification_source": "https://administrador.nortedesantander.gov.co/admin-departamental/alcaldes/"
+        }
+      ]
+    },
+    {
+      "id": "ids-norte-santander",
+      "canonical_name": "Instituto Departamental de Salud de Norte de Santander",
+      "entity_type": "establecimiento_publico",
+      "active": true,
+      "verification_source": "https://ids.gov.co/sin-categoria/quienes-somos/",
+      "aliases": [
+        {
+          "alias_raw": "IDSNDS",
+          "ambiguous": false,
+          "verification_source": "https://ids.gov.co/sin-categoria/quienes-somos/"
+        }
+      ]
+    },
+    {
+      "id": "alcaldia-envigado",
+      "canonical_name": "Alcaldía de Envigado",
+      "entity_type": "alcaldia",
+      "active": true,
+      "verification_source": "https://indeportesantioquia.gov.co/wp-content/uploads/2022/09/F-GD-37_Directorio_Alcaldes_Antioquia.pdf",
+      "aliases": [
+        {
+          "alias_raw": "Municipio de Envigado",
+          "ambiguous": false,
+          "verification_source": "https://indeportesantioquia.gov.co/wp-content/uploads/2022/09/F-GD-37_Directorio_Alcaldes_Antioquia.pdf"
+        }
+      ]
+    },
+    {
+      "id": "alcaldia-segovia-antioquia",
+      "canonical_name": "Alcaldía de Segovia, Antioquia",
+      "entity_type": "alcaldia",
+      "active": true,
+      "verification_source": "https://indeportesantioquia.gov.co/wp-content/uploads/2022/09/F-GD-37_Directorio_Alcaldes_Antioquia.pdf",
+      "aliases": [
+        {
+          "alias_raw": "Segovia Antioquia",
+          "ambiguous": false,
+          "verification_source": "https://indeportesantioquia.gov.co/wp-content/uploads/2022/09/F-GD-37_Directorio_Alcaldes_Antioquia.pdf"
+        }
+      ]
+    },
+    {
+      "id": "unimagdalena",
+      "canonical_name": "Universidad del Magdalena",
+      "entity_type": "universidad_publica",
+      "active": true,
+      "verification_source": "https://www.unimagdalena.edu.co/Publico/Historia",
+      "aliases": [
+        {
+          "alias_raw": "Unimagdalena",
+          "ambiguous": false,
+          "verification_source": "https://www.unimagdalena.edu.co/Publico/Historia"
+        }
+      ]
+    },
+    {
+      "id": "alcaldia-ibague",
+      "canonical_name": "Alcaldía de Ibagué",
+      "entity_type": "alcaldia",
+      "active": true,
+      "verification_source": "https://ibague.gov.co/",
+      "aliases": [
+        {
+          "alias_raw": "Alcaldia Municipal de Ibagué",
+          "ambiguous": false,
+          "verification_source": "https://ibague.gov.co/"
+        }
+      ]
+    },
+    {
+      "id": "icbf",
+      "canonical_name": "Instituto Colombiano de Bienestar Familiar",
+      "entity_type": "establecimiento_publico",
+      "active": true,
+      "verification_source": "https://www.icbf.gov.co/instituto",
+      "aliases": [
+        {
+          "alias_raw": "Analítica Institucional ICBF",
+          "ambiguous": false,
+          "verification_source": "https://www.icbf.gov.co/instituto"
+        }
+      ]
+    },
+    {
+      "id": "coljuegos",
+      "canonical_name": "Coljuegos",
+      "entity_type": "empresa_estado",
+      "active": true,
+      "verification_source": "https://www.coljuegos.gov.co/publicaciones/301389/coljuegos_nuevavisioan/",
+      "aliases": [
+        {
+          "alias_raw": "Coljuegos E.I.C.E",
+          "ambiguous": false,
+          "verification_source": "https://www.coljuegos.gov.co/publicaciones/301389/coljuegos_nuevavisioan/"
+        }
+      ]
+    },
+    {
+      "id": "policia-nacional",
+      "canonical_name": "Policía Nacional de Colombia",
+      "entity_type": "otra_estatal",
+      "active": true,
+      "verification_source": "https://www.policia.gov.co/jefatura-nacional-del-servicio-de-policia/dijin",
+      "aliases": [
+        {
+          "alias_raw": "DIJIN",
+          "ambiguous": false,
+          "verification_source": "https://www.policia.gov.co/jefatura-nacional-del-servicio-de-policia/dijin"
+        }
+      ]
+    },
+    {
+      "id": "alcaldia-dosquebradas",
+      "canonical_name": "Alcaldía de Dosquebradas",
+      "entity_type": "alcaldia",
+      "active": true,
+      "verification_source": "https://www.dosquebradas.gov.co/web/",
+      "aliases": [
+        {
+          "alias_raw": "Municipio de Dosquebradas - Risaralda",
+          "ambiguous": false,
+          "verification_source": "https://www.dosquebradas.gov.co/web/"
+        }
+      ]
+    },
+    {
+      "id": "ese-red-oriente-cali",
+      "canonical_name": "Red de Salud del Oriente E.S.E. de Cali",
+      "entity_type": "empresa_estado",
+      "active": true,
+      "verification_source": "https://normagrama.cali.gov.co/compilacion/docs/pdf/d_alcacali_0354_2023.pdf",
+      "aliases": [
+        {
+          "alias_raw": "Red de salud del Oriente E.S.E.",
+          "ambiguous": false,
+          "verification_source": "https://normagrama.cali.gov.co/compilacion/docs/pdf/d_alcacali_0354_2023.pdf"
+        }
+      ]
+    },
+    {
+      "id": "anh",
+      "canonical_name": "Agencia Nacional de Hidrocarburos",
+      "entity_type": "otra_estatal",
+      "active": true,
+      "verification_source": "https://www.anh.gov.co/es/la-anh/estructura-organizacional/entidades-asociaciones-y-agremiaciones/",
+      "aliases": [
+        {
+          "alias_raw": "Agencia Nacional de Hidrocarburos - ANH - Oficina de Tecnologías de la Información",
+          "ambiguous": false,
+          "verification_source": "https://www.anh.gov.co/es/la-anh/estructura-organizacional/entidades-asociaciones-y-agremiaciones/"
+        }
+      ]
+    },
+    {
+      "id": "alcaldia-santa-rosa-cabal",
+      "canonical_name": "Alcaldía de Santa Rosa de Cabal",
+      "entity_type": "alcaldia",
+      "active": true,
+      "verification_source": "https://www.carder.gov.co/directorio-de-entidades/",
+      "aliases": [
+        {
+          "alias_raw": "Alcaldia_de_Santa_Rosa_de_Cabal",
+          "ambiguous": false,
+          "verification_source": "https://www.carder.gov.co/directorio-de-entidades/"
+        }
+      ]
+    },
+    {
+      "id": "cdmb",
+      "canonical_name": "Corporación Autónoma Regional para la Defensa de la Meseta de Bucaramanga",
+      "entity_type": "otra_estatal",
+      "active": true,
+      "verification_source": "https://www1.funcionpublica.gov.co/eva/gestornormativo/manual-estado/pdf/31_corporaciones-autonomas_regionales.pdf",
+      "aliases": [
+        {
+          "alias_raw": "CDMB",
+          "ambiguous": false,
+          "verification_source": "https://www1.funcionpublica.gov.co/eva/gestornormativo/manual-estado/pdf/31_corporaciones-autonomas_regionales.pdf"
+        }
+      ]
+    },
+    {
+      "id": "armada-nacional",
+      "canonical_name": "Armada Nacional de Colombia",
+      "entity_type": "otra_estatal",
+      "active": true,
+      "verification_source": "https://www.armada.mil.co/es/content/mision-y-vision-armada-nacional-1",
+      "aliases": [
+        {
+          "alias_raw": "Datos Abierto De La Armada Nacional",
+          "ambiguous": false,
+          "verification_source": "https://www.armada.mil.co/es/content/mision-y-vision-armada-nacional-1"
+        }
+      ]
+    },
+    {
+      "id": "alcaldia-manizales",
+      "canonical_name": "Alcaldía de Manizales",
+      "entity_type": "alcaldia",
+      "active": true,
+      "verification_source": "https://manizales.gov.co/",
+      "aliases": [
+        {
+          "alias_raw": "Laboratorio de Innovación Pública de Manizales",
+          "ambiguous": false,
+          "verification_source": "https://manizales.gov.co/"
+        }
+      ]
+    },
+    {
+      "id": "uesvalle",
+      "canonical_name": "Unidad Ejecutora de Saneamiento del Valle del Cauca",
+      "entity_type": "otra_estatal",
+      "active": true,
+      "verification_source": "https://www.uesvalle.gov.co/publicaciones/1104/que-es-la-uesvalle/",
+      "aliases": [
+        {
+          "alias_raw": "UESVALLE",
+          "ambiguous": false,
+          "verification_source": "https://www.uesvalle.gov.co/publicaciones/1104/que-es-la-uesvalle/"
+        }
+      ]
+    },
+    {
+      "id": "uniguajira",
+      "canonical_name": "Universidad de La Guajira",
+      "entity_type": "universidad_publica",
+      "active": true,
+      "verification_source": "https://uniguajira.edu.co/en/universidad-de-la-guajira/sobre-uniguajira/",
+      "aliases": [
+        {
+          "alias_raw": "Universidad de La Guajira",
+          "ambiguous": false,
+          "verification_source": "https://uniguajira.edu.co/en/universidad-de-la-guajira/sobre-uniguajira/"
+        }
+      ]
+    },
+    {
+      "id": "alcaldia-samaca",
+      "canonical_name": "Alcaldía de Samacá",
+      "entity_type": "alcaldia",
+      "active": true,
+      "verification_source": "https://www.boyaca.gov.co/samaca/",
+      "aliases": [
+        {
+          "alias_raw": "Alcaldía Municipal de Samacá",
+          "ambiguous": false,
+          "verification_source": "https://www.boyaca.gov.co/samaca/"
+        }
+      ]
+    },
+    {
+      "id": "amb",
+      "canonical_name": "Área Metropolitana de Bucaramanga",
+      "entity_type": "otra_estatal",
+      "active": true,
+      "verification_source": "https://www.amb.gov.co/nuestra-area/",
+      "aliases": [
+        {
+          "alias_raw": "Área Metropolitana de Bucaramanga",
+          "ambiguous": false,
+          "verification_source": "https://www.amb.gov.co/nuestra-area/"
+        }
+      ]
+    },
+    {
+      "id": "contraloria-narino",
+      "canonical_name": "Contraloría Departamental de Nariño",
+      "entity_type": "otra_estatal",
+      "active": true,
+      "verification_source": "https://www.contraloriacali.gov.co/index.php/la-contraloria/informacion-general/directorio-de-entidades-de-control-fiscal/34-contraloria-general-de-narino",
+      "aliases": [
+        {
+          "alias_raw": "Contraloría Departamental de Nariño",
+          "ambiguous": false,
+          "verification_source": "https://www.contraloriacali.gov.co/index.php/la-contraloria/informacion-general/directorio-de-entidades-de-control-fiscal/34-contraloria-general-de-narino"
+        }
+      ]
+    },
+    {
+      "id": "contraloria-valle",
+      "canonical_name": "Contraloría Departamental del Valle del Cauca",
+      "entity_type": "otra_estatal",
+      "active": true,
+      "verification_source": "https://www.contraloriavalledelcauca.gov.co/",
+      "aliases": [
+        {
+          "alias_raw": "CONTRALORÍA DEPARTAMENTAL DEL VALLE DEL CAUCA",
+          "ambiguous": false,
+          "verification_source": "https://www.contraloriavalledelcauca.gov.co/"
+        }
+      ]
+    },
+    {
+      "id": "carder",
+      "canonical_name": "Corporación Autónoma Regional de Risaralda",
+      "entity_type": "otra_estatal",
+      "active": true,
+      "verification_source": "https://www.carder.gov.co/la-carder/",
+      "aliases": [
+        {
+          "alias_raw": "Corporación Autónoma Regional de Risaralda",
+          "ambiguous": false,
+          "verification_source": "https://www.carder.gov.co/la-carder/"
+        }
+      ]
+    },
+    {
+      "id": "finagro",
+      "canonical_name": "Fondo para el Financiamiento del Sector Agropecuario",
+      "entity_type": "empresa_estado",
+      "active": true,
+      "verification_source": "https://www.finagro.com.co/quienes-somos/finagro",
+      "aliases": [
+        {
+          "alias_raw": "FINAGRO",
+          "ambiguous": false,
+          "verification_source": "https://www.finagro.com.co/quienes-somos/finagro"
+        }
+      ]
+    },
+    {
+      "id": "ider-cartagena",
+      "canonical_name": "Instituto Distrital de Deporte y Recreación de Cartagena",
+      "entity_type": "otra_estatal",
+      "active": true,
+      "verification_source": "https://observatorio.epacartagena.gov.co/instituto-distrital-de-deporte-y-recreacion/",
+      "aliases": [
+        {
+          "alias_raw": "Ider2021",
+          "ambiguous": false,
+          "verification_source": "https://observatorio.epacartagena.gov.co/instituto-distrital-de-deporte-y-recreacion/"
+        }
+      ]
+    },
+    {
+      "id": "ese-salud-sogamoso",
+      "canonical_name": "E.S.E. Salud Sogamoso",
+      "entity_type": "empresa_estado",
+      "active": true,
+      "verification_source": "https://saludsogamoso.gov.co/quienes-somos/",
+      "aliases": [
+        {
+          "alias_raw": "saludsogamosoESE",
+          "ambiguous": false,
+          "verification_source": "https://saludsogamoso.gov.co/quienes-somos/"
+        }
+      ]
+    },
+    {
+      "id": "alcaldia-vista-hermosa",
+      "canonical_name": "Alcaldía de Vista Hermosa, Meta",
+      "entity_type": "alcaldia",
+      "active": true,
+      "verification_source": "https://asmeta.gov.co/municipios/",
+      "aliases": [
+        {
+          "alias_raw": "vistahermosa",
+          "ambiguous": false,
+          "verification_source": "https://asmeta.gov.co/municipios/"
+        }
+      ]
+    },
+    {
+      "id": "sapiencia",
+      "canonical_name": "Agencia de Educación Postsecundaria de Medellín - Sapiencia",
+      "entity_type": "otra_estatal",
+      "active": true,
+      "verification_source": "https://sapiencia.gov.co/agencia-de-educacion-postsecundaria-de-medellin/",
+      "aliases": [
+        {
+          "alias_raw": "Agencia de Educación Postsecundaria de Medellín- Sapiencia",
+          "ambiguous": false,
+          "verification_source": "https://sapiencia.gov.co/agencia-de-educacion-postsecundaria-de-medellin/"
+        }
+      ]
+    },
+    {
+      "id": "alcaldia-calarca",
+      "canonical_name": "Alcaldía de Calarcá",
+      "entity_type": "alcaldia",
+      "active": true,
+      "verification_source": "https://proyecta.gov.co/directorio-entidades/",
+      "aliases": [
+        {
+          "alias_raw": "Alcaldía de Calarcá",
+          "ambiguous": false,
+          "verification_source": "https://proyecta.gov.co/directorio-entidades/"
+        }
+      ]
+    },
+    {
+      "id": "alcaldia-quinchia",
+      "canonical_name": "Alcaldía de Quinchía",
+      "entity_type": "alcaldia",
+      "active": true,
+      "verification_source": "https://www.carder.gov.co/directorio-de-entidades/",
+      "aliases": [
+        {
+          "alias_raw": "Alcaldía Quinchía",
+          "ambiguous": false,
+          "verification_source": "https://www.carder.gov.co/directorio-de-entidades/"
+        }
+      ]
+    },
+    {
+      "id": "amco",
+      "canonical_name": "Área Metropolitana Centro Occidente",
+      "entity_type": "otra_estatal",
+      "active": true,
+      "verification_source": "https://www.amco.gov.co/publicaciones/102/quienes-somos/",
+      "aliases": [
+        {
+          "alias_raw": "amco",
+          "ambiguous": false,
+          "verification_source": "https://www.amco.gov.co/publicaciones/102/quienes-somos/"
+        }
+      ]
+    },
+    {
+      "id": "anm",
+      "canonical_name": "Agencia Nacional de Minería",
+      "entity_type": "otra_estatal",
+      "active": true,
+      "verification_source": "https://www.anm.gov.co/mision-vision-objetivos-y-normas-que-rigen-la-entidad",
+      "aliases": [
+        {
+          "alias_raw": "ANM Agencia Nacional de Mineria Grupo Regalias y Contraprestaciones de Minerales",
+          "ambiguous": false,
+          "verification_source": "https://www.anm.gov.co/mision-vision-objetivos-y-normas-que-rigen-la-entidad"
+        }
+      ]
+    },
+    {
+      "id": "dts-caldas",
+      "canonical_name": "Dirección Territorial de Salud de Caldas",
+      "entity_type": "otra_estatal",
+      "active": true,
+      "verification_source": "https://www.caldas.gov.co/media/pdf/Gacetas%20Departamentales/DECRETO_0316_DE_JULIO_28_DE_2014.pdf",
+      "aliases": [
+        {
+          "alias_raw": "dtsaludcaldas",
+          "ambiguous": false,
+          "verification_source": "https://www.caldas.gov.co/media/pdf/Gacetas%20Departamentales/DECRETO_0316_DE_JULIO_28_DE_2014.pdf"
+        }
+      ]
+    },
+    {
+      "id": "pascual-bravo",
+      "canonical_name": "Institución Universitaria Pascual Bravo",
+      "entity_type": "otra_estatal",
+      "active": true,
+      "verification_source": "https://pascualbravo.edu.co/acerca-del-pascual/identidad-institucional/",
+      "aliases": [
+        {
+          "alias_raw": "IUPB",
+          "ambiguous": false,
+          "verification_source": "https://pascualbravo.edu.co/acerca-del-pascual/identidad-institucional/"
+        }
+      ]
+    },
+    {
+      "id": "urf",
+      "canonical_name": "Unidad de Proyección Normativa y Estudios de Regulación Financiera",
+      "entity_type": "otra_estatal",
+      "active": true,
+      "verification_source": "https://www.urf.gov.co/transparencia/mision-vision",
+      "aliases": [
+        {
+          "alias_raw": "URF",
+          "ambiguous": false,
+          "verification_source": "https://www.urf.gov.co/transparencia/mision-vision"
+        }
+      ]
+    },
+    {
+      "id": "aeropuerto-matecana",
+      "canonical_name": "Aeropuerto Internacional Matecaña",
+      "entity_type": "otra_estatal",
+      "active": true,
+      "verification_source": "https://aeromate.gov.co/wp-content/uploads/2026/01/7.-PLAN-DE-BIENESTAR-SOCIAL-E-INCENTIVOS-2026.pdf",
+      "aliases": [
+        {
+          "alias_raw": "AEROPUERTO INTERNACIONAL MATECAÑA",
+          "ambiguous": false,
+          "verification_source": "https://aeromate.gov.co/wp-content/uploads/2026/01/7.-PLAN-DE-BIENESTAR-SOCIAL-E-INCENTIVOS-2026.pdf"
+        }
+      ]
+    },
+    {
+      "id": "alcaldia-roldanillo",
+      "canonical_name": "Alcaldía de Roldanillo",
+      "entity_type": "alcaldia",
+      "active": true,
+      "verification_source": "https://cvc.gov.co/directorios-alcaldes-valle-del-cauca",
+      "aliases": [
+        {
+          "alias_raw": "Alcaldía Municipal de Roldanillo",
+          "ambiguous": false,
+          "verification_source": "https://cvc.gov.co/directorios-alcaldes-valle-del-cauca"
         }
       ]
     }
