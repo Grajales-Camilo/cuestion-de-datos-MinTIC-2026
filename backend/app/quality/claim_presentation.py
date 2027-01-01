@@ -18,10 +18,34 @@ from app.quality.claim_labels import humanize_field_name, is_year_field_name
 
 _MAX_INDICATOR_CHARS = 140
 _YEAR_RE = re.compile(r"^(?:19|20)\d{2}$")
-#: De lo particular a lo general: "en Medellín, Antioquia".
+#: De lo particular a lo general: "en Medellín, Antioquia". Solo nombres que
+#: dicen el lugar sin más: "municipio_residencia" debe conservar su etiqueta.
 _PLACE_FIELDS = (
-    frozenset({"municipio", "mpio", "ciudad", "nombre_municipio", "nom_municipio"}),
-    frozenset({"departamento", "depto", "dpto", "nombre_departamento", "nom_departamento"}),
+    frozenset(
+        {
+            "municipio",
+            "municipios",
+            "mpio",
+            "ciudad",
+            "nombre_municipio",
+            "nombre_del_municipio",
+            "nombremunicipio",
+            "nom_municipio",
+        }
+    ),
+    frozenset(
+        {
+            "departamento",
+            "departamentos",
+            "departamen",
+            "depto",
+            "dpto",
+            "nombre_departamento",
+            "nombre_del_departamento",
+            "nombredepartamento",
+            "nom_departamento",
+        }
+    ),
 )
 _OPERATION_PHRASES = {
     QueryOperation.AVG: "el promedio de",
@@ -162,6 +186,9 @@ def build_claim_presentation(
         seen.add(name)
         conditions.append((label, value))
         level = next((i for i, fields in enumerate(_PLACE_FIELDS) if name in fields), None)
+        if re.search(r"\d", value):
+            # Un código o un conteo no es el nombre de un lugar: "en 47675".
+            level = None
         if level is None:
             others.append(f"con {label.lower()} «{value}»")
         else:

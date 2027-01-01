@@ -324,6 +324,10 @@ Campo opcional y aditivo de `claims[]`: `presentation: ClaimPresentation | null`
   que publica la fuente. El LLM no interviene.
 - Es `null` si alguna condición de la consulta no se puede redactar sin
   ambigüedad. El cliente no completa la frase ni la reconstruye desde el SoQL.
+- Una consulta puede devolver además el año como claim propio, con
+  `presentation: null`. Si `display_value` es ese año y las demás cifras ya lo
+  llevan en `conditions`, el cliente lo omite al insertar en el documento; en
+  la tarjeta de evidencia se sigue mostrando.
 - Un histórico sin el campo equivale a `null`. No entra en `source_hash` ni
   requiere migración.
 

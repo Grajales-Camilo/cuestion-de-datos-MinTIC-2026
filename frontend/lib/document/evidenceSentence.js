@@ -34,9 +34,28 @@ function isPresentation(value) {
   );
 }
 
-export function claimsOfEvidence(claims, evidenceId) {
+function claimsOfEvidence(claims, evidenceId) {
   if (!Array.isArray(claims) || !evidenceId) return [];
   return claims.filter((claim) => claim?.evidence_id === evidenceId);
+}
+
+const YEAR = /^(?:19|20)\d{2}$/;
+
+/**
+ * Las cifras que se llevan al documento. Una consulta puede devolver también
+ * el año como dato: si llega sin redacción y todas las demás ya lo dicen entre
+ * sus condiciones, repetirlo no aporta nada. Solo un año se escribe con cuatro
+ * dígitos seguidos (`format_claim_value`); un conteo llega como "2.019".
+ */
+export function insertableClaims(claims, evidenceId) {
+  const own = claimsOfEvidence(claims, evidenceId);
+  const described = own.filter((claim) => isPresentation(claim.presentation));
+  if (described.length === 0) return own;
+  const isRepeatedYear = (claim) =>
+    !claim.presentation &&
+    YEAR.test(claim.display_value) &&
+    described.every(({ presentation }) => presentation.conditions.some((item) => item.value === claim.display_value));
+  return own.filter((claim) => !isRepeatedYear(claim));
 }
 
 function sameLabels(claims) {
@@ -46,7 +65,7 @@ function sameLabels(claims) {
 
 /** Cada cifra como `{claim, lead, value}`, o `[]` si alguna no trae redacción. */
 export function buildSentences(claims, evidenceId) {
-  const own = claimsOfEvidence(claims, evidenceId);
+  const own = insertableClaims(claims, evidenceId);
   if (own.length === 0 || own.length > MAX_SENTENCES) return [];
   if (!own.every((claim) => isPresentation(claim.presentation) && isText(claim.display_value))) return [];
   return own.map((claim) => ({ claim, lead: claim.presentation.lead, value: claim.display_value }));
@@ -54,7 +73,7 @@ export function buildSentences(claims, evidenceId) {
 
 /** Tabla de cifras ya presentadas, o `null` si no comparten estructura. */
 export function buildFiguresTable(claims, evidenceId) {
-  const own = claimsOfEvidence(claims, evidenceId);
+  const own = insertableClaims(claims, evidenceId);
   if (own.length === 0 || own.length > MAX_TABLE_ROWS) return null;
   if (!own.every((claim) => isPresentation(claim.presentation) && isText(claim.display_value))) return null;
   if (!sameLabels(own)) return null;
@@ -72,7 +91,7 @@ export function buildFiguresTable(claims, evidenceId) {
 }
 
 function hasChart(claims, evidenceId, table) {
-  const own = claimsOfEvidence(claims, evidenceId).map((claim) => ({ rawValue: claim.raw_value }));
+  const own = insertableClaims(claims, evidenceId).map((claim) => ({ rawValue: claim.raw_value }));
   return buildChart(table, own) !== null;
 }
 
