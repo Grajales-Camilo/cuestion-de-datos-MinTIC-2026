@@ -49,8 +49,8 @@ class AcceptancePolicy:
 
 STRICT_ACCEPTANCE = AcceptancePolicy()
 
-#: Preguntas selladas antes de cambiar el agente; no certifican ninguna puerta.
-RESERVE_SUITE = "reserva-v1"
+#: Preguntas selladas antes de medir; no certifican ninguna puerta.
+RESERVE_SUITES = frozenset({"reserva-v1", "reserva-v2"})
 
 
 @dataclass(frozen=True)
@@ -67,10 +67,10 @@ class GoldenSuite:
 def default_suite_path(name: str, *, base_dir: Path | None = None) -> Path:
     """Resuelve el nombre público de una suite sin aceptar rutas arbitrarias."""
 
-    allowed = {"golden-v1", "golden-v2", "golden-v3", RESERVE_SUITE}
+    allowed = {"golden-v1", "golden-v2", "golden-v3", *RESERVE_SUITES}
     if not name or Path(name).name != name or name not in allowed:
         raise GoldenSuiteError(
-            "Solo se admiten las suites congeladas golden-v1, golden-v2, golden-v3 y reserva-v1."
+            "Solo se admiten las suites congeladas golden-v1 a v3 y reserva-v1 y v2."
         )
     root = base_dir or Path(__file__).resolve().parent / "golden"
     return root / f"{name}.yaml"
@@ -200,8 +200,8 @@ def load_golden_suite(path: Path) -> GoldenSuite:
     _require(isinstance(cases_raw, list), "Falta la lista cases.")
     schema_version = raw.get("schema_version")
     _require(
-        schema_version in {"golden-v1", "golden-v2", RESERVE_SUITE},
-        "schema_version debe ser golden-v1, golden-v2 o reserva-v1.",
+        schema_version in {"golden-v1", "golden-v2", *RESERVE_SUITES},
+        "schema_version debe ser golden-v1, golden-v2 o una reserva.",
     )
     _require(suite.get("status") == "congelado", "La suite debe estar congelada.")
     _require(isinstance(suite.get("name"), str), "suite.name es obligatorio.")
@@ -213,12 +213,12 @@ def load_golden_suite(path: Path) -> GoldenSuite:
     )
 
     acceptance = STRICT_ACCEPTANCE
-    if schema_version == RESERVE_SUITE:
-        acceptance = _acceptance_policy(raw.get("acceptance"), RESERVE_SUITE)
+    if schema_version in RESERVE_SUITES:
+        acceptance = _acceptance_policy(raw.get("acceptance"), schema_version)
         payload = json.dumps(cases_raw, ensure_ascii=False, sort_keys=True, separators=(",", ":"))
         _require(
             suite.get("cases_sha256") == f"sha256:{hashlib.sha256(payload.encode()).hexdigest()}",
-            "El sello de reserva-v1 no coincide: sus casos no se editan.",
+            f"El sello de {schema_version} no coincide: sus casos no se editan.",
         )
 
     cases: list[GoldenCase] = []
@@ -323,7 +323,7 @@ def load_golden_suite(path: Path) -> GoldenSuite:
         )
 
     # La reserva la fija su sello; las golden, la composición aprobada en T-601.
-    if schema_version != RESERVE_SUITE:
+    if schema_version not in RESERVE_SUITES:
         _require(len(cases) == 50, f"{schema_version} debe contener exactamente 50 casos.")
         _require(
             sum(case.case_type == "positive" for case in cases) == 40,

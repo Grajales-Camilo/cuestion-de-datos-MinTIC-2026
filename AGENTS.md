@@ -29,6 +29,10 @@ lectura anterior se debe continuar con este orden:
 Los documentos de `docs/frontend-v2/` son guías ejecutables o fuentes de
 consulta no normativas. No alteran la jerarquía definida a continuación.
 
+Si la tarea toca el agente, su evaluación o su despliegue, leer además
+`docs/estado-agente.md`: resume lo medido, lo desplegado y lo pendiente. No es
+normativo; se actualiza al fusionar, medir o desplegar.
+
 Este archivo refleja instrucciones operativas del repositorio. No altera la
 jerarquía normativa definida por `specs/constitution.md`.
 

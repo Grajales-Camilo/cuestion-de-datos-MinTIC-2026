@@ -1,3 +1,6 @@
+> **Histórico (julio de 2026).** El estado vigente del agente está en
+> [`estado-agente.md`](estado-agente.md). No uses este documento como encargo.
+
 # Prompt de contexto — sesión de revisión, Cuestión de Datos v2
 
 Continúas como la sesión de **revisión/coordinación** del backend v2 de

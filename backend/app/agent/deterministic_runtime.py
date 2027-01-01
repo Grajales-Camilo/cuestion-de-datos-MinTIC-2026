@@ -72,6 +72,7 @@ from app.agent.query_plan import (
     QueryOperation,
     ScalarType,
 )
+from app.agent.question_constraints import omitted_constraints, restore_dropped_filters
 from app.llm.factory import LLMProviderError
 from app.quality.claim_labels import (
     claim_is_relevant_to_narrative,
@@ -250,6 +251,29 @@ def _validate_explored_filters(
             raise ValueError(
                 f"valores no observados para column_index {item.column_index}: {invalid}"
             )
+
+
+def _reject_omitted_constraints(
+    selection: EnumeratedPlanSelection,
+    question: str,
+    intent: IntentExtraction,
+    context: EnumeratedPlanningContext,
+) -> None:
+    """Una cifra de toda la tabla no responde por el lugar o periodo pedido."""
+
+    if selection.dataset_index >= len(context.candidates):
+        return
+    missing = omitted_constraints(
+        selection,
+        question=question,
+        intent=intent,
+        dataset=context.candidates[selection.dataset_index],
+    )
+    if missing:
+        raise ValueError(
+            f"la pregunta restringe {' y '.join(missing)} y el plan no lo filtra; "
+            "agrega el filtro en la columna que lo contiene"
+        )
 
 
 def _normalize_explored_filter_values(
@@ -579,6 +603,8 @@ async def run_deterministic_agent(
     synthesis: GroundedSynthesis | None = None
     validation_error: PlanValidationError | None = None
     explored: tuple[ExploredColumnValues, ...] = ()
+    #: Filtros del plan que pidió explorar un valor; el siguiente debe conservarlos.
+    carried_filters: tuple[FilterChoice, ...] = ()
     explorations = queries = repairs = 0
     trace: list[RuntimeTraceEntry] = []
     #: T-617B-C13-D6: razón de rechazo del último candidato descartado,
@@ -784,6 +810,7 @@ async def run_deterministic_agent(
                 if candidate.status is CandidateStatus.UNSEEN
             )
             _replace_status(candidates, current, CandidateStatus.SELECTED)
+            carried_filters = ()
             repairs = 0
             continue
         if transition.node is SupervisorNode.PROFILE_DATASET:
@@ -842,6 +869,9 @@ async def run_deterministic_agent(
                 validation_error,
             )
             llm_calls += 1
+            if validation_error is not None:
+                # Un filtro arrastrado pudo causar el error: la reparación manda.
+                carried_filters = ()
             selection = normalize_metric_operation(selection)
             selection = normalize_contains_value_type(selection)
             intent = resolve_planned_operation(
@@ -903,6 +933,13 @@ async def run_deterministic_agent(
                 context=profile.context,
             )
             selection = _normalize_explored_filter_values(selection, explored)
+            if selection.dataset_index < len(profile.context.candidates):
+                selection = restore_dropped_filters(
+                    selection,
+                    carried_filters,
+                    question=question,
+                    dataset=profile.context.candidates[selection.dataset_index],
+                )
             if _requires_exploration(selection, explored):
                 validated = None
                 validation_error = None
@@ -910,6 +947,7 @@ async def run_deterministic_agent(
             try:
                 _reject_total_for_a_breakdown(selection, question)
                 _validate_explored_filters(selection, explored)
+                _reject_omitted_constraints(selection, question, intent, profile.context)
                 plan = materialize_query_plan(selection, intent=intent, context=profile.context)
                 validated = validate_query_plan(
                     plan,
@@ -1003,6 +1041,7 @@ async def run_deterministic_agent(
                 explored = ()
                 validation_error = None
                 continue
+            carried_filters = selection.filters
             selection = None
             validation_error = None
             continue
