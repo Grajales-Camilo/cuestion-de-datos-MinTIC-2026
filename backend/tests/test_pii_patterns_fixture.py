@@ -3,7 +3,12 @@ import re
 import pytest
 
 from app.quality.eligibility import compute_dataset_eligibility
-from app.quality.pii_classifier import classify_column, classify_dataset, load_pii_patterns
+from app.quality.pii_classifier import (
+    classify_column,
+    classify_dataset,
+    load_pii_patterns,
+    load_screened_datasets,
+)
 
 
 def test_fixture_loads() -> None:
@@ -50,7 +55,9 @@ def test_pattern_ids_are_unique_within_each_list() -> None:
 def test_reviewed_dataset_columns_have_provenance_and_no_duplicates() -> None:
     fixture = load_pii_patterns()
 
-    assert len(fixture.reviewed_dataset_columns) == 117
+    screened = load_screened_datasets()
+    assert len(screened) == 1528
+    assert len(fixture.reviewed_dataset_columns) == 117 + len(screened)
     for dataset_id, review in fixture.reviewed_dataset_columns.items():
         assert re.fullmatch(r"[a-z0-9]{4}-[a-z0-9]{4}", dataset_id)
         assert review.risk_level in {"low", "medium", "high"}
@@ -75,6 +82,22 @@ def test_metadata_only_batch_cannot_lower_sensitive_signals() -> None:
     assert [item.risk_level for item in (low, medium, high, added)] == [
         "low", "medium", "high", "unknown",
     ]
+
+
+def test_screened_batch_never_lowers_sensitive_signals_nor_covers_new_columns() -> None:
+    fixture = load_pii_patterns()
+    dataset_id, review = next(iter(sorted(load_screened_datasets().items())))
+    column = sorted(review.columns)[0]
+
+    assert review.risk_level == "low"
+    assert not any(item.override_medium for item in load_screened_datasets().values())
+    levels = [
+        classify_column(name, name, description, fixture, dataset_id=dataset_id).risk_level
+        for name, description in (
+            (column, None), (column, "Telefono de contacto"), ("responsable_nuevo", None),
+        )
+    ]
+    assert levels == ["low", "high", "unknown"]
 
 
 def test_sources_with_personal_data_are_not_enabled_by_review() -> None:

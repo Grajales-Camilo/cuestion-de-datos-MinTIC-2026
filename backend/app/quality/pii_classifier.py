@@ -29,6 +29,7 @@ y no se tocan.
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass
 from datetime import datetime
@@ -40,6 +41,9 @@ from pydantic import BaseModel, Field
 from app.db.publishers import normalize_publisher_name
 
 DEFAULT_PII_FIXTURE_PATH = Path(__file__).resolve().parent / "pii_patterns.yaml"
+# Fuentes aprobadas tras revisar filas por lotes (scripts/screen_catalog_rows.py).
+# Van aparte por volumen; siguen las mismas reglas que `reviewed_dataset_columns`.
+SCREENED_DATASETS_PATH = DEFAULT_PII_FIXTURE_PATH.with_name("screened_dataset_columns.json")
 
 _RISK_SEVERITY = {"low": 0, "medium": 1, "unknown": 2, "high": 3}
 
@@ -71,9 +75,28 @@ class PiiPatternsFixture(BaseModel):
     reviewed_dataset_columns: dict[str, ReviewedDatasetColumns] = Field(default_factory=dict)
 
 
+def load_screened_datasets(
+    path: Path = SCREENED_DATASETS_PATH,
+) -> dict[str, ReviewedDatasetColumns]:
+    data = json.loads(path.read_text(encoding="utf-8"))
+    # Sin `override_medium`: el lote nunca rebaja una señal high o medium.
+    return {
+        dataset_id: ReviewedDatasetColumns(
+            risk_level="low",
+            columns=columns,
+            source=f"https://www.datos.gov.co/api/views/{dataset_id}",
+            reason=data["reason"],
+        )
+        for dataset_id, columns in data["datasets"].items()
+    }
+
+
 def load_pii_patterns(path: Path = DEFAULT_PII_FIXTURE_PATH) -> PiiPatternsFixture:
     data = yaml.safe_load(path.read_text(encoding="utf-8"))
-    return PiiPatternsFixture.model_validate(data)
+    fixture = PiiPatternsFixture.model_validate(data)
+    # Una revisión individual (por ejemplo, un bloqueo) prevalece sobre el lote.
+    fixture.reviewed_dataset_columns = load_screened_datasets() | fixture.reviewed_dataset_columns
+    return fixture
 
 
 @dataclass
