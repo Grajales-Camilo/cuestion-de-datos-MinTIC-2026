@@ -326,6 +326,8 @@ reviewed_dataset_columns:
   # de riesgo medio de estas fuentes siguen siendo `medium`.
   # Retirada después 6vbg-yxvj (programa Mujer y Equidad, Neiva): publica una fila
   # por participante con edad, sexo y comuna, incluidos menores. No reincorporar.
+  # Retirada t8ux-wikm (transportadoras, Sucre): algunas empresas llevan el nombre
+  # de una persona junto a su dirección.
   q2ib-t9am:
     risk_level: low
     source: "https://www.datos.gov.co/api/views/q2ib-t9am"
@@ -581,11 +583,6 @@ reviewed_dataset_columns:
     source: "https://www.datos.gov.co/api/views/2ijd-648y"
     reason: 'Ubicación de zonas wifi'
     columns: [name, point]
-  t8ux-wikm:
-    risk_level: low
-    source: "https://www.datos.gov.co/api/views/t8ux-wikm"
-    reason: 'Empresas de transporte de pasajeros'
-    columns: [direcci_n, empresa_transporte_de_pasajeros]
   k4n6-64tw:
     risk_level: low
     source: "https://www.datos.gov.co/api/views/k4n6-64tw"
