@@ -1,0 +1,52 @@
+positive: 29 de 40
+negative: 10 de 10
+pilot-001-educacion-magdalena: aprobado
+pilot-002-seguridad-homicidios: El dataset esperado apareció pero expected_facts no coincide (tolerancia excedida). La cifra queda dentro del 5% de la referencia: la fuente pudo actualizarse (requiere revisión).
+pilot-003-salud-vigilancia: aprobado
+pilot-004-justicia-presupuesto: No completó con un dataset esperado como evidencia.
+pilot-005-empleo-publico: No completó con un dataset esperado como evidencia.
+pilot-006-planta-entidad: aprobado
+pilot-007-desercion-antioquia: aprobado
+pilot-008-residuos-villamaria: aprobado
+pilot-009-negativo-proyeccion-futura: aprobado
+pilot-010-negativo-causalidad-barrial: aprobado
+pilot-011-cooperacion-minas: El dataset esperado apareció pero expected_facts no coincide (tolerancia excedida).
+pilot-012-control-fiscal: aprobado
+pilot-013-app-dnp: aprobado
+pilot-014-calidad-agua: aprobado
+pilot-015-puestos-electorales: aprobado
+pilot-016-codigos-postales: aprobado
+pilot-017-transporte-carretera: aprobado
+pilot-018-transporte-ferreo: El dataset esperado apareció pero expected_facts no coincide (tolerancia excedida).
+pilot-019-trafico-portuario: aprobado
+pilot-020-divipola: aprobado
+pilot-021-sensibilizacion-valle: aprobado
+pilot-022-red-vial: aprobado
+pilot-023-eva-agricultura: No completó con un dataset esperado como evidencia. Los hechos esperados coinciden, pero en otra fuente (requiere revisión).
+pilot-024-educacion-etc: aprobado
+pilot-025-educacion-municipal: No completó con un dataset esperado como evidencia. Los hechos esperados coinciden, pero en otra fuente (requiere revisión).
+pilot-026-paridad-genero: aprobado
+pilot-027-paridad-etnica: No completó con un dataset esperado como evidencia. Los hechos esperados coinciden, pero en otra fuente (requiere revisión).
+pilot-028-presupuesto-nacion: aprobado
+pilot-029-gastos-nacion: aprobado
+pilot-030-conciliadores: aprobado
+pilot-031-desmovilizaciones: aprobado
+pilot-032-situacion-penitenciaria: aprobado
+pilot-033-gas-natural-vehicular: aprobado
+pilot-034-fncer: aprobado
+pilot-035-afiliaciones: aprobado
+pilot-036-delitos-sexuales: El dataset esperado apareció pero expected_facts no coincide (tolerancia excedida).
+pilot-037-calidad-aire: El dataset esperado apareció pero expected_facts no coincide (tolerancia excedida).
+pilot-038-precipitacion: aprobado
+pilot-039-temperatura: aprobado
+pilot-040-suspensiones-servicio: aprobado
+pilot-041-eca: No completó con un dataset esperado como evidencia.
+pilot-042-disposicion-final: aprobado
+pilot-043-negativo-pronostico-clima: aprobado
+pilot-044-negativo-causalidad-politica: aprobado
+pilot-045-negativo-dato-personal: aprobado
+pilot-046-negativo-tiempo-real: aprobado
+pilot-047-negativo-contrafactual: aprobado
+pilot-048-negativo-ranking-corrupcion: aprobado
+pilot-049-negativo-diagnostico-medico: aprobado
+pilot-050-negativo-dato-inexistente: aprobado
