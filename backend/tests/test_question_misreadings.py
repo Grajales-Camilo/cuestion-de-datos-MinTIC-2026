@@ -5,7 +5,7 @@ from __future__ import annotations
 import pytest
 
 from app.agent.llm_contracts import EnumeratedPlanSelection, IntentExtraction, MetricChoice
-from app.agent.plan_completion import build_query_plan, complete_plan
+from app.agent.plan_completion import build_query_plan, complete_plan, normalize_distinct_count
 from app.agent.query_plan import ColumnOption, DatasetOption, EnumeratedPlanningContext
 from app.agent.question_reading import QuestionReading
 
@@ -84,3 +84,24 @@ def test_units_are_never_answered_by_counting_rows() -> None:
     harvest = _context(cultivo="text", produccion="number")
     with pytest.raises(ValueError, match="count != sum"):
         _build("¿Cuántas toneladas se cosecharon?", harvest, intent="sum", column=None)
+
+
+@pytest.mark.parametrize(
+    ("question", "grouped"),
+    [
+        ("¿Cuántas estaciones distintas aparecen?", True),
+        ("¿Cuántas estaciones diferentes aparecen?", True),
+        ("¿Cuántas diferentes estaciones aparecen?", True),
+        ("¿Cuántas estaciones hay en municipios diferentes a Cali?", False),
+    ],
+)
+def test_different_counts_like_distinct(question: str, grouped: bool) -> None:
+    selection = EnumeratedPlanSelection(
+        dataset_index=0, operation="count", metrics=(MetricChoice(operation="count"),)
+    )
+    plan = normalize_distinct_count(
+        selection,
+        question=QuestionReading(question),
+        context=_context(codigo_estacion="text", valor="number"),
+    )
+    assert plan.dimension_column_indexes == ((0,) if grouped else ())

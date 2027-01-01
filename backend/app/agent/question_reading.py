@@ -323,9 +323,11 @@ _VALUE_LISTING_RE = re.compile(
 _SINGLE_ANSWER_TOKENS = frozenset(
     {"mayor", "menor", "mas", "menos", "maximo", "minimo", "ultimo", "reciente"}
 )
+#: "Municipios diferentes a Bogotá" excluye uno; no pide contar sin repetir.
+_DISTINCT_WORD = r"(?:distint[oa]s|diferentes(?!\s+(?:a|al|de|del)\b))"
 _DISTINCT_COUNT_RE = re.compile(
-    r"\bcuant[oa]s\s+([a-z]{4,})\b[^.?!]*\b(?:distint|diferent)[oa]s\b"
-    r"|\bcuant[oa]s\s+(?:distint|diferent)[oa]s\s+([a-z]{4,})\b"
+    rf"\bcuant[oa]s\s+([a-z]{{4,}})\b[^.?!]*\b{_DISTINCT_WORD}\b"
+    rf"|\bcuant[oa]s\s+{_DISTINCT_WORD}\s+([a-z]{{4,}})\b"
 )
 _SOURCE_CUTOFF_RE = re.compile(
     r"\b(?:fuente|datos|dataset|portal)\b"
