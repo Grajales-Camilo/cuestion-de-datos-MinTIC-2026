@@ -158,6 +158,7 @@ class DeterministicRuntimeDependencies:
     execute: Executor
     synthesize: Synthesizer
     plan_synthesis: SynthesisPlanner | None = None
+    cost_exhausted: Callable[[], bool] = lambda: False
 
 
 def _replace_status(
@@ -215,6 +216,13 @@ def topical_candidate_index(
     más afín, aunque quede primero: se comprueba como cualquier repliegue.
     """
 
+    if index is None:
+        return None
+    if index < len(retrieval.candidates) and getattr(
+        retrieval.candidates[index], "first_choice", False
+    ):
+        # Se comparó con las demás fuentes al elegirla: no es un repliegue.
+        return 0
     if index == 0 and getattr(retrieval.candidates[0], "reserved", False):
         return 1
     return index
@@ -296,8 +304,8 @@ async def run_deterministic_agent(
     intent = await dependencies.extract_intent(question)
     intent = ground_intent(intent, reading)
     base_intent = candidate_intent = intent
-    llm_calls = 1
     retrieval = await dependencies.retrieve(intent)
+    llm_calls = 1 + retrieval.llm_calls
     candidates = [
         CandidateProgress(dataset_index=index)
         for index, _candidate in enumerate(retrieval.candidates[: limits.max_candidates])
@@ -445,6 +453,7 @@ async def run_deterministic_agent(
             and bool(getattr(execution, "textual_rejections", ())),
             synthesis_deferred=defer_synthesis_until_persisted,
             synthesis_valid=synthesis is not None,
+            cost_exhausted=dependencies.cost_exhausted(),
             budgets=limits,
             usage=SupervisorUsage(
                 candidates=sum(item.status is not CandidateStatus.UNSEEN for item in candidates),

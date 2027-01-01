@@ -79,6 +79,7 @@ def complete_plan(
     """
 
     plan = normalize_contains_value_type(normalize_metric_operation(proposal))
+    plan = complete_filter_types(plan, context)
     intent = resolve_planned_operation(intent, plan, question=question, context=context)
     plan = normalize_system_owned_operation(plan, intent)
     # El orden se resuelve antes de agregar columnas, mientras sus posiciones
@@ -378,6 +379,41 @@ def normalize_metric_operation(selection: EnumeratedPlanSelection) -> Enumerated
     if selection.operation is QueryOperation.LOOKUP or len(operations) != 1:
         return selection
     return selection.model_copy(update={"operation": operations.pop()})
+
+
+_COLUMN_SCALAR_TYPES = {
+    ColumnDataType.NUMBER: ScalarType.NUMBER,
+    ColumnDataType.INTEGER: ScalarType.INTEGER,
+    ColumnDataType.BOOLEAN: ScalarType.BOOLEAN,
+    ColumnDataType.DATE: ScalarType.DATE,
+    ColumnDataType.DATETIME: ScalarType.DATETIME,
+}
+
+
+def complete_filter_types(
+    selection: EnumeratedPlanSelection, context: EnumeratedPlanningContext
+) -> EnumeratedPlanSelection:
+    """Da a cada filtro sin tipo el de su columna, que la fuente ya declara."""
+
+    if selection.dataset_index >= len(context.candidates):
+        return selection
+    columns = context.candidates[selection.dataset_index].columns
+    return selection.model_copy(
+        update={
+            "filters": tuple(
+                item.model_copy(
+                    update={
+                        "value_type": _COLUMN_SCALAR_TYPES.get(
+                            columns[item.column_index].data_type, ScalarType.TEXT
+                        )
+                    }
+                )
+                if item.value_type is None and item.values and item.column_index < len(columns)
+                else item
+                for item in selection.filters
+            )
+        }
+    )
 
 
 def normalize_contains_value_type(selection: EnumeratedPlanSelection) -> EnumeratedPlanSelection:

@@ -21,6 +21,7 @@ from app.agent.llm_contracts import (
     GroundedSynthesis,
     IntentExtraction,
     QuantitativePlanSelection,
+    SynthesisOutline,
 )
 from app.agent.persistence import DatasetEvidenceMetadata
 from app.agent.query_plan import (
@@ -31,7 +32,6 @@ from app.agent.query_plan import (
     QueryOperation,
     ScalarType,
 )
-from app.quality.grounded_facts import GroundedSynthesisPlan
 from app.tools.catalog_lookup import ColumnCatalogRow
 from tests.test_settings import settings
 
@@ -80,7 +80,8 @@ def test_feature_flag_changes_the_llm_schema_itself(
         embedding_client=object(),  # type: ignore[arg-type]
         usage=RuntimeLLMUsage(),
     )
-    assert schemas[1] is expected
+    planners = {QuantitativePlanSelection, EnumeratedPlanSelection}
+    assert [schema for schema in schemas if schema in planners] == [expected]
 
 
 @pytest.mark.asyncio
@@ -406,9 +407,9 @@ def test_only_planner_receives_thinking_budget_with_correct_schema(
     assert by_schema[planner_schema] == PLANNER_THINKING_BUDGET_TOKENS
     assert by_schema[GroundedSynthesis] is None
     if textual_facts_enabled:
-        assert by_schema[GroundedSynthesisPlan] is None
+        assert by_schema[SynthesisOutline] is None
     else:
-        assert GroundedSynthesisPlan not in by_schema  # no se construye si el flag está apagado
+        assert SynthesisOutline not in by_schema  # no se construye si el flag está apagado
 
     # Exactamente un rol recibió thinking_budget, sin importar el flag.
     assert sum(1 for value in by_schema.values() if value is not None) == 1

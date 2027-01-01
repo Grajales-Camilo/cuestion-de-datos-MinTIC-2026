@@ -4,7 +4,7 @@ Registro breve para quien continúe este trabajo, persona o agente de IA. No es
 normativo: requisitos y contratos están en `specs/`. Actualízalo cuando se
 fusione, mida o despliegue algo, y separa lo comprobado de lo supuesto.
 
-Última actualización: 1 de enero de 2027 (hora de Bogotá), al medir la versión de cierre (PR 46, 47 y 51).
+Última actualización: 1 de enero de 2027 (hora de Bogotá), al abrir el cambio de elección de fuentes, que aún no se ha medido.
 
 ## Dónde está cada cosa
 
@@ -61,6 +61,22 @@ contara el promedio de las tres. Fabricaciones y cifras huérfanas: 0. Peor p95:
 - `golden-v1` (`beb62caf`): FAIL, 19/40 y 10/10. El caso 017 quedó falseado porque
   el equipo se suspendió. De los otros 20, 2 son referencias viejas, 9 respuestas
   respaldadas por la fuente pero distintas de la esperada y 9 fallos del agente.
+
+### Con 1.531 fuentes consultables (mismo código que el cierre)
+
+| Fuentes en la base local | golden-v3 | Sin respuesta | Costo por pregunta |
+|---|---|---|---|
+| 122 (las tres de cierre) | 32, 34 y 33 de 40 | 10/10 las tres | 0,0050 USD |
+| 1.531 (`86ab2c73`, `b1d09cea`) | 32 y 29 de 40 | 10/10 y 9/10 | 0,0066 USD |
+
+- La fuente esperada queda primera en 29 de 40 preguntas; antes, en 36. Cuatro
+  respuestas usaron fuentes nuevas y una fue correcta. La segunda corrida tuvo
+  una fabricación (047).
+- Cerca del 40 % de las llamadas eran repeticiones por formato. La mayoría se
+  debía a dos detalles: `schema_version` mal escrito y `value_type` «string».
+- `golden-v3` solo pregunta por fuentes antiguas: no muestra si las nuevas
+  ayudan. Para eso está `reserva-v4`, sellada y sin medir: 30 preguntas sobre
+  fuentes nuevas, 15 sobre antiguas con otras parecidas y 15 sin respuesta.
 
 ### reserva-v1 (tres corridas por versión)
 
@@ -127,6 +143,13 @@ Es la prueba independiente del PR 46. Ya sirvió para diagnosticar.
   sin cifras utilizables prueba otra fuente o se abstiene en vez de dar `INTERNAL`.
 - **PR 51:** los promedios calculados se muestran con dos decimales como máximo.
 
+- **Elección de fuentes (sin medir):** una llamada corta compara hasta 20 fuentes
+  consultables y elige tres como máximo, o ninguna (`source_selection.py`). Las
+  series con las mismas columnas ceden espacio y los inventarios administrativos
+  van al final, salvo que se pregunte por ellos. El código completa el tipo de
+  los filtros y arma el plan de redacción, para no repetir llamadas por formato.
+  Una corrida que ya gastó 0,030 USD no intenta otro plan.
+
 ## Por qué fallaban siempre 16 preguntas de reserva-v2
 
 Las referencias son correctas: se comprobaron en Socrata. Las causas son
@@ -154,21 +177,24 @@ Se midió con preguntas nuevas: `reserva-v3`.
   de `reserva-036`.
 - Los casos 011, 018 y 036 de golden tienen referencias discutibles. Cambiarlas
   es decisión de Juan Camilo.
-- En la base local son consultables 122 de 8.399 fuentes. Estas notas no estiman
-  el acierto en preguntas libres.
+- Desde el 1 de enero de 2027 son consultables 1.531 fuentes en la base local y
+  1.469 en staging. Estas notas no estiman el acierto en preguntas libres.
+- La elección de fuentes depende del modelo: puede descartar la correcta y
+  abstenerse. `reserva-v4` mide justo eso.
 - La regla de entidad toma a veces un tema («presupuesto nacional») por una
   entidad y descarta la fuente correcta (029).
 - La clasificación se guarda en cada base: cambiar `pii_patterns.yaml` no surte
   efecto hasta ejecutar `scripts/recompute_pii_eligibility.py` en esa base.
 - `screened_dataset_columns.json` registra 1.528 fuentes revisadas por lotes
-  (2027-01-01). Ninguna base las tiene habilitadas todavía. Habilitarlas cambia
-  el catálogo consultable: las mediciones anteriores no serán comparables.
+  (2027-01-01), ya habilitadas en local y staging. Las mediciones anteriores,
+  con 122 fuentes, no son comparables.
 - Socrata tarda más de 70 s con `LIKE` en las fuentes más grandes.
 
 ## Dónde se cambia el agente
 
 - Qué pide la pregunta: `question_reading.py`. Ninguna regla vuelve a buscar
   palabras en el texto original.
+- Qué fuentes se revisan: `source_selection.py`.
 - Qué es cada columna (año, lugar, código, medida): `column_roles.py`. Las
   definiciones de año todavía difieren; cada regla conserva la suya.
 - Qué se completa o corrige de la propuesta del modelo, y en qué orden:

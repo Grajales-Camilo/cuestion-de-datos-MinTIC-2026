@@ -38,6 +38,7 @@ from app.quality.claim_labels import (
     label_grounded_in_text,
 )
 from app.quality.claims import BuiltClaim, find_orphan_figures
+from app.quality.grounded_facts import GroundedSynthesisClosing, GroundedSynthesisConnector
 from app.tools.soql_parser import MAX_GROUP_BY_COLUMNS
 
 
@@ -70,10 +71,20 @@ class MetricChoice(_LLMOutput):
     operation: QueryOperation
     column_index: int | None = Field(default=None, ge=0)
 
+    @model_validator(mode="before")
+    @classmethod
+    def _count_ignores_its_column(cls, value: object) -> object:
+        """`count` siempre es count(*): una columna sobrante no cambia el plan."""
+
+        if isinstance(value, dict) and value.get("operation") in {
+            QueryOperation.COUNT,
+            QueryOperation.COUNT.value,
+        }:
+            return {key: item for key, item in value.items() if key != "column_index"}
+        return value
+
     @model_validator(mode="after")
     def _shape(self) -> MetricChoice:
-        if self.operation is QueryOperation.COUNT and self.column_index is not None:
-            raise ValueError("count representa count(*) y no selecciona columna")
         requires_column = self.operation not in {
             QueryOperation.COUNT,
             QueryOperation.LOOKUP,
@@ -85,19 +96,32 @@ class MetricChoice(_LLMOutput):
         return self
 
 
+#: Nombres de tipo que un modelo toma de JSON o SQL y no dicen si la columna es
+#: texto, número o fecha: el tipo lo resuelve el esquema de la fuente.
+_UNINFORMATIVE_TYPE_NAMES = frozenset({"string", "str", "varchar", "char"})
+
+
 class FilterChoice(_LLMOutput):
     column_index: int = Field(ge=0)
     operator: FilterOperator
     value_type: ScalarType | None = None
     values: tuple[str, ...] = Field(default_factory=tuple, max_length=100)
 
+    @model_validator(mode="before")
+    @classmethod
+    def _read_type_name(cls, value: object) -> object:
+        """Lee el tipo sin importar mayúsculas; si no informa, queda sin tipo."""
+
+        if not isinstance(value, dict) or not isinstance(value.get("value_type"), str):
+            return value
+        name = value["value_type"].strip().casefold()
+        return {**value, "value_type": None if name in _UNINFORMATIVE_TYPE_NAMES else name}
+
     @model_validator(mode="after")
     def _shape(self) -> FilterChoice:
         if self.operator in {FilterOperator.IS_NULL, FilterOperator.IS_NOT_NULL}:
             if self.value_type is not None or self.values:
                 raise ValueError("los filtros null no aceptan tipo ni valores")
-        elif self.value_type is None:
-            raise ValueError("un filtro con valores requiere value_type")
         return self
 
 
@@ -164,12 +188,20 @@ class EnumeratedPlanSelection(QuantitativePlanSelection):
         ):
             recovered_indexes: list[int] = []
             remaining_metrics: list[object] = []
+            dropped_empty_metric = False
             for item in metrics:
                 if not isinstance(item, dict):
                     remaining_metrics.append(item)
                     continue
                 item_operation = item.get("operation")
                 column_index = item.get("column_index")
+                if item_operation in {
+                    QueryOperation.LOOKUP,
+                    QueryOperation.LOOKUP.value,
+                } and {key for key, field in item.items() if field is not None} == {"operation"}:
+                    # Repite la operación del plan sin nombrar columna: no pide nada.
+                    dropped_empty_metric = True
+                    continue
                 recoverable_index = (
                     item_operation in {QueryOperation.LOOKUP, QueryOperation.LOOKUP.value}
                     and set(item) <= {"operation", "column_index"}
@@ -186,9 +218,34 @@ class EnumeratedPlanSelection(QuantitativePlanSelection):
                 recovered["dimension_column_indexes"] = list(
                     dict.fromkeys([*dimensions, *recovered_indexes])
                 )
+            if recovered_indexes or dropped_empty_metric:
                 recovered["metrics"] = remaining_metrics
 
         return recovered
+
+
+#: Más de tres fuentes plausibles es señal de que ninguna se distingue.
+MAX_CHOSEN_SOURCES = 3
+
+
+class SourceChoice(_LLMOutput):
+    """Fuentes de una lista numerada que pueden contestar la pregunta, o ninguna."""
+
+    source_indexes: tuple[int, ...] = Field(default_factory=tuple)
+
+
+class SynthesisPoint(_LLMOutput):
+    """Uno o dos hechos de la lista que se cuentan juntos."""
+
+    facts: tuple[int, ...] = Field(min_length=1)
+    connector: GroundedSynthesisConnector = GroundedSynthesisConnector.ADEMAS
+
+
+class SynthesisOutline(_LLMOutput):
+    """Orden de los hechos en la respuesta; el código arma y valida el plan."""
+
+    points: tuple[SynthesisPoint, ...] = Field(min_length=1)
+    closing: GroundedSynthesisClosing = GroundedSynthesisClosing.SIN_CIERRE
 
 
 class GroundedSynthesis(_LLMOutput):

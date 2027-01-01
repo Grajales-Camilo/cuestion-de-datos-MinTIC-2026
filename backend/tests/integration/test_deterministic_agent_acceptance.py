@@ -74,6 +74,8 @@ from app.agent.llm_contracts import (
     IntentExtraction,
     MetricChoice,
     QuantitativePlanSelection,
+    SourceChoice,
+    SynthesisOutline,
 )
 from app.agent.multiquery_retrieval import MultiQueryRetrievalResult, RetrievedCandidate
 from app.agent.plan_validator import ObservedColumn, ObservedDatasetSchema
@@ -2071,34 +2073,22 @@ def _fake_get_structured_chat_model(_provider: str, _model_name: str, schema, **
             )
 
         return _FakeStructuredModel(_respond)
-    if schema is GroundedSynthesisPlan:
-
-        def _respond_plan(messages) -> GroundedSynthesisPlan:
-            payload = json.loads(messages[-1].content)
-            allowed = payload["allowed_grounded_facts"]["facts"]
-            assert allowed
-            selected = allowed[0]
-            return GroundedSynthesisPlan.model_validate(
-                {
-                    "schema_version": "grounded-synthesis-plan-v1",
-                    "segments": [
-                        {
-                            "segment_id": "real-factory-1",
-                            "connector": "sin_conector",
-                            "template": "fact_statement",
-                            "fact_refs": [
-                                {
-                                    "fact_kind": selected["fact_kind"],
-                                    "id": selected["id"],
-                                }
-                            ],
-                        }
-                    ],
-                    "closing": "sin_cierre",
-                }
+    if schema is SourceChoice:
+        return _FakeStructuredModel(
+            lambda messages: SourceChoice(
+                source_indexes=tuple(
+                    card["index"] for card in json.loads(messages[-1].content)["sources"]
+                )[:3]
             )
+        )
+    if schema is SynthesisOutline:
 
-        return _FakeStructuredModel(_respond_plan)
+        def _respond_outline(messages) -> SynthesisOutline:
+            facts = json.loads(messages[-1].content)["facts"]
+            assert facts
+            return SynthesisOutline(points=({"facts": (facts[0]["index"],)},))
+
+        return _FakeStructuredModel(_respond_outline)
     raise AssertionError(f"esquema de salida estructurada inesperado en la prueba: {schema!r}")
 
 
