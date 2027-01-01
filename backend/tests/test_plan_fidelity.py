@@ -16,9 +16,6 @@ from app.agent.deterministic_runtime import (
     DeterministicToolInfrastructureError,
     ExploredColumnValues,
     ProfiledCandidate,
-    _normalize_explored_filter_values,
-    _reject_total_for_a_breakdown,
-    _unsupported_question,
     run_deterministic_agent,
 )
 from app.agent.llm_contracts import (
@@ -28,6 +25,11 @@ from app.agent.llm_contracts import (
     MetricChoice,
     SortChoice,
     materialize_query_plan,
+)
+from app.agent.multiquery_retrieval import MultiQueryRetrievalResult
+from app.agent.observed_filters import write_filters_as_observed
+from app.agent.plan_completion import (
+    _reject_total_for_a_breakdown,
     normalize_contains_value_type,
     normalize_distinct_count,
     normalize_explicit_date_filter,
@@ -35,11 +37,8 @@ from app.agent.llm_contracts import (
     normalize_missing_entity_filter,
     normalize_omitted_sort_direction,
     normalize_temporal_literals,
-    requested_top_n,
     resolve_planned_operation,
-    superlative_direction,
 )
-from app.agent.multiquery_retrieval import MultiQueryRetrievalResult
 from app.agent.plan_validator import (
     ObservedColumn,
     ObservedDatasetSchema,
@@ -52,6 +51,7 @@ from app.agent.query_plan import (
     EnumeratedPlanningContext,
 )
 from app.agent.question_constraints import unconfirmed_years
+from app.agent.question_reading import QuestionReading
 from app.quality.claim_labels import build_source_warning
 from app.tools.explorar_valores import accent_tolerant_like
 
@@ -297,7 +297,7 @@ async def test_unavailable_only_source_reports_the_infrastructure_error() -> Non
 
 
 def test_every_observed_spelling_of_a_value_is_kept() -> None:
-    normalized = _normalize_explored_filter_values(
+    normalized = write_filters_as_observed(
         _sum(filters=(_filter("puerto", "eq", "Tumaco"),)),
         (ExploredColumnValues(INDEX["puerto"], "Tumaco", ("TUMACO", "Tumaco", "Tumaco Sur")),),
     )
@@ -307,7 +307,7 @@ def test_every_observed_spelling_of_a_value_is_kept() -> None:
 
 def test_omitted_filter_is_not_replaced_by_an_arbitrary_value() -> None:
     explored = (ExploredColumnValues(INDEX["puerto"], "Sur", ("Tumaco Sur", "Cartagena Sur")),)
-    assert _normalize_explored_filter_values(_sum(), explored).filters == ()
+    assert write_filters_as_observed(_sum(), explored).filters == ()
 
 
 @pytest.mark.parametrize(
@@ -324,12 +324,12 @@ def test_omitted_filter_is_not_replaced_by_an_arbitrary_value() -> None:
     ],
 )
 def test_superlative_direction(question: str, direction: str | None) -> None:
-    assert superlative_direction(question) == direction
+    assert QuestionReading(question).direction == direction
 
 
 def test_top_n_requires_a_ranking() -> None:
-    assert requested_top_n("¿Cuáles son los cinco puertos con más carga?") == 5
-    assert requested_top_n("¿Qué carga movieron los cinco puertos?") is None
+    assert QuestionReading("¿Cuáles son los cinco puertos con más carga?").top_n == 5
+    assert QuestionReading("¿Qué carga movieron los cinco puertos?").top_n is None
 
 
 @pytest.mark.parametrize(
@@ -342,7 +342,7 @@ def test_top_n_requires_a_ranking() -> None:
     ],
 )
 def test_only_predictions_are_unsupported(question: str, unsupported: bool) -> None:
-    assert _unsupported_question(question) is unsupported
+    assert QuestionReading(question).is_answerable is not unsupported
 
 
 def test_dane_code_is_the_territorial_code() -> None:
@@ -416,7 +416,7 @@ def test_a_date_written_with_time_keeps_the_time() -> None:
 def test_explicit_clock_time_narrows_a_whole_day_filter(clock, operators) -> None:
     normalized = normalize_explicit_date_filter(
         _lookup_by_date("2024-03-05"),
-        question=f"¿Qué nivel registró la boya el 5 de marzo de 2024 {clock}?",
+        question=QuestionReading(f"¿Qué nivel registró la boya el 5 de marzo de 2024 {clock}?"),
         context=DATED_CONTEXT,
     )
     assert [item.operator.value for item in normalized.filters] == operators
@@ -540,7 +540,7 @@ def test_distinct_count_groups_by_the_counted_element(question, dimensions) -> N
     )
     normalized = normalize_distinct_count(
         selection,
-        question=question,
+        question=QuestionReading(question),
         context=EnumeratedPlanningContext(candidates=(_profile().option,)),
     )
     assert normalized.dimension_column_indexes == dimensions
@@ -628,7 +628,7 @@ def test_planner_may_count_when_the_question_asks_how_many(question, operation) 
         EnumeratedPlanSelection(
             dataset_index=0, operation="count", metrics=(MetricChoice(operation="count"),)
         ),
-        question=question,
+        question=QuestionReading(question),
         context=DATED_CONTEXT,
     )
     assert resolved.operation == operation
@@ -647,10 +647,10 @@ def test_a_grand_total_does_not_answer_a_breakdown(question, allowed) -> None:
         dataset_index=0, operation="count", metrics=(MetricChoice(operation="count"),)
     )
     if allowed:
-        _reject_total_for_a_breakdown(selection, question)
+        _reject_total_for_a_breakdown(selection, QuestionReading(question))
     else:
         with pytest.raises(ValueError, match="conteo"):
-            _reject_total_for_a_breakdown(selection, question)
+            _reject_total_for_a_breakdown(selection, QuestionReading(question))
 
 
 @pytest.mark.parametrize(
@@ -665,7 +665,7 @@ def test_a_grand_total_does_not_answer_a_breakdown(question, allowed) -> None:
 def test_omitted_sort_direction_follows_the_question(question, proposed, expected) -> None:
     order = SortChoice.model_validate({"target_kind": "metric", "target_index": 0, **proposed})
     selection = normalize_omitted_sort_direction(
-        _sum(by=("puerto",), order_by=(order,)), question=question
+        _sum(by=("puerto",), order_by=(order,)), question=QuestionReading(question)
     )
     assert selection.order_by[0].direction.value == expected
 
@@ -703,7 +703,7 @@ def test_distinct_count_prefers_the_code_over_a_repeated_name(proposed, expected
             dimension_column_indexes=proposed,
             metrics=(MetricChoice(operation="count"),),
         ),
-        question="¿Cuántos barcos distintos atracaron?",
+        question=QuestionReading("¿Cuántos barcos distintos atracaron?"),
         context=EnumeratedPlanningContext(candidates=(option,)),
     )
     assert normalized.dimension_column_indexes == expected
@@ -717,7 +717,10 @@ def test_source_warning_says_when_the_year_is_not_confirmed(soql, noted) -> None
         best_match_name="Otra",
         rejection_reason="CLAIMS_REJECTED",
         unconfirmed_years=unconfirmed_years(
-            "¿Cuántos homicidios hubo en 2023?", dataset_name="", soql=soql, rows=[{"n": 1}]
+            QuestionReading("¿Cuántos homicidios hubo en 2023?"),
+            dataset_name="",
+            soql=soql,
+            rows=[{"n": 1}],
         ),
     )
     assert ("no permite confirmar" in warning["message_user"]) is noted
@@ -740,7 +743,7 @@ def test_the_largest_total_is_a_ranked_sum(label, grouped, expected) -> None:
     resolved = resolve_planned_operation(
         IntentExtraction(topic=question, operation="max"),
         selection,
-        question=question,
+        question=QuestionReading(question),
         context=DATED_CONTEXT,
     )
     assert selection.operation == "sum"
@@ -755,7 +758,7 @@ def test_planner_may_read_an_average_the_source_already_publishes(intended, expe
         EnumeratedPlanSelection(
             dataset_index=0, operation="lookup", dimension_column_indexes=(0,)
         ),
-        question=question,
+        question=QuestionReading(question),
         context=DATED_CONTEXT,
     )
     assert resolved.operation == expected

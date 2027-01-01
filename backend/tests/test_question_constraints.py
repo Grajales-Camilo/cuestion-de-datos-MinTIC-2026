@@ -24,6 +24,7 @@ from app.agent.multiquery_retrieval import MultiQueryRetrievalResult
 from app.agent.plan_validator import ObservedColumn, ObservedDatasetSchema
 from app.agent.query_plan import ColumnDataType, ColumnOption, DatasetOption
 from app.agent.question_constraints import omitted_constraints, restore_dropped_filters
+from app.agent.question_reading import QuestionReading
 
 COLUMNS = {
     "a_o": "number",
@@ -95,7 +96,7 @@ INTENT = IntentExtraction(
 def test_place_and_period_must_be_filtered(filters, missing) -> None:
     found = omitted_constraints(
         _count(*(_filter(*item) for item in filters)),
-        question=QUESTION,
+        question=QuestionReading(QUESTION),
         intent=INTENT,
         dataset=_dataset(),
     )
@@ -127,7 +128,7 @@ def test_nothing_is_missing_when_the_source_already_covers_it(
         topic="bibliotecas", operation="count", territory=territory, period=period
     )
     assert not omitted_constraints(
-        _count(), question=question, intent=intent, dataset=_dataset(title)
+        _count(), question=QuestionReading(question), intent=intent, dataset=_dataset(title)
     )
 
 
@@ -135,7 +136,7 @@ def test_coverage_range_in_the_title_is_not_the_requested_year() -> None:
     intent = IntentExtraction(topic="bibliotecas", operation="count", period="2021")
     assert omitted_constraints(
         _count(),
-        question="¿Cuántas bibliotecas hubo en 2021?",
+        question=QuestionReading("¿Cuántas bibliotecas hubo en 2021?"),
         intent=intent,
         dataset=_dataset("Bibliotecas 2018 - 2021"),
     )
@@ -144,7 +145,7 @@ def test_coverage_range_in_the_title_is_not_the_requested_year() -> None:
 def test_an_entity_stored_under_another_name_is_accepted() -> None:
     question = "¿Cuántas bibliotecas tiene el SENA?"
     intent = IntentExtraction(topic="bibliotecas", operation="count", entity="SENA")
-    options = {"question": question, "intent": intent, "dataset": _dataset()}
+    options = {"question": QuestionReading(question), "intent": intent, "dataset": _dataset()}
     full_name = _filter("entidad", "Servicio Nacional de Aprendizaje")
     assert not omitted_constraints(_count(full_name), **options)
     assert omitted_constraints(_count(), **options)
@@ -154,7 +155,10 @@ def test_filters_proposed_before_exploring_are_kept() -> None:
     place, year = _filter("municipio", "SUCRE"), _filter("a_o", "2021")
     invented = _filter("tipo", "Comunitaria")
     restored = restore_dropped_filters(
-        _count(place), (place, year, invented), question=QUESTION, dataset=_dataset()
+        _count(place),
+        (place, year, invented),
+        question=QuestionReading(QUESTION),
+        dataset=_dataset(),
     )
     assert restored.filters == (place, year)
 

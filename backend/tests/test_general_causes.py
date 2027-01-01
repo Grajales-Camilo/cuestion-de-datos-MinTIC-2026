@@ -17,7 +17,6 @@ from app.agent.deterministic_runtime import (
     DeterministicToolInfrastructureError,
     ExploredColumnValues,
     ProfiledCandidate,
-    _normalize_explored_filter_values,
     run_deterministic_agent,
     topical_candidate_index,
 )
@@ -26,13 +25,16 @@ from app.agent.llm_contracts import (
     FilterChoice,
     IntentExtraction,
     MetricChoice,
-    _direct_quantity_column,
-    resolve_planned_operation,
 )
 from app.agent.multiquery_retrieval import (
     MultiQueryRetrievalResult,
     RetrievedCandidate,
     retrieve_candidates_multiquery,
+)
+from app.agent.observed_filters import write_filters_as_observed
+from app.agent.plan_completion import (
+    _direct_quantity_column,
+    resolve_planned_operation,
 )
 from app.agent.plan_validator import ObservedColumn, ObservedDatasetSchema
 from app.agent.query_plan import (
@@ -43,6 +45,7 @@ from app.agent.query_plan import (
     QueryOperation,
 )
 from app.agent.question_constraints import names_a_topic_value, unconfirmed_years
+from app.agent.question_reading import QuestionReading
 from app.catalog.search import CatalogSearchSummary
 from app.quality.claim_labels import (
     build_source_warning,
@@ -159,7 +162,7 @@ def _context(*columns: tuple[str, str, tuple[str, ...]]) -> EnumeratedPlanningCo
     ],
 )
 def test_the_requested_quantity_is_the_column_that_names_it(question, columns, expected) -> None:
-    column = _direct_quantity_column(question=question, context=_context(*columns))
+    column = _direct_quantity_column(question=QuestionReading(question), context=_context(*columns))
     assert (column and column.field_name) == expected
 
 
@@ -175,7 +178,7 @@ def test_an_amount_is_never_a_row_count(question, expected) -> None:
             operation="sum",
             metrics=(MetricChoice(operation="sum", column_index=0),),
         ),
-        question=question,
+        question=QuestionReading(question),
         context=_context(("monto", "number", ())),
     )
     assert resolved.operation is QueryOperation(expected)
@@ -226,7 +229,7 @@ def test_partial_filters_keep_only_the_named_entity(
     needle, observed, truncated, operator, values
 ) -> None:
     explored = ExploredColumnValues(0, needle, observed, truncated=truncated)
-    found = _normalize_explored_filter_values(_contains(needle), (explored,)).filters[0]
+    found = write_filters_as_observed(_contains(needle), (explored,)).filters[0]
     assert (found.operator.value, found.values) == (operator, values)
 
 
@@ -323,7 +326,7 @@ def test_only_a_specific_value_proves_the_topic(value, expected) -> None:
     intent = IntentExtraction(topic=question, operation="count", territory="Valle Alto")
     columns = _context(("especie", "text", ())).candidates[0].columns
     found = names_a_topic_value(
-        question, intent=intent, columns=columns, observed=[(0, (value,))]
+        QuestionReading(question), intent=intent, columns=columns, observed=[(0, (value,))]
     )
     assert found is expected
 
@@ -342,7 +345,8 @@ def test_only_a_specific_value_proves_the_topic(value, expected) -> None:
     ],
 )
 def test_years_the_source_cannot_confirm(question, title, soql, rows, expected) -> None:
-    assert unconfirmed_years(question, dataset_name=title, soql=soql, rows=rows) == expected
+    reading = QuestionReading(question)
+    assert unconfirmed_years(reading, dataset_name=title, soql=soql, rows=rows) == expected
 
 
 def test_an_unconfirmed_period_is_told_even_if_the_source_is_the_best_match() -> None:

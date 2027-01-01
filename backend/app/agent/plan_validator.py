@@ -33,6 +33,7 @@ from app.agent.query_plan import (
     SortTargetKind,
     ValuePresenceSelection,
 )
+from app.agent.question_reading import QuestionReading
 from app.quality.grounded_facts import (
     CategorySelectionParams,
     EmptyTextualFactOperationParams,
@@ -174,7 +175,6 @@ def _column(schema: ObservedDatasetSchema, index: int) -> ObservedColumn:
 # activa salvo que la pregunta nombre un sistema específico con el patrón
 # léxico "código/códigos <ACRÓNIMO EN MAYÚSCULAS>" -- nunca por
 # `case_id`/`dataset_id`/la cifra o el acrónimo literal de un caso concreto.
-_NAMED_OUTPUT_SYSTEM_PATTERN = re.compile(r"\bc[oó]digos?\b\s+([A-ZÁÉÍÓÚÑ]{2,8})\b")
 _DIVIPOLA_SYSTEM = "divipola"
 _CODE_MARKER_TOKENS = frozenset({"cod", "codigo"})
 #: DIVIPOLA es el único sistema territorial que este código ya modela de
@@ -197,20 +197,6 @@ def _fold_ascii(value: str) -> str:
 
 def _name_tokens(value: str) -> set[str]:
     return set(re.findall(r"[a-z0-9]+", _fold_ascii(value)))
-
-
-def named_output_system(question: str) -> str | None:
-    """Extrae el sistema de código nombrado explícitamente en la pregunta
-    cruda (p. ej. "código NUSD", "código DIVIPOLA") -- únicamente cuando el
-    token que sigue a "código"/"códigos" está escrito enteramente en
-    mayúsculas (2-8 letras): la señal léxica que distingue nombrar un
-    sistema específico de una pregunta genérica sobre cualquier código
-    ("código tiene", "código de municipio", "códigos postales", donde la
-    palabra siguiente no está en mayúsculas). `None` si la pregunta no usa
-    este patrón."""
-
-    match = _NAMED_OUTPUT_SYSTEM_PATTERN.search(question)
-    return match.group(1) if match is not None else None
 
 
 def _is_territorial_code_column(field_name: str, display_name: str | None) -> bool:
@@ -559,21 +545,21 @@ def validate_requested_output_semantics(
     plan: ValidatedQueryPlan,
     *,
     context: EnumeratedPlanningContext,
-    question: str,
+    question: QuestionReading,
 ) -> None:
     """Rechaza un plan cuya(s) columna(s) de salida no respaldan un sistema
     de código que la pregunta nombra explícitamente (T-617B-C13-D10).
 
     Se ejecuta después de `validate_query_plan` (el plan ya está resuelto
     estructuralmente) y antes de ejecutar la consulta. No se activa salvo
-    que `named_output_system` detecte el patrón léxico "código
+    que `QuestionReading.named_code_system` detecte el patrón léxico "código
     <ACRÓNIMO>"; en ese caso, al menos una dimensión seleccionada del plan
     debe satisfacer `column_satisfies_named_output_system`. Nunca por
     `case_id`/`dataset_id`/el acrónimo literal de un caso concreto -- la
     misma regla se aplicaría a cualquier pregunta con este patrón léxico.
     """
 
-    named_system = named_output_system(question)
+    named_system = question.named_code_system
     if named_system is None or not plan.dimensions:
         return
     candidate = context.candidates[0]
