@@ -15,7 +15,6 @@ from app.agent.deterministic_runtime import (
     ExploredColumnValues,
     ProfiledCandidate,
     SynthesisIntegrityError,
-    _normalize_explored_filter_values,
     run_deterministic_agent,
 )
 from app.agent.llm_contracts import (
@@ -26,6 +25,7 @@ from app.agent.llm_contracts import (
     MetricChoice,
 )
 from app.agent.multiquery_retrieval import MultiQueryRetrievalResult, RetrievedCandidate
+from app.agent.observed_filters import write_filters_as_observed
 from app.agent.plan_validator import (
     ObservedColumn,
     ObservedDatasetSchema,
@@ -1851,7 +1851,7 @@ def test_month_name_maps_to_the_single_observed_number() -> None:
         ),
     )
     explored = (ExploredColumnValues(column_index=1, search_term="SEPTIEMBRE", values=("09",)),)
-    normalized = _normalize_explored_filter_values(selection, explored)
+    normalized = write_filters_as_observed(selection, explored)
     assert normalized.filters[0].values == ("09",)
 
 

@@ -165,6 +165,18 @@ Se midió con preguntas nuevas: `reserva-v3`.
   el catálogo consultable: las mediciones anteriores no serán comparables.
 - Socrata tarda más de 70 s con `LIKE` en las fuentes más grandes.
 
+## Dónde se cambia el agente
+
+- Qué pide la pregunta: `question_reading.py`. Ninguna regla vuelve a buscar
+  palabras en el texto original.
+- Qué es cada columna (año, lugar, código, medida): `column_roles.py`. Las
+  definiciones de año todavía difieren; cada regla conserva la suya.
+- Qué se completa o corrige de la propuesta del modelo, y en qué orden:
+  `complete_plan`, en `plan_completion.py`.
+- `tests/test_plan_snapshot.py` avisa si un cambio altera algún plan. Usa
+  propuestas generadas, sin Gemini: muestra qué cambió, no si acierta. El propio
+  mensaje de error explica cómo comparar y aceptar el cambio.
+
 ## Reglas para continuar
 
 - No crear reglas por caso ni editar preguntas, respuestas esperadas, umbrales

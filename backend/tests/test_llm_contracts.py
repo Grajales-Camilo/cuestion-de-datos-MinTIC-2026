@@ -12,22 +12,23 @@ from app.agent.llm_contracts import (
     IntentExtraction,
     MetricChoice,
     SortChoice,
-    ground_intent_topic_in_question,
     materialize_query_plan,
+    validate_candidate_ranking,
+    validate_grounded_synthesis,
+)
+from app.agent.plan_completion import (
+    ground_intent_topic_in_question,
+    intent_for_dataset,
     normalize_aggregate_intent,
     normalize_direct_quantity_lookup,
     normalize_explicit_date_filter,
     normalize_extremum_sort_target,
-    normalize_intent_for_observed_schema,
     normalize_lookup_output_columns,
     normalize_ranked_aggregate,
     normalize_sort_references,
     normalize_source_observation_cutoff_filters,
     normalize_system_owned_operation,
     normalize_temporal_year_filters,
-    requests_value_listing,
-    validate_candidate_ranking,
-    validate_grounded_synthesis,
 )
 from app.agent.query_plan import (
     ColumnDataType,
@@ -42,6 +43,7 @@ from app.agent.query_plan import (
     SortDirection,
     SortTargetKind,
 )
+from app.agent.question_reading import QuestionReading
 from app.quality.claims import BuiltClaim
 
 
@@ -158,7 +160,9 @@ def test_explicit_spanish_date_becomes_datetime_day_range() -> None:
 
     normalized = normalize_explicit_date_filter(
         selection,
-        question="¿Qué estación registró una observación el 11 de febrero de 2019?",
+        question=QuestionReading(
+            "¿Qué estación registró una observación el 11 de febrero de 2019?"
+        ),
         context=date_context,
     )
 
@@ -230,8 +234,10 @@ def test_source_observation_date_is_not_materialized_as_row_period() -> None:
     normalized = normalize_source_observation_cutoff_filters(
         selection,
         question=(
-            "¿Qué evento tuvo mayor volumen acumulado en la fuente observada "
-            "al 17 de octubre de 2024?"
+            QuestionReading(
+                "¿Qué evento tuvo mayor volumen acumulado en la fuente observada "
+                "al 17 de octubre de 2024?"
+            )
         ),
         context=_period_context(),
     )
@@ -256,7 +262,10 @@ def test_explicit_period_outside_source_cutoff_clause_is_preserved() -> None:
     normalized = normalize_source_observation_cutoff_filters(
         selection,
         question=(
-            "¿Cuál fue el total durante 2024 según la fuente observada al 17 de octubre de 2024?"
+            QuestionReading(
+                "¿Cuál fue el total durante 2024 según la fuente "
+                "observada al 17 de octubre de 2024?"
+            )
         ),
         context=_period_context(),
     )
@@ -280,7 +289,7 @@ def test_plain_user_date_keeps_normal_date_filter_semantics() -> None:
 
     normalized = normalize_source_observation_cutoff_filters(
         selection,
-        question="¿Cuál fue el total al 17 de octubre de 2024?",
+        question=QuestionReading("¿Cuál fue el total al 17 de octubre de 2024?"),
         context=_period_context(),
     )
 
@@ -1140,9 +1149,9 @@ def test_count_question_uses_published_numeric_measure_instead_of_counting_rows(
     expected_index: int,
 ) -> None:
     observed = _quantity_context(*columns)
-    normalized_intent = normalize_intent_for_observed_schema(
+    normalized_intent = intent_for_dataset(
         intent(QueryOperation.COUNT),
-        question=question,
+        question=QuestionReading(question),
         context=observed,
     )
     proposed = EnumeratedPlanSelection(
@@ -1153,7 +1162,7 @@ def test_count_question_uses_published_numeric_measure_instead_of_counting_rows(
     normalized_selection = normalize_system_owned_operation(proposed, normalized_intent)
     normalized_selection = normalize_direct_quantity_lookup(
         normalized_selection,
-        question=question,
+        question=QuestionReading(question),
         context=observed,
     )
 
@@ -1170,9 +1179,9 @@ def test_explicit_record_cardinality_remains_count_star() -> None:
         ("cantidad", "Cantidad", ColumnDataType.INTEGER),
     )
 
-    normalized = normalize_intent_for_observed_schema(
+    normalized = intent_for_dataset(
         intent(QueryOperation.COUNT),
-        question=question,
+        question=QuestionReading(question),
         context=observed,
     )
 
@@ -1186,9 +1195,9 @@ def test_ambiguous_published_quantities_do_not_replace_count() -> None:
         ("cantidad_mujeres", "Cantidad mujeres", ColumnDataType.INTEGER),
     )
 
-    normalized = normalize_intent_for_observed_schema(
+    normalized = intent_for_dataset(
         intent(QueryOperation.COUNT),
-        question=question,
+        question=QuestionReading(question),
         context=observed,
     )
 
@@ -1222,9 +1231,9 @@ def test_unrelated_numeric_columns_do_not_replace_count(
     question: str,
     columns: tuple[tuple[str, str, ColumnDataType], ...],
 ) -> None:
-    normalized = normalize_intent_for_observed_schema(
+    normalized = intent_for_dataset(
         intent(QueryOperation.COUNT),
-        question=question,
+        question=QuestionReading(question),
         context=_quantity_context(*columns),
     )
 
@@ -1246,11 +1255,13 @@ def test_observed_institutional_schema_recovers_missing_entity_from_grounded_ter
         ),
     )
 
-    normalized = normalize_intent_for_observed_schema(
+    normalized = intent_for_dataset(
         extracted,
         question=(
-            "¿Cuántos hallazgos administrativos reportó la auditoría regular "
-            "a la Contraloría General de Antioquia?"
+            QuestionReading(
+                "¿Cuántos hallazgos administrativos reportó la auditoría regular "
+                "a la Contraloría General de Antioquia?"
+            )
         ),
         context=observed,
     )
@@ -1268,10 +1279,12 @@ def test_recovered_entity_requires_subject_filter_during_materialization() -> No
         operation=QueryOperation.COUNT,
         administrative_terms=("Contraloría General de Antioquia",),
     )
-    normalized = normalize_intent_for_observed_schema(
+    normalized = intent_for_dataset(
         extracted,
         question=(
-            "¿Cuántos hallazgos administrativos reportó la Contraloría General de Antioquia?"
+            QuestionReading(
+                "¿Cuántos hallazgos administrativos reportó la Contraloría General de Antioquia?"
+            )
         ),
         context=observed,
     )
@@ -1293,9 +1306,9 @@ def test_missing_entity_is_not_inferred_without_institutional_schema() -> None:
         administrative_terms=("Ministerio de ejemplo",),
     )
 
-    normalized = normalize_intent_for_observed_schema(
+    normalized = intent_for_dataset(
         extracted,
-        question="¿Cuántos productos dicen Ministerio de ejemplo?",
+        question=QuestionReading("¿Cuántos productos dicen Ministerio de ejemplo?"),
         context=_quantity_context(
             ("nombre_producto", "Nombre producto", ColumnDataType.TEXT),
             ("cantidad", "Cantidad", ColumnDataType.INTEGER),
@@ -1364,7 +1377,7 @@ def test_lookup_prioritizes_exact_indicator_over_generic_unit_columns() -> None:
 
     normalized = normalize_lookup_output_columns(
         proposed,
-        question="¿Qué volumen de limpieza urbana reportó Villamaría?",
+        question=QuestionReading("¿Qué volumen de limpieza urbana reportó Villamaría?"),
         context=lookup_context,
     )
 
@@ -1408,7 +1421,7 @@ def test_latest_lookup_orders_by_year_and_month_not_indicator() -> None:
 
     normalized = normalize_lookup_output_columns(
         proposed,
-        question="Composición por sexo en el último mes disponible",
+        question=QuestionReading("Composición por sexo en el último mes disponible"),
         context=latest_context,
     )
 
@@ -1449,7 +1462,7 @@ def test_plant_count_lookup_prioritizes_total_and_year_over_subtypes() -> None:
 
     normalized = normalize_lookup_output_columns(
         EnumeratedPlanSelection(dataset_index=0, operation=QueryOperation.LOOKUP),
-        question="¿Cuántos cargos de planta tiene la entidad y en qué año aplica?",
+        question=QuestionReading("¿Cuántos cargos de planta tiene la entidad y en qué año aplica?"),
         context=plant_context,
     )
 
@@ -1502,7 +1515,9 @@ def test_generic_characteristics_lookup_keeps_all_columns_without_narrowing() ->
 
     normalized = normalize_lookup_output_columns(
         proposed,
-        question="¿Qué características básicas se registran para el tramo vial 55ST02?",
+        question=QuestionReading(
+            "¿Qué características básicas se registran para el tramo vial 55ST02?"
+        ),
         context=road_context,
     )
 
@@ -1558,8 +1573,10 @@ def test_lookup_output_columns_matches_spanish_es_plural_of_requested_entity() -
     normalized = normalize_lookup_output_columns(
         proposed,
         question=(
-            "¿Qué sociedades portuarias y tipos de servicio reportan tráfico "
-            "en la zona portuaria de Barranquilla?"
+            QuestionReading(
+                "¿Qué sociedades portuarias y tipos de servicio reportan tráfico "
+                "en la zona portuaria de Barranquilla?"
+            )
         ),
         context=port_context,
     )
@@ -1577,7 +1594,7 @@ def test_ranked_aggregate_materializes_group_order_and_top_one() -> None:
 
     normalized = normalize_ranked_aggregate(
         proposed,
-        question="¿Qué municipios concentran mayor valor?",
+        question=QuestionReading("¿Qué municipios concentran mayor valor?"),
         context=context(),
     )
 
@@ -1655,7 +1672,9 @@ def test_extremum_sort_target_redirects_from_filtered_constant_to_numeric_metric
 
     normalized = normalize_extremum_sort_target(
         proposed,
-        question="¿Qué municipio de Magdalena registró la mayor tasa de deserción escolar en 2024?",
+        question=QuestionReading(
+            "¿Qué municipio de Magdalena registró la mayor tasa de deserción escolar en 2024?"
+        ),
         context=_deserition_rate_context(),
     )
 
@@ -1688,7 +1707,9 @@ def test_extremum_sort_target_uses_ascending_direction_for_minimum_wording() -> 
 
     normalized = normalize_extremum_sort_target(
         proposed,
-        question="¿Qué municipio de Magdalena registró la menor tasa de deserción escolar en 2024?",
+        question=QuestionReading(
+            "¿Qué municipio de Magdalena registró la menor tasa de deserción escolar en 2024?"
+        ),
         context=_deserition_rate_context(),
     )
 
@@ -1713,7 +1734,9 @@ def test_extremum_sort_target_leaves_unfiltered_sort_column_untouched() -> None:
 
     normalized = normalize_extremum_sort_target(
         proposed,
-        question="¿Qué municipio de Magdalena registró la mayor tasa de deserción escolar?",
+        question=QuestionReading(
+            "¿Qué municipio de Magdalena registró la mayor tasa de deserción escolar?"
+        ),
         context=_deserition_rate_context(),
     )
 
@@ -1778,7 +1801,9 @@ def test_extremum_sort_target_abstains_when_numeric_candidates_are_ambiguous() -
 
     normalized = normalize_extremum_sort_target(
         proposed,
-        question="¿Qué municipio de Magdalena registró la mayor tasa de deserción escolar en 2024?",
+        question=QuestionReading(
+            "¿Qué municipio de Magdalena registró la mayor tasa de deserción escolar en 2024?"
+        ),
         context=context_with_two_numeric,
     )
 
@@ -1808,7 +1833,7 @@ def test_lookup_sort_column_is_added_and_converted_to_dimension_position() -> No
 def test_cumulative_ranking_normalizes_intent_to_sum() -> None:
     normalized = normalize_aggregate_intent(
         intent(QueryOperation.MAX),
-        "¿Qué evento tiene mayor volumen reportado?",
+        QuestionReading("¿Qué evento tiene mayor volumen reportado?"),
     )
 
     assert normalized.operation is QueryOperation.SUM
@@ -1819,7 +1844,7 @@ def test_intent_topic_preserves_literal_user_question_for_retrieval() -> None:
 
     normalized = ground_intent_topic_in_question(
         proposed,
-        "¿Qué departamento concentra más homicidios reportados?",
+        QuestionReading("¿Qué departamento concentra más homicidios reportados?"),
     )
 
     assert "homicidios" in normalized.topic
@@ -1837,7 +1862,7 @@ def test_intent_topic_preserves_literal_user_question_for_retrieval() -> None:
     ],
 )
 def test_value_listing_questions_are_detected(question: str, expected: bool) -> None:
-    assert requests_value_listing(question) is expected
+    assert QuestionReading(question).lists_values is expected
 
 
 def _observation_context() -> EnumeratedPlanningContext:
@@ -1879,7 +1904,9 @@ def _observation_context() -> EnumeratedPlanningContext:
 def test_explicit_hour_narrows_the_datetime_filter(moment: str, start: str, end: str) -> None:
     normalized = normalize_explicit_date_filter(
         EnumeratedPlanSelection(dataset_index=0, operation=QueryOperation.LOOKUP),
-        question=f"¿Qué valor registró la estación el 11 de febrero de 2019 {moment}?",
+        question=QuestionReading(
+            f"¿Qué valor registró la estación el 11 de febrero de 2019 {moment}?"
+        ),
         context=_observation_context(),
     )
     assert [item.values for item in normalized.filters] == [(start,), (end,)]
@@ -1911,7 +1938,7 @@ def test_value_listing_plan_is_distinct_and_omits_unrequested_identifiers() -> N
         EnumeratedPlanSelection(
             dataset_index=0, operation=QueryOperation.LOOKUP, dimension_column_indexes=(1,)
         ),
-        question=question,
+        question=QuestionReading(question),
         context=listing_context,
     )
     assert selection.dimension_column_indexes == (1,)
@@ -1934,7 +1961,9 @@ def test_explicit_hour_also_applies_to_calendar_date_columns() -> None:
     )
     normalized = normalize_explicit_date_filter(
         EnumeratedPlanSelection(dataset_index=0, operation=QueryOperation.LOOKUP),
-        question="¿Qué valor registró la estación el 11 de febrero de 2019 a las 07:30?",
+        question=QuestionReading(
+            "¿Qué valor registró la estación el 11 de febrero de 2019 a las 07:30?"
+        ),
         context=EnumeratedPlanningContext(
             candidates=(option.model_copy(update={"columns": columns}),)
         ),
@@ -1973,7 +2002,7 @@ def test_value_listing_keeps_requested_columns_within_group_by_limit() -> None:
             operation=QueryOperation.LOOKUP,
             dimension_column_indexes=(0, 1, 2, 3, 4, 5, 6, 7),
         ),
-        question="¿Qué estados aparecen registrados?",
+        question=QuestionReading("¿Qué estados aparecen registrados?"),
         context=listing_context,
     )
     assert normalized.dimension_column_indexes == (0, 1, 2, 3, 4, 5, 6, 7)
