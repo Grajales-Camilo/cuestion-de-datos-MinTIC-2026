@@ -160,6 +160,9 @@ Se midió con preguntas nuevas: `reserva-v3`.
   entidad y descarta la fuente correcta (029).
 - La clasificación se guarda en cada base: cambiar `pii_patterns.yaml` no surte
   efecto hasta ejecutar `scripts/recompute_pii_eligibility.py` en esa base.
+- `screened_dataset_columns.json` registra 1.528 fuentes revisadas por lotes
+  (2027-01-01). Ninguna base las tiene habilitadas todavía. Habilitarlas cambia
+  el catálogo consultable: las mediciones anteriores no serán comparables.
 - Socrata tarda más de 70 s con `LIKE` en las fuentes más grandes.
 
 ## Reglas para continuar
