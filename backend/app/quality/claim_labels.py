@@ -209,10 +209,15 @@ _CODE_IN_QUESTION_RE = re.compile(r"\bcodigos?\s+(?:de(?:l|\s+la)?\s+)?([a-z0-9]
 
 
 def question_calls_field_a_code(field_name: str, question: str) -> bool:
-    """"¿Qué código NUSD...?" declara que `nusd` es un código, no una cifra."""
+    """"¿Qué código NUSD...?" declara que `nusd` es un código, no una cifra.
+
+    La columna debe llamarse solo así: "código del proyecto" no convierte
+    `valor_proyecto` en un código.
+    """
 
     named = set(_CODE_IN_QUESTION_RE.findall(_normalize(question))) - STOPWORDS
-    return bool(named & _tokens(field_name))
+    columns = _tokens(field_name)
+    return bool(columns) and columns <= named
 
 
 _YEAR_TOKENS = frozenset({"ano", "anio", "year", "vigencia"})

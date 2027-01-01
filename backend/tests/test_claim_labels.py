@@ -23,6 +23,7 @@ from app.quality.claim_labels import (
     is_identifier_field_name,
     label_grounded_in_text,
     looks_like_internal_alias,
+    question_calls_field_a_code,
 )
 
 # --- humanize_field_name / derive_claim_label --------------------------------
@@ -456,3 +457,16 @@ def test_plural_in_the_question_requests_the_abbreviated_column() -> None:
     assert column_is_explicitly_requested("componentedesc", requested_tokens=tokens)
     assert column_is_explicitly_requested("regimenadministradoradesc", requested_tokens=tokens)
     assert not column_is_explicitly_requested("administradoradesc", requested_tokens=tokens)
+
+
+@pytest.mark.parametrize(
+    ("field", "question", "expected"),
+    [
+        ("nusd", "¿Qué código NUSD corresponde a la empresa 82?", True),
+        ("valor_proyecto", "¿Cuál es el código del proyecto y su valor?", False),
+        ("poblacion_municipio", "¿Cuál es el código de municipio de Chía?", False),
+        ("total_empleados_entidad", "¿Qué código de entidad tiene el SENA?", False),
+    ],
+)
+def test_only_the_field_named_as_code_is_a_code(field, question, expected) -> None:
+    assert question_calls_field_a_code(field, question) is expected
