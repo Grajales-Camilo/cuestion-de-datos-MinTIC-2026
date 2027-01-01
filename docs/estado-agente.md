@@ -4,7 +4,7 @@ Registro breve para quien continúe este trabajo, persona o agente de IA. No es
 normativo: requisitos y contratos están en `specs/`. Actualízalo cuando se
 fusione, mida o despliegue algo, y separa lo comprobado de lo supuesto.
 
-Última actualización: 31 de diciembre de 2026 (hora de Bogotá), al fusionar el PR 45.
+Última actualización: 31 de diciembre de 2026 (hora de Bogotá), al abrir el PR de causas generales.
 
 ## Dónde está cada cosa
 
@@ -12,7 +12,7 @@ fusione, mida o despliegue algo, y separa lo comprobado de lo supuesto.
 |---|---|
 | Rama de trabajo | `v2`, con los PR 38 a 45 fusionados |
 | Modelo | `gemini-3.5-flash-lite`, elegido por Juan Camilo por costo |
-| Staging | Render, rama `v2`, despliegue manual tras cada fusión. El del PR 45 está autorizado; antes corría `943a128` (PR 44). Confirmar el commit activo en Render |
+| Staging | Render, rama `v2`, despliegue manual tras cada fusión. Commit activo: `94b651c` (PR 45), con una consulta real correcta. Vuelta atrás: `943a128`. Es lo que ven los visitantes: www.cuestiondedatos.com enlaza a preview.cuestiondedatos.com |
 | Producción | Sin cambios. T-702 depende de T-701 y T-617 |
 | T-617 | Abierta |
 
@@ -64,8 +64,7 @@ Es la prueba independiente del PR 45. Cada pareja de corridas se hizo a la vez.
 - Otras cuatro preguntas cambian a favor y tres en contra sin que la regla sea
   la causa. La mejora es modesta y se concentra en preguntas con lugar o periodo.
 - 16 preguntas fallan siempre en ambas versiones: 006, 012, 014, 015, 018, 020,
-  021, 022, 024, 025, 032, 033, 035, 037, 039 y 040. Sus causas no se han
-  investigado; son el siguiente paso propuesto, sin autorizar.
+  021, 022, 024, 025, 032, 033, 035, 037, 039 y 040. Sus causas están abajo.
 - Corridas: `e404786f`, `e59ef368`, `c72dae6f` (antes); `4341f5f3`, `30840e8d`,
   `f32722b4` (después). Los reportes están en los worktrees `cdd-eval-v2-antes`
   y `cdd-eval-v2-despues` del equipo de Juan Camilo, sin commit.
@@ -82,17 +81,42 @@ Es la prueba independiente del PR 45. Cada pareja de corridas se hizo a la vez.
   se repara o se abstiene; los filtros se conservan al replanear
   (`backend/app/agent/question_constraints.py`).
 
+- **Causas generales (sin fusionar ni medir con Gemini):** ver la sección siguiente.
+
+## Por qué fallaban siempre 16 preguntas de reserva-v2
+
+Las referencias son correctas: se comprobaron en Socrata. Las causas son
+generales y el arreglo no menciona ninguna pregunta ni fuente.
+
+| Causa | Preguntas | Arreglo |
+|---|---|---|
+| La búsqueda cortaba a 25 resultados antes de mirar si se podían consultar; los 10 candidatos salían bloqueados | 014, 020, 021, 032, 035 | Las tres fuentes consultables más afines a cada consulta entran siempre. Si una solo entró por ese cupo, se comprueba que trate del tema |
+| Contaba filas en vez de leer una cantidad, o al revés | 015, 018, 039 | Reconoce cifras guardadas como texto, descarta códigos y toma solo lo que nombra la pregunta |
+| El filtro parcial abarcaba otra entidad o ninguna | 012, 022, 025 | Confirma el valor en la fuente; prefiere la palabra completa y tolera una errata en nombres largos. 022 no queda resuelta: la fuente usa siglas |
+| Leía un dato pedido y no lo escribía | 006, 040 | Lo agrega si es del mismo registro |
+| Control de datos personales | 024, 033, 037 | Ninguno: lo decide Juan Camilo |
+
+También avisa cuando la pregunta nombra un año que la fuente no permite
+confirmar, y repone las tildes que Socrata cambia por `_`.
+
+Como `reserva-v2` ya sirvió para este diagnóstico, medir este cambio exige
+preguntas nuevas.
+
 ## Problemas conocidos
 
-- Cuenta filas cuando la pregunta pide sumar, y a veces omite en el texto un
-  dato que sí leyó.
+- `build_query_variants` y `_explicit_intent_boost` conservan atajos heredados
+  para «sexo», «planta», «volumen» y «limpieza». Convendría retirarlos después
+  de medir, porque el cupo de la búsqueda los hace menos necesarios.
 - La regla del PR 45 hizo abandonar la fuente correcta en una de tres corridas
   de `reserva-036`.
 - Los casos 011, 018 y 036 de golden tienen referencias discutibles. Cambiarlas
   es decisión de Juan Camilo.
 - En la base local solo 43 de 8.399 fuentes son consultables, y 40 son las de
-  golden. El resto está bloqueado, casi siempre porque falta clasificar datos
-  personales. Estas notas no estiman el acierto en preguntas libres.
+  golden. Hay 7.265 bloqueadas por columnas sin clasificar, 1.076 que parecen
+  tener datos personales y 14 solo para diagnóstico. Estas notas no estiman el
+  acierto en preguntas libres.
+- La clasificación se guarda en cada base: cambiar `pii_patterns.yaml` no surte
+  efecto hasta ejecutar `scripts/recompute_pii_eligibility.py` en esa base.
 - Socrata tarda más de 70 s con `LIKE` en las fuentes más grandes.
 
 ## Reglas para continuar

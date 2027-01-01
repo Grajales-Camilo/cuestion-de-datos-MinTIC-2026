@@ -28,7 +28,6 @@ from app.db.models import (
 from app.db.models import TextualFact as TextualFactRecord
 from app.quality.claim_labels import (
     derive_claim_label,
-    is_identifier_field_name,
     looks_like_internal_alias,
 )
 from app.quality.claims import (
@@ -661,7 +660,7 @@ def _reverify_textual_synthesis_fact(
         try:
             alias_to_field = extract_column_field_names(evidence.soql_query)
             public_columns = tuple(alias_to_field[column] for column in fact.columns)
-            if len(public_columns) == 1 and is_identifier_field_name(public_columns[0]):
+            if len(public_columns) == 1:
                 textual_label, textual_label_status = derive_claim_label(public_columns)
             else:
                 textual_label = None

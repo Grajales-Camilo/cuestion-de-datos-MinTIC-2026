@@ -52,6 +52,7 @@ from app.agent.deterministic_runtime import (
     SynthesisIntegrityError,
     pending_exploration_filter,
     run_deterministic_agent,
+    topical_candidate_index,
 )
 from app.agent.durability import get_run, touch_run_heartbeat, write_terminal_event_once
 from app.agent.graph import (
@@ -71,6 +72,7 @@ from app.agent.persistence import (
     record_step_and_event,
     update_step_tool_result,
 )
+from app.agent.question_constraints import unconfirmed_years
 from app.agent.toy_graph import NODES, build_toy_graph
 from app.config import Settings
 from app.db.engine import create_app_async_engine
@@ -91,6 +93,7 @@ from app.quality.grounded_facts import QuantitativeFactKind
 from app.quality.grounded_synthesis import (
     GroundedSynthesisValidationError,
     build_grounded_synthesis_fallback,
+    complete_grounded_synthesis_plan,
     render_grounded_synthesis,
     validate_grounded_synthesis_plan,
 )
@@ -647,7 +650,9 @@ async def execute_deterministic_agent_run_async(
                 requested_tokens=intent_relevance_tokens(
                     result.intent.topic, result.intent.administrative_terms
                 ),
-                accepted_candidate_index=_accepted_candidate_index(result.trace),
+                accepted_candidate_index=topical_candidate_index(
+                    result.retrieval, _accepted_candidate_index(result.trace)
+                ),
             )
         has_internal_textual_result = textual_facts_present or textual_rejections_present
         if result.status in {"completed", "ready_for_synthesis"} or has_internal_textual_result:
@@ -694,6 +699,13 @@ async def execute_deterministic_agent_run_async(
                     validate_grounded_synthesis_plan(
                         synthesis_plan,
                         allowed_grounded_facts,
+                    )
+                    synthesis_plan = complete_grounded_synthesis_plan(
+                        synthesis_plan,
+                        allowed_grounded_facts,
+                        requested_tokens=intent_relevance_tokens(
+                            result.intent.topic, result.intent.administrative_terms
+                        ),
                     )
                 except (
                     GroundedSynthesisValidationError,
@@ -799,6 +811,12 @@ async def execute_deterministic_agent_run_async(
                 evidence=persisted.evidence,
                 best_match_name=best_match_name,
                 rejection_reason=rejection_reason,
+                unconfirmed_years=unconfirmed_years(
+                    run.question,
+                    dataset_name=str(persisted.evidence.get("dataset_name") or ""),
+                    soql=persisted.evidence.get("soql_query"),
+                    rows=persisted.evidence.get("rows"),
+                ),
             )
             if source_warning is not None:
                 presentation_warnings.append(source_warning)

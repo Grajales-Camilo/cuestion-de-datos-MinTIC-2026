@@ -12,7 +12,12 @@ from uuid import UUID
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from app.quality.claim_labels import LabelStatus, claim_is_relevant_to_narrative
+from app.quality.claim_labels import (
+    LabelStatus,
+    claim_is_relevant_to_narrative,
+    column_is_explicitly_requested,
+    intent_relevance_tokens,
+)
 from app.quality.grounded_facts import (
     GroundedSynthesisClosing,
     GroundedSynthesisConnector,
@@ -244,6 +249,62 @@ def build_grounded_synthesis_fallback(
     plan = GroundedSynthesisPlan(segments=segments, closing=closing)
     validate_grounded_synthesis_plan(plan, allowed)
     return plan
+
+
+_MAX_SEGMENTS = 8
+
+
+def complete_grounded_synthesis_plan(
+    plan: GroundedSynthesisPlan,
+    allowed: AllowedGroundedFacts,
+    *,
+    requested_tokens: frozenset[str],
+) -> GroundedSynthesisPlan:
+    """Agrega los datos que la pregunta nombra y el modelo leyó pero no citó.
+
+    Solo completa registros ya citados (o el único que hay) y columnas pedidas
+    por su nombre de las que el plan no dice nada. Un valor que ya está en la
+    pregunta es el filtro, no la respuesta.
+    """
+
+    facts = allowed.by_identity()
+    cited = [facts[(ref.fact_kind, ref.id)] for item in plan.segments for ref in item.fact_refs]
+    told = {fact.label for fact in cited}
+    rows = {(fact.evidence_id, index) for fact in cited for index in fact.source_row_indexes}
+    all_rows = {
+        (fact.evidence_id, index) for fact in allowed.facts for index in fact.source_row_indexes
+    }
+    missing = [
+        fact
+        for fact in allowed.facts
+        if fact.label_status == "verified"
+        and fact.label
+        and fact.label not in told
+        and fact.display_value
+        and column_is_explicitly_requested(fact.label, requested_tokens=requested_tokens)
+        and not intent_relevance_tokens(fact.display_value, ()) <= requested_tokens
+        and (
+            len(all_rows) == 1
+            or rows.issuperset((fact.evidence_id, index) for index in fact.source_row_indexes)
+        )
+    ]
+    missing = missing[: max(0, _MAX_SEGMENTS - len(plan.segments))]
+    if not missing:
+        return plan
+    added = tuple(
+        GroundedSynthesisSegment.model_validate(
+            {
+                "segment_id": f"completa-{fact.id}",
+                "connector": GroundedSynthesisConnector.ADEMAS,
+                "template": GroundedSynthesisTemplate.FACT_STATEMENT,
+                "fact_refs": [{"fact_kind": fact.fact_kind, "id": fact.id}],
+            }
+        )
+        for fact in missing
+    )
+    completed = GroundedSynthesisPlan(segments=(*plan.segments, *added), closing=plan.closing)
+    validate_grounded_synthesis_plan(completed, allowed)
+    return completed
 
 
 def _atomic_clause(fact: AllowedQuantitativeFact | AllowedTextualFact) -> str:
