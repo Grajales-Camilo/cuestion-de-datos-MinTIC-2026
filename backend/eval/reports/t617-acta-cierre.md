@@ -103,7 +103,10 @@ así que la mejora no se atribuye solo al código.
 
 Con preguntas nuevas (`reserva-v3`, tres corridas por versión), el PR 46 pasa de
 89 a 94 aciertos de 120, una diferencia no concluyente. Las respuestas equivocadas
-sin aviso bajan de 7 a 1. Una de las seis corridas, `6f1d631d`, no generó reporte
+sin aviso bajan de 7 a 1. En cambio, los rechazos correctos bajan de 9 a 7 de 15:
+una de las dos pérdidas fue un error `INTERNAL`, ya corregido, y la otra un tiempo
+agotado de Socrata. Dos preguntas que debían rechazarse casi nunca se rechazan, ni
+antes ni después del PR 46. Este dato se añadió después de la aprobación. Una de las seis corridas, `6f1d631d`, no generó reporte
 porque el evaluador se cayó; sus 44 casos están solo en la base local. Esa comparación se hizo antes de los dos últimos arreglos
 del PR 46 y no es condición de la puerta.
 
