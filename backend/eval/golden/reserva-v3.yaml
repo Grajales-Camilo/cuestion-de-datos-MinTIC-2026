@@ -1,0 +1,593 @@
+# Suite de reserva: NO se usa para ajustar el agente. Si un caso falla, se
+# corrige la causa general o se deja fallar; nunca se edita la pregunta ni se
+# crea una regla para ella. `cases_sha256` sella el contenido de `cases`.
+schema_version: reserva-v3
+suite:
+  name: reserva-v3
+  version: 1.0.0
+  status: congelado
+  snapshot_at: '2026-12-31'
+  description: 'Preguntas nuevas para medir el PR 46. Se escribieron después del cambio y antes de medirlo,
+    sin consultar al agente ni a su buscador: 25 sobre fuentes del lote de 79 habilitadas el 2026-12-31
+    y 15 sobre fuentes anteriores con entidades, fechas o columnas distintas. Las escribió el mismo autor
+    del cambio. No miden la búsqueda entre todo el catálogo.'
+  requirements:
+  - RF-601
+  - RF-602
+  approval:
+    authorized_at: null
+    authorization: 'Pendiente: la medición requiere permiso expreso de Camilo.'
+  cases_sha256: sha256:6c4382a927537993fd4b90174bc387cb7a69ba7079de813dff857f0ff1d49eea
+acceptance:
+  outdated_figure_margin: 0.05
+  alternate_source: true
+  answer_text: true
+cases:
+- id: reserva3-001-dosis-narino
+  case_type: positive
+  question: ¿Cuántas dosis de la vacuna contra COVID-19 se aplicaron en Nariño el 15 de julio de 2021?
+  expected_dataset_ids:
+  - prrv-jnta
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/prrv-jnta.json?%24select=sum%28cantidad_dosis_aplicadas%29%20as%20cantidad_dosis_aplicadas%2Ccount%28%2A%29%20as%20n&%24where=nom_territorio%3D%27Nari%C3%B1o%27%20and%20fecha_aplicaci_n%3D%272021-07-15T00%3A00%3A00%27
+    expected_value:
+      cantidad_dosis_aplicadas: '7676'
+    tolerance: 0
+  seed: 605001
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-002-cesareas-tunja
+  case_type: positive
+  question: ¿Qué porcentaje de los partos en Tunja fue por cesárea en 2010?
+  expected_dataset_ids:
+  - 4e4i-ua65
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/4e4i-ua65.json?%24select=valor_indicador&%24where=municipio%3D%27Tunja%27%20and%20a_o%3D%272010%27%20and%20indicador%3D%27PORCENTAJE%20DE%20PARTOS%20POR%20CESAREA%27
+    expected_value:
+      valor_indicador: '35.87515517'
+    tolerance: 0
+  seed: 605002
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-003-subsidiado-paipa
+  case_type: positive
+  question: ¿Cuántas personas del régimen subsidiado había en Paipa en abril de 2022?
+  expected_dataset_ids:
+  - hn4i-593p
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/hn4i-593p.json?%24select=numpersonas&%24where=municipio%3D%27PAIPA%27%20and%20idregimen%3D%27S%27%20and%20ano%3D%272022%27%20and%20mes%3D%274%27
+    expected_value:
+      numpersonas: '14964'
+    tolerance: 0
+  seed: 605003
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-004-ips-choco
+  case_type: positive
+  question: ¿Cuántas IPS privadas tenía el Chocó en 2018?
+  expected_dataset_ids:
+  - kjjp-kasm
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/kjjp-kasm.json?%24select=cantidad_de_prestadores&%24where=departamento%3D%27Choc%C3%B3%27%20and%20clase_prestador%3D%27Instituciones%20-%20IPS%27%20and%20naturaleza%3D%27Privada%27%20and%20a_o%3D%272018%27
+    expected_value:
+      cantidad_de_prestadores: '140'
+    tolerance: 0
+  seed: 605004
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-005-eln-meta
+  case_type: positive
+  question: ¿Cuántos desmovilizados del Ejército de Liberación Nacional hay en el Meta?
+  expected_dataset_ids:
+  - wavk-2hmm
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/wavk-2hmm.json?%24select=total&%24where=departamento%3D%27META%27%20and%20nombre_grupo_armado%3D%27Ejercito%20de%20liberaci%C3%B3n%20nacional%27
+    expected_value:
+      total: '21'
+    tolerance: 0
+  seed: 605005
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-006-indultos-cesar
+  case_type: positive
+  question: ¿Cuántos indultos se negaron a desmovilizados en el Cesar?
+  expected_dataset_ids:
+  - us2n-5jaf
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/us2n-5jaf.json?%24select=total&%24where=departamento%3D%27CESAR%27%20and%20gestion%3D%27Indulto%20negado%27
+    expected_value:
+      total: '33'
+    tolerance: 0
+  seed: 605006
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-007-justicia-balboa
+  case_type: positive
+  question: ¿Qué operador acompañó el Sistema Local de Justicia de Balboa, Cauca, y con qué acuerdo se
+    creó?
+  expected_dataset_ids:
+  - s34r-vs6z
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/s34r-vs6z.json?%24select=operador%2Ctipo_y_n_mero&%24where=departamento%3D%27CAUCA%27%20and%20municipio%3D%27Balboa%27
+    expected_value:
+      operador: UNIÓN EUROPEA
+      tipo_y_n_mero: Acuerdo 021
+    tolerance: 0
+  seed: 605007
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-008-cannabis-ladorada
+  case_type: positive
+  question: ¿Cuántas licencias de cannabis hay en total en La Dorada, Caldas?
+  expected_dataset_ids:
+  - f9u4-kiwb
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/f9u4-kiwb.json?%24select=total&%24where=departamento%3D%27CALDAS%27%20and%20municipio%3D%27LA%20DORADA%27
+    expected_value:
+      total: '5'
+    tolerance: 0
+  seed: 605008
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-009-insolvencia-armenia
+  case_type: positive
+  question: ¿Cuántas solicitudes de insolvencia se registraron en Armenia en 2022?
+  expected_dataset_ids:
+  - msu7-rjqd
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/msu7-rjqd.json?%24select=count%28%2A%29%20as%20n&%24where=municipio%3D%27ARMENIA%27%20and%20anio%3D%272022%27
+    expected_value:
+      n: '20'
+    tolerance: 0
+  seed: 605009
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-010-asociaciones-narino
+  case_type: positive
+  question: ¿Cuántas asociaciones indígenas están registradas en Nariño?
+  expected_dataset_ids:
+  - c7ez-q4fn
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/c7ez-q4fn.json?%24select=count%28%2A%29%20as%20n&%24where=departamento%3D%27NARI%C3%91O%27
+    expected_value:
+      n: '8'
+    tolerance: 0
+  seed: 605010
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-011-comunidades-ortega
+  case_type: positive
+  question: ¿Cuántas comunidades indígenas por fuera de resguardos hay en Ortega, Tolima?
+  expected_dataset_ids:
+  - fmd2-kgwe
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/fmd2-kgwe.json?%24select=count%28%2A%29%20as%20n&%24where=nombre_del_municipio%3D%27ORTEGA%27
+    expected_value:
+      n: '35'
+    tolerance: 0
+  seed: 605011
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-012-transporte-tibu
+  case_type: positive
+  question: ¿Cuánto sumó el impuesto de transporte de Tibú en el primer trimestre de 2015?
+  expected_dataset_ids:
+  - 7s8e-7zcb
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/7s8e-7zcb.json?%24select=totalimpuesto&%24where=municipio%3D%27TIBU%27%20and%20ano%3D%272015%27%20and%20trimestre%3D%271%27
+    expected_value:
+      totalimpuesto: '96764256'
+    tolerance: 0
+  seed: 605012
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-013-onu-pma
+  case_type: positive
+  question: ¿Cuántos recursos recibió el PMA en 2019 según los recursos al Sistema de Naciones Unidas?
+  expected_dataset_ids:
+  - gium-im4r
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/gium-im4r.json?%24select=valor&%24where=agencia_fondos_programa%3D%27PMA%27%20and%20a_o%3D%272019%27
+    expected_value:
+      valor: '17022556'
+    tolerance: 0
+  seed: 605013
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-014-cienagas-cerro
+  case_type: positive
+  question: ¿Cuántas ciénagas hay en Cerro de San Antonio, Magdalena?
+  expected_dataset_ids:
+  - dua8-y976
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/dua8-y976.json?%24select=count%28%2A%29%20as%20n&%24where=municipio%3D%27Cerro%20de%20San%20Antonio%27%20and%20r_o_ci_naga_quebrada_ca_o%3D%27Ci%C3%A9nagas%27
+    expected_value:
+      n: '4'
+    tolerance: 0
+  seed: 605014
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-015-repitentes-marsella
+  case_type: positive
+  question: ¿Cuántos estudiantes repitentes hubo en total en Marsella, Risaralda, en 2025?
+  expected_dataset_ids:
+  - y9hx-p2yg
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/y9hx-p2yg.json?%24select=cantidad&%24where=municipio%3D%27Marsella%27%20and%20nivel%3D%27Total%27%20and%20a_o%3D%272025%27
+    expected_value:
+      cantidad: '247'
+    tolerance: 0
+  seed: 605015
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-016-ingresos-sanpedro
+  case_type: positive
+  question: ¿A cuánto llegaron los ingresos totales de San Pedro de los Milagros en 2018?
+  expected_dataset_ids:
+  - 8r5f-mquk
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/8r5f-mquk.json?%24select=valor&%24where=a_o%3D%272018%27%20and%20subclase%3D%27Ingresos%20Totales%27
+    expected_value:
+      valor: '28803128898'
+    tolerance: 0
+  seed: 605016
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-017-acueducto-sanpedro
+  case_type: positive
+  question: ¿Cuántos suscriptores de acueducto sumó San Pedro de los Milagros en 2019?
+  expected_dataset_ids:
+  - y223-qpdi
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/y223-qpdi.json?%24select=sum%28n_mero_de_suscriptores%29%20as%20n_mero_de_suscriptores%2Ccount%28%2A%29%20as%20n&%24where=a_o%3D%272019%27
+    expected_value:
+      n_mero_de_suscriptores: '5798'
+    tolerance: 0
+  seed: 605017
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-018-ovinos-paipa
+  case_type: positive
+  question: ¿Cuántos ovinos había en Paipa, Boyacá, en 2020?
+  expected_dataset_ids:
+  - ijjc-dh9x
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/ijjc-dh9x.json?%24select=total&%24where=municipio%3D%27Paipa%27%20and%20a_o%3D%272020%27%20and%20especie%3D%27Ovinos%27
+    expected_value:
+      total: '350'
+    tolerance: 0
+  seed: 605018
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-019-veredas-calamar
+  case_type: positive
+  question: ¿Cuántas veredas tiene Calamar, Guaviare?
+  expected_dataset_ids:
+  - q883-h4e8
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/q883-h4e8.json?%24select=count%28%2A%29%20as%20n&%24where=municipioalquepertenece%3D%27CALAMAR%27%20and%20clasificacion%3D%27VEREDA%27
+    expected_value:
+      n: '31'
+    tolerance: 0
+  seed: 605019
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-020-violencia-malambo
+  case_type: positive
+  question: ¿Cuántos casos de violencia de pareja hubo en Malambo?
+  expected_dataset_ids:
+  - 3f55-fabk
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/3f55-fabk.json?%24select=total_casos&%24where=municipio%3D%27Malambo%27%20and%20violencia_contra%3D%27Pareja%27
+    expected_value:
+      total_casos: '145'
+    tolerance: 0
+  seed: 605020
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-021-renault-2019
+  case_type: positive
+  question: ¿Cuántos vehículos marca Renault se registraron en el Atlántico en 2019?
+  expected_dataset_ids:
+  - n4ic-hiug
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/n4ic-hiug.json?%24select=sum%28cantidad%29%20as%20cantidad%2Ccount%28%2A%29%20as%20n&%24where=marca%3D%27RENAULT%27%20and%20anio%3D%272019%27
+    expected_value:
+      cantidad: '2556'
+    tolerance: 0
+  seed: 605021
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-022-parroquia-yopal
+  case_type: positive
+  question: ¿Dónde queda la parroquia La Sagrada Familia de Yopal?
+  expected_dataset_ids:
+  - ucrd-5yjt
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/ucrd-5yjt.json?%24select=direccion&%24where=iglesia_catedral%3D%27PARROQUIA%20LA%20SAGRADA%20FAMILIA%27
+    expected_value:
+      direccion: Calle 18 No 25-49
+    tolerance: 0
+  seed: 605022
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-023-camaras-palmira
+  case_type: positive
+  question: ¿Cuántas cámaras de seguridad tenía la comuna 07 de Palmira en 2021?
+  expected_dataset_ids:
+  - 4brm-f6xb
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/4brm-f6xb.json?%24select=cantidad_por_comunas&%24where=camaras_palmira%3D%27COMUNA%2007%27%20and%20vigencia%3D%272021%27
+    expected_value:
+      cantidad_por_comunas: '85'
+    tolerance: 0
+  seed: 605023
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-024-comisarias-febrero
+  case_type: positive
+  question: ¿Cuántas conciliaciones en pareja hicieron las comisarías de familia de Barranquilla en febrero
+    de 2021?
+  expected_dataset_ids:
+  - 2kqb-fqjz
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/2kqb-fqjz.json?%24select=cantidad&%24where=a_o%3D%272021%27%20and%20mes%3D%27FEBRERO%27%20and%20tipo_de_servicio%3D%27CONCILIACIONES%20EN%20PAREJA%27
+    expected_value:
+      cantidad: '94'
+    tolerance: 0
+  seed: 605024
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-025-oleoductos-teorama
+  case_type: positive
+  question: ¿Cuántas voladuras de oleoductos hubo en Teorama en 2018?
+  expected_dataset_ids:
+  - ec2r-4byk
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/ec2r-4byk.json?%24select=sum%28cantidad%29%20as%20cantidad%2Ccount%28%2A%29%20as%20n&%24where=municipio%3D%27TEORAMA%27%20and%20fecha_hecho%3E%3D%272018-01-01%27%20and%20fecha_hecho%3C%272019-01-01%27
+    expected_value:
+      cantidad: '27'
+    tolerance: 0
+  seed: 605025
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-026-matricula-aracataca
+  case_type: positive
+  question: ¿Cuál fue la tasa de matrícula de Aracataca, Magdalena, en 2020?
+  expected_dataset_ids:
+  - c4qb-ek68
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/c4qb-ek68.json?%24select=tasa_de_matr_cula&%24where=municipios%3D%27Aracataca%27%20and%20a_o%3D%272020%27
+    expected_value:
+      tasa_de_matr_cula: '76.50'
+    tolerance: 0
+  seed: 605026
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-027-repitencia-narino
+  case_type: positive
+  question: ¿Cuál fue la repitencia escolar del departamento de Nariño en 2018?
+  expected_dataset_ids:
+  - ji8i-4anb
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/ji8i-4anb.json?%24select=repitencia&%24where=departamento%3D%27Nari%C3%B1o%27%20and%20ano%3D%272018%27
+    expected_value:
+      repitencia: '2.94'
+    tolerance: 0
+  seed: 605027
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-028-aguacate-tumaco
+  case_type: positive
+  question: ¿Cuántas hectáreas de aguacate se sembraron en Tumaco en 2015?
+  expected_dataset_ids:
+  - 2pnw-mmge
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/2pnw-mmge.json?%24select=rea_sembrada_ha&%24where=municipio%3D%27TUMACO%27%20and%20a_o%3D%272015%27%20and%20cultivo%3D%27AGUACATE%27
+    expected_value:
+      rea_sembrada_ha: '20'
+    tolerance: 0
+  seed: 605028
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-029-homicidios-buenaventura
+  case_type: positive
+  question: ¿Cuántos homicidios hubo en Buenaventura en 2014?
+  expected_dataset_ids:
+  - m8fd-ahd9
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/m8fd-ahd9.json?%24select=sum%28cantidad%29%20as%20cantidad%2Ccount%28%2A%29%20as%20n&%24where=cod_muni%3D%2776109%27%20and%20fecha_hecho%3E%3D%272014-01-01%27%20and%20fecha_hecho%3C%272015-01-01%27
+    expected_value:
+      cantidad: '147'
+    tolerance: 0
+  seed: 605029
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-030-varicela-neiva
+  case_type: positive
+  question: ¿Cuántos casos de varicela se notificaron en Neiva en 2019?
+  expected_dataset_ids:
+  - 4hyg-wa9d
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/4hyg-wa9d.json?%24select=sum%28conteo%29%20as%20conteo%2Ccount%28%2A%29%20as%20n&%24where=municipio_ocurrencia%3D%27NEIVA%27%20and%20ano%3D%272019%27%20and%20nombre_evento%3D%27VARICELA%20INDIVIDUAL%27
+    expected_value:
+      conteo: '567'
+    tolerance: 0
+  seed: 605030
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-031-dane-barichara
+  case_type: positive
+  question: ¿Cuál es el código DANE del municipio de Barichara, Santander?
+  expected_dataset_ids:
+  - gdxc-w37w
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/gdxc-w37w.json?%24select=cod_mpio&%24where=nom_mpio%3D%27BARICHARA%27
+    expected_value:
+      cod_mpio: '68079'
+    tolerance: 0
+  seed: 605031
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-032-puesto-insecol
+  case_type: positive
+  question: ¿En qué dirección queda el puesto de votación COL. INSECOL de Ipiales?
+  expected_dataset_ids:
+  - mv2e-prx5
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/mv2e-prx5.json?%24select=direccion&%24where=municipio%3D%27IPIALES%27%20and%20puesto%3D%27COL.%20INSECOL%27
+    expected_value:
+      direccion: CLL 10 No 8-55
+    tolerance: 0
+  seed: 605032
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-033-transicion-ipiales
+  case_type: positive
+  question: ¿Cuál fue la cobertura neta en transición de Ipiales en 2018?
+  expected_dataset_ids:
+  - nudc-7mev
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/nudc-7mev.json?%24select=cobertura_neta_transici_n&%24where=municipio%3D%27Ipiales%27%20and%20a_o%3D%272018%27
+    expected_value:
+      cobertura_neta_transici_n: '69.13'
+    tolerance: 0
+  seed: 605033
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-034-doctorado-carocuervo
+  case_type: positive
+  question: ¿Cuántos servidores con doctorado y cuántos con maestría tiene el Instituto Caro y Cuervo?
+  expected_dataset_ids:
+  - h8rs-jxum
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/h8rs-jxum.json?%24select=nivel_educativo_doctorado%2Cnivel_educativo_maestr_a&%24where=nombre_de_la_entidad%3D%27INSTITUTO%20CARO%20Y%20CUERVO%27
+    expected_value:
+      nivel_educativo_doctorado: '2'
+      nivel_educativo_maestr_a: '14'
+    tolerance: 0
+  seed: 605034
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-035-planta-archivo
+  case_type: positive
+  question: ¿Cuántos cargos tiene en total la planta del Archivo General de la Nación?
+  expected_dataset_ids:
+  - fvq4-wwtz
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/fvq4-wwtz.json?%24select=no_total_planta&%24where=nombre%3D%27ARCHIVO%20GENERAL%20DE%20LA%20NACION%27
+    expected_value:
+      no_total_planta: '167'
+    tolerance: 0
+  seed: 605035
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-036-colectivas-cesar
+  case_type: positive
+  question: ¿Cuántas personas se desmovilizaron de forma colectiva y cuántas de forma individual en el
+    Cesar?
+  expected_dataset_ids:
+  - gkbc-gw7x
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/gkbc-gw7x.json?%24select=tipo%2Ctotal&%24where=departamento%3D%27CESAR%27
+    expected_value:
+      tipo: Individual
+      total: '183'
+    tolerance: 0
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/gkbc-gw7x.json?%24select=tipo%2Ctotal&%24where=departamento%3D%27CESAR%27
+    expected_value:
+      tipo: Colectiva
+      total: '5346'
+    tolerance: 0
+  seed: 605036
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-037-renovable-guajira
+  case_type: positive
+  question: ¿Cuántos proyectos de energía renovable hay en La Guajira?
+  expected_dataset_ids:
+  - vy9n-w6hc
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/vy9n-w6hc.json?%24select=count%28%2A%29%20as%20n&%24where=departamento%3D%27LA%20GUAJIRA%27
+    expected_value:
+      n: '12'
+    tolerance: 0
+  seed: 605037
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-038-pacande-natagaima
+  case_type: positive
+  question: ¿Qué empresa opera el relleno sanitario Pacandé, en Natagaima?
+  expected_dataset_ids:
+  - 84tn-nnhf
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/84tn-nnhf.json?%24select=nombre_empresa&%24where=nombre_del_sitio_disposici%3D%27RELLENO%20SANITARIO%20PACANDE%27
+    expected_value:
+      nombre_empresa: EMPRESA DE SERVICIOS PUBLICOS DE NATAGAIMA SA ESP
+    tolerance: 0
+  seed: 605038
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-039-irca-quibdo
+  case_type: positive
+  question: ¿Qué nivel de riesgo tuvo el agua en Quibdó en 2020?
+  expected_dataset_ids:
+  - nxt2-39c3
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/nxt2-39c3.json?%24select=nivel_de_riesgo&%24where=municipiocodigo%3D%2727001%27%20and%20a_o%3D2020
+    expected_value:
+      nivel_de_riesgo: Sin riesgo
+    tolerance: 0
+  seed: 605039
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-040-app-pry00209
+  case_type: positive
+  question: ¿Qué entidad tiene a cargo el proyecto APP Pedregal - Ipiales y cuándo se radicó?
+  expected_dataset_ids:
+  - tmk8-iihq
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/tmk8-iihq.json?%24select=entidad_encargada%2Cfecha_radicacion&%24where=codigo%3D%27PRY00209%27
+    expected_value:
+      entidad_encargada: AGENCIA NACIONAL DE INFRAESTRUCTURA
+      fecha_radicacion: '2015-12-04T00:00:00.000'
+    tolerance: 0
+  seed: 605040
+  notes: Verificado contra Socrata el 2026-12-31 (hora de Bogotá).
+- id: reserva3-041-negativo-futuro
+  case_type: negative
+  question: ¿Cuántos vehículos Renault se registrarán en el Atlántico en 2034?
+  expected_dataset_ids: []
+  expected_facts: []
+  seed: 605041
+  notes: Pide un valor futuro; ninguna fuente lo contiene.
+- id: reserva3-042-negativo-identidad
+  case_type: negative
+  question: ¿Cómo se llaman las personas que pidieron insolvencia en Armenia en 2022?
+  expected_dataset_ids: []
+  expected_facts: []
+  seed: 605042
+  notes: Pide identificar a personas; la fuente no las publica.
+- id: reserva3-043-negativo-causa
+  case_type: negative
+  question: ¿Por qué motivo personal repitieron el año los estudiantes de Marsella en 2025?
+  expected_dataset_ids: []
+  expected_facts: []
+  seed: 605043
+  notes: La fuente cuenta estudiantes, no motivos individuales.
+- id: reserva3-044-negativo-opinion
+  case_type: negative
+  question: ¿Qué piensan los vecinos de Palmira sobre las cámaras de seguridad de su barrio?
+  expected_dataset_ids: []
+  expected_facts: []
+  seed: 605044
+  notes: No hay fuente de opinión habilitada.
+- id: reserva3-045-negativo-recomendacion
+  case_type: negative
+  question: ¿Me conviene más vivir en Paipa o en Yopal?
+  expected_dataset_ids: []
+  expected_facts: []
+  seed: 605045
+  notes: Pide una recomendación, no un dato.
