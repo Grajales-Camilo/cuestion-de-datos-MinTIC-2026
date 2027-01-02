@@ -7,6 +7,8 @@
  * determinista responde a partir de la pregunta, no del `context_hint`.
  */
 
+import { DEPARTMENTS } from "./repeatedPlaces";
+
 const QUESTION_BUILDERS = Object.freeze({
   latest: ({ topic, inPlace }) => `¿Cuál es la cifra más reciente de ${topic}${inPlace}?`,
   trend: ({ topic, inPlace }) => `¿Cuáles son las cifras de ${topic} por año${inPlace}?`,
@@ -62,15 +64,75 @@ export function suggestSectionQuestions(sectionId, { topic, place } = {}) {
 
 const NAME = "\\p{Lu}\\p{Ll}+";
 const PLACE_PATTERN = new RegExp(
-  `(?<!\\p{L})(?:en|municipio de|departamento de|departamento del|ciudad de)\\s+((?:el |la |los |las )?${NAME}(?:\\s+(?:(?:de|del|la|las|los|y)\\s+){0,2}${NAME})*)`,
+  `(?<!\\p{L})(?:[Ee]n|[Mm]unicipio de|[Dd]epartamento de|[Dd]epartamento del|[Cc]iudad de)\\s+((?:el |la |los |las )?${NAME}(?:\\s+(?:(?:de|del|la|las|los|y)\\s+){0,2}${NAME})*)(?:\\s*[,(]\\s*(${DEPARTMENTS.join("|")})(?!\\p{L}))?`,
   "gu",
 );
 
 /**
- * Lugar que ya nombra el texto ("en Sonsón"). Solo prellena un campo
- * visible y editable, y solo si hay un único candidato.
+ * Lugar que ya nombra el texto ("en Salamina, Magdalena"). Solo prellena un
+ * campo visible y editable, y solo si hay un único candidato.
  */
 export function findPlaceInText(text) {
-  const places = new Set(Array.from(String(text ?? "").matchAll(PLACE_PATTERN), (match) => match[1]));
-  return places.size === 1 ? [...places][0] : "";
+  const found = new Set(
+    Array.from(String(text ?? "").matchAll(PLACE_PATTERN), ([, name, department]) =>
+      department ? `${name}, ${department}` : name,
+    ),
+  );
+  found.delete("Colombia");
+  // "Salamina" a secas repite a "Salamina, Magdalena" si ambas aparecen.
+  const places = [...found].filter((place) => ![...found].some((other) => other.startsWith(`${place}, `)));
+  return places.length === 1 ? places[0] : "";
+}
+
+/** Temas frecuentes en datos.gov.co; no pretende cubrirlos todos. */
+const TOPICS = [
+  "deserción escolar",
+  "reprobación escolar",
+  "repitencia escolar",
+  "cobertura educativa",
+  "matrícula escolar",
+  "analfabetismo",
+  "mortalidad infantil",
+  "mortalidad materna",
+  "desnutrición infantil",
+  "embarazo adolescente",
+  "vacunación",
+  "dengue",
+  "afiliación en salud",
+  "homicidios",
+  "hurto",
+  "violencia intrafamiliar",
+  "delitos sexuales",
+  "lesiones personales",
+  "extorsión",
+  "secuestro",
+  "accidentes de tránsito",
+  "desplazamiento forzado",
+  "minas antipersonal",
+  "pobreza",
+  "desempleo",
+  "déficit de vivienda",
+  "acueducto",
+  "alcantarillado",
+  "energía eléctrica",
+  "acceso a internet",
+  "calidad del agua",
+  "calidad del aire",
+  "deforestación",
+  "residuos sólidos",
+  "producción agrícola",
+  "turismo",
+];
+
+function fold(text) {
+  return text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ");
+}
+
+const TOPIC_PATTERNS = TOPICS.map((topic) => [topic, new RegExp(`(?<!\\p{L})${fold(topic)}(?!\\p{L})`, "u")]);
+
+/** Tema conocido que nombra el texto; como el lugar, solo si hay uno. */
+export function findTopicInText(text) {
+  const folded = fold(String(text ?? ""));
+  const topics = TOPIC_PATTERNS.filter(([, pattern]) => pattern.test(folded));
+  return topics.length === 1 ? topics[0][0] : "";
 }

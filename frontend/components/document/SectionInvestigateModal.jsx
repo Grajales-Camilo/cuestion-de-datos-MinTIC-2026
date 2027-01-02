@@ -3,7 +3,13 @@ import { Modal } from "../ui/Modal";
 import { Button } from "../ui/Button";
 import { MAX_QUESTION_LENGTH, MIN_QUESTION_LENGTH, validateQuestion } from "../../lib/agent/questionValidation";
 import { SECTION_CONTEXT_HINT_MAX_LENGTH } from "../../lib/document/sectionContextHint";
-import { findPlaceInText, suggestSectionQuestions, SUBJECT_MAX_LENGTH } from "../../lib/document/sectionQuestions";
+import { placeAlternatives } from "../../lib/document/repeatedPlaces";
+import {
+  findPlaceInText,
+  findTopicInText,
+  suggestSectionQuestions,
+  SUBJECT_MAX_LENGTH,
+} from "../../lib/document/sectionQuestions";
 
 const LABEL_CLASS = "mb-cdt-1 block text-cdt-sm font-cdt-bold text-cdt-slate-900";
 const FIELD_CLASS =
@@ -33,8 +39,9 @@ export function SectionInvestigateModal({
 }) {
   const questionId = useId();
   const topicRef = useRef(null);
+  const placeRef = useRef(null);
   const questionRef = useRef(null);
-  const [topic, setTopic] = useState(initialSubject?.topic ?? "");
+  const [topic, setTopic] = useState(() => initialSubject?.topic || findTopicInText(contextHint.value));
   const [place, setPlace] = useState(() => initialSubject?.place || findPlaceInText(contextHint.value));
   const [question, setQuestion] = useState("");
   const [touched, setTouched] = useState(false);
@@ -42,11 +49,21 @@ export function SectionInvestigateModal({
   const { trimmed, tooShort, isValid } = validateQuestion(question);
 
   const { ready, questions } = suggestSectionQuestions(sectionId, { topic, place });
+  const alternatives = placeAlternatives(place);
   const hasContext = contextHint.value.length > 0;
 
   function handlePickSuggestion(suggestion) {
     setQuestion(suggestion);
     questionRef.current?.focus();
+  }
+
+  function handlePickPlace(alternative) {
+    // La pregunta ya elegida nombra el lugar ambiguo: se actualiza con él,
+    // salvo que la persona la haya editado.
+    const picked = questions.indexOf(question);
+    if (picked >= 0) setQuestion(suggestSectionQuestions(sectionId, { topic, place: alternative }).questions[picked]);
+    setPlace(alternative);
+    placeRef.current?.focus();
   }
 
   function handleSubmit(event) {
@@ -86,6 +103,7 @@ export function SectionInvestigateModal({
               Lugar <span className="font-cdt-normal text-cdt-slate-600">(opcional)</span>
             </label>
             <input
+              ref={placeRef}
               id={`${questionId}-place`}
               type="text"
               value={place}
@@ -96,6 +114,29 @@ export function SectionInvestigateModal({
             />
           </div>
         </div>
+
+        {/* Siempre montado: un lector de pantalla anuncia el aviso al aparecer. */}
+        <div role="status" className={alternatives.length > 0 ? undefined : "sr-only"}>
+          {alternatives.length > 0 ? (
+            <p id={`${questionId}-alternatives`} className="text-cdt-sm text-cdt-slate-900">
+              Hay varios lugares con ese nombre. Elige cuál para que la cifra no sea de otro.
+            </p>
+          ) : null}
+        </div>
+        {alternatives.length > 0 ? (
+          <div role="group" aria-labelledby={`${questionId}-alternatives`} className="flex flex-wrap gap-cdt-2">
+            {alternatives.map((alternative) => (
+              <button
+                key={alternative}
+                type="button"
+                onClick={() => handlePickPlace(alternative)}
+                className="min-h-cdt-tap border border-cdt-blue-100 bg-cdt-white px-cdt-3 py-cdt-2 text-left text-cdt-sm text-cdt-blue-700 hover:bg-cdt-blue-50"
+              >
+                {alternative.startsWith("el departamento") ? alternative.replace("el d", "D") : alternative}
+              </button>
+            ))}
+          </div>
+        ) : null}
 
         <div role="group" aria-labelledby={`${questionId}-suggestions`}>
           <p id={`${questionId}-suggestions`} className={LABEL_CLASS}>

@@ -23,13 +23,20 @@ from app.agent.plan_validator import (
     ValidatedTextualColumn,
     ValidatedTextualRequest,
 )
-from app.agent.query_plan import ColumnDataType, PiiRiskLevel, QueryOperation, SortTargetKind
+from app.agent.query_plan import (
+    ColumnDataType,
+    PiiRiskLevel,
+    QueryOperation,
+    SortDirection,
+    SortTargetKind,
+)
 from app.agent.soql_renderer import RenderedQuery, render_soql
 from app.quality.claim_labels import (
     COUNT_FIELD_SENTINEL,
     column_is_explicitly_requested,
     intent_relevance_tokens,
     is_identifier_field_name,
+    is_year_field_name,
     question_calls_field_a_code,
 )
 from app.quality.claim_presentation import (
@@ -208,6 +215,60 @@ def _average_rounding(value: object) -> int | None:
     return average_rounding(number) if number.is_finite() else None
 
 
+def _latest_year_index(plan: ValidatedQueryPlan, rows: tuple[dict, ...]) -> int | None:
+    """Dimensión anual que ordena una consulta de "el registro más reciente"."""
+
+    if (
+        plan.operation is not QueryOperation.LOOKUP
+        or plan.limit != 1
+        or len(rows) != 1
+        or not plan.filters
+        or not plan.order_by
+    ):
+        return None
+    first = plan.order_by[0]
+    if (
+        first.target_kind is not SortTargetKind.DIMENSION
+        or first.direction is not SortDirection.DESC
+        or not is_year_field_name(plan.dimensions[first.target_index].field_name)
+    ):
+        return None
+    return first.target_index
+
+
+async def _sole_latest_year_field(
+    plan: ValidatedQueryPlan, rows: tuple[dict, ...], executor: QueryExecutor
+) -> str | None:
+    """Columna anual si el registro más reciente es el único de su año.
+
+    Con `limit 1` no se sabe si otro registro comparte el año (otro sector, un
+    municipio homónimo); la frase lo callaría. Se pide una fila más, solo para
+    decidir si hay frase: no cambia la evidencia, y si falla no hay frase.
+    """
+
+    index = _latest_year_index(plan, rows)
+    if index is None:
+        return None
+    probe = render_soql(plan.model_copy(update={"limit": 2}))
+    try:
+        output = await executor(
+            {
+                "dataset_id": probe.dataset_id,
+                "soql": probe.canonical_soql,
+                "purpose": probe.purpose,
+            }
+        )
+    except Exception:
+        return None
+    found = tuple(output.get("rows", ()))
+    alias = probe.dimension_aliases[index]
+    if output.get("ok") is not True or not found or found[0] != rows[0]:
+        return None
+    if len(found) > 1 and str(found[1].get(alias)) == str(found[0].get(alias)):
+        return None
+    return plan.dimensions[index].field_name
+
+
 def _presentation(
     plan: ValidatedQueryPlan,
     rendered: RenderedQuery,
@@ -215,6 +276,7 @@ def _presentation(
     alias: str,
     column_field_names: dict[str, str],
     column_texts: Mapping[str, tuple[str | None, str | None]],
+    latest_year_field: str | None,
 ) -> ClaimPresentation | None:
     field_name: str | None = column_field_names[alias]
     operation = next(
@@ -230,13 +292,13 @@ def _presentation(
         operation=operation,
         field_name=None if field_name == COUNT_FIELD_SENTINEL else field_name,
         row_dimensions=(
-            {}
-            if plan.operation is QueryOperation.LOOKUP
-            else {
+            {
                 dimension.field_name: row.get(dimension_alias)
                 for dimension, dimension_alias in zip(
                     plan.dimensions, rendered.dimension_aliases, strict=True
                 )
+                if plan.operation is not QueryOperation.LOOKUP
+                or dimension.field_name == latest_year_field
             }
         ),
         column_texts=column_texts,
@@ -248,6 +310,7 @@ def _claim_specs(
     rendered: RenderedQuery,
     rows: tuple[dict, ...],
     column_texts: Mapping[str, tuple[str | None, str | None]],
+    latest_year_field: str | None = None,
 ) -> tuple[ClaimSpec, ...]:
     specs: list[ClaimSpec] = []
     aliases = (
@@ -281,8 +344,10 @@ def _claim_specs(
     }
     # Con varios registros, los filtros no bastan para saber cuál describe la
     # frase; sin filtros, no describe ninguno en particular.
-    describable = plan.operation is not QueryOperation.LOOKUP or (
-        len(row_indexes) == 1 and len(rows) < plan.limit and bool(plan.filters)
+    describable = (
+        plan.operation is not QueryOperation.LOOKUP
+        or latest_year_field is not None
+        or (len(row_indexes) == 1 and len(rows) < plan.limit and bool(plan.filters))
     )
     for row_index in row_indexes:
         row = rows[row_index]
@@ -298,7 +363,15 @@ def _claim_specs(
                     rounding=_average_rounding(row[alias]) if alias in averages else None,
                     column_field_names=column_field_names,
                     presentation=(
-                        _presentation(plan, rendered, row, alias, column_field_names, column_texts)
+                        _presentation(
+                            plan,
+                            rendered,
+                            row,
+                            alias,
+                            column_field_names,
+                            column_texts,
+                            latest_year_field,
+                        )
                         if describable
                         else None
                     ),
@@ -912,6 +985,7 @@ async def execute_validated_plan(
             "UNFILTERED_LOOKUP_TRUNCATED: la consulta no filtra y supera el límite de filas",
             tool_output=output,
         )
+    latest_year_field = await _sole_latest_year_field(plan, rows, executor)
     claims = build_claims(
         EvidenceContext(
             dataset_id=rendered.dataset_id,
@@ -921,7 +995,7 @@ async def execute_validated_plan(
         # Si se pidió cuántos elementos distintos hay, los registros de cada uno
         # son el medio para contarlos y no otra respuesta posible.
         _distinct_count_specs(plan, rendered, rows)
-        or _claim_specs(plan, rendered, rows, metadata.column_texts),
+        or _claim_specs(plan, rendered, rows, metadata.column_texts, latest_year_field),
     )
     textual_facts: tuple[PreparedTextualFact, ...] = ()
     textual_rejections: tuple[TextualRejection, ...] = ()

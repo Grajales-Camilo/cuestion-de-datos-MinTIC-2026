@@ -11,8 +11,16 @@ from app.agent.plan_validator import (
     ValidatedMetric,
     ValidatedQueryPlan,
     ValidatedScalar,
+    ValidatedSort,
 )
-from app.agent.query_plan import ColumnDataType, FilterOperator, QueryOperation, ScalarType
+from app.agent.query_plan import (
+    ColumnDataType,
+    FilterOperator,
+    QueryOperation,
+    ScalarType,
+    SortDirection,
+    SortTargetKind,
+)
 
 # Descripción publicada por el MEN para `desercion` en `ji8i-4anb`.
 DESCRIPTION = "Tasa de deserción intra - anual del sector oficial"
@@ -213,3 +221,72 @@ async def test_lookup_of_a_year_and_a_rate_describes_only_the_rate() -> None:
 async def test_only_a_plain_place_name_reads_as_a_place(name, value, expected) -> None:
     (claim,) = await _claims(_filter(name, FilterOperator.EQ, value), rows=AVERAGE)
     assert claim.presentation.lead == f"El promedio de «{DESCRIPTION}» {expected} fue de "
+
+
+async def _latest_claims(probe, *, direction: SortDirection = SortDirection.DESC):
+    first = {"dim_1": "2024", "dim_2": "2.17"}
+    plan = ValidatedQueryPlan(
+        source_plan_hash="h",
+        dataset_id="aaaa-0001",
+        operation=QueryOperation.LOOKUP,
+        dimensions=(
+            ValidatedDimension(field_name="ano", data_type=ColumnDataType.NUMBER),
+            ValidatedDimension(field_name="desercion", data_type=ColumnDataType.NUMBER),
+        ),
+        metrics=(),
+        filters=(_filter("municipio", FilterOperator.EQ, "Salamina"),),
+        order_by=(
+            ValidatedSort(
+                target_kind=SortTargetKind.DIMENSION, target_index=0, direction=direction
+            ),
+        ),
+        limit=1,
+        include_group_count=False,
+        purpose="lookup: deserción",
+    )
+    queries: list[str] = []
+
+    async def executor(payload: dict) -> dict:
+        queries.append(payload["soql"])
+        if payload["soql"].endswith("limit 2"):
+            if isinstance(probe, Exception):
+                raise probe
+            return {"ok": True, "rows": [first, *probe]}
+        return {"ok": True, "canonical_soql": payload["soql"], "rows": [first]}
+
+    result = await execute_validated_plan(
+        plan,
+        executor=executor,
+        metadata=ExecutionMetadata(
+            dataset_name="Educación",
+            publisher="Entidad",
+            dataset_pii_risk_level="low",
+            dataset_eligibility_status="eligible",
+            column_texts={"desercion": (None, "Tasa de deserción")},
+        ),
+    )
+    assert result.evidence_draft.canonical_soql.endswith("limit 1")
+    assert result.evidence_draft.row_count == 1
+    return {claim.display_value: claim.presentation for claim in result.claims.claims}, queries
+
+
+@pytest.mark.parametrize("probe", [[], [{"dim_1": "2023", "dim_2": "3.1"}]])
+async def test_sole_latest_record_names_its_year(probe: list[dict]) -> None:
+    claims, _queries = await _latest_claims(probe)
+    (sentence,) = [item for item in claims.values() if item is not None]
+    assert sentence.lead == "En 2024, el valor de «Tasa de deserción» en Salamina fue de "
+
+
+@pytest.mark.parametrize(
+    "probe", [[{"dim_1": "2024", "dim_2": "5.3"}], RuntimeError("sin respuesta")]
+)
+async def test_latest_record_without_proven_uniqueness_has_no_sentence(probe) -> None:
+    claims, _queries = await _latest_claims(probe)
+    assert len(claims) == 2
+    assert set(claims.values()) == {None}
+
+
+async def test_oldest_record_is_not_probed() -> None:
+    claims, queries = await _latest_claims([], direction=SortDirection.ASC)
+    assert set(claims.values()) == {None}
+    assert len(queries) == 1
