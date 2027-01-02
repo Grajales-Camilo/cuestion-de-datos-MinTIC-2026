@@ -4,7 +4,7 @@
 
 [![CI](https://github.com/Grajales-Camilo/cuestion-de-datos-MinTIC-2026/actions/workflows/ci.yml/badge.svg?branch=v2)](https://github.com/Grajales-Camilo/cuestion-de-datos-MinTIC-2026/actions/workflows/ci.yml)
 [![Sitio](https://img.shields.io/badge/Explorar-cuestiondedatos.com-002451)](https://www.cuestiondedatos.com/)
-[![Aplicación](https://img.shields.io/badge/Abrir_aplicación-preview.cuestiondedatos.com-0F766E)](https://preview.cuestiondedatos.com/app)
+[![Aplicación](https://img.shields.io/badge/Abrir_aplicación-app.cuestiondedatos.com-0F766E)](https://app.cuestiondedatos.com/app)
 [![Datos](https://img.shields.io/badge/Fuente-datos.gov.co-F4B41A)](https://www.datos.gov.co/)
 
 Cuestión de Datos transforma una pregunta en lenguaje natural en una investigación auditable sobre datos abiertos del Estado colombiano. No es un chatbot que responde desde la memoria del modelo: es un copiloto de política pública que busca fuentes, construye consultas de solo lectura, evalúa la calidad de los resultados y vincula cada cifra con la evidencia que la produjo.
@@ -29,7 +29,7 @@ La innovación no consiste en añadir un chat a un portal. La ruptura está en c
 
 ## Prueba la experiencia publicada
 
-1. Entra a [cuestiondedatos.com](https://www.cuestiondedatos.com/) y selecciona **Ir a la app**, o abre directamente el [lienzo de políticas](https://preview.cuestiondedatos.com/app).
+1. Entra a [cuestiondedatos.com](https://www.cuestiondedatos.com/) y selecciona **Ir a la app**, o abre directamente el [lienzo de políticas](https://app.cuestiondedatos.com/app).
 2. Elige una plantilla: **Libre**, **MGA** o **Plan de desarrollo**, y crea el documento.
 3. Escribe una pregunta o redacta una sección y solicita evidencia relacionada con ese contenido.
 4. Sigue la investigación paso a paso. Antes de aceptar una cifra, revisa la fuente, la consulta, el resultado y las advertencias de calidad.
@@ -37,7 +37,7 @@ La innovación no consiste en añadir un chat a un portal. La ruptura está en c
 
 No se requiere una cuenta. El documento se conserva en el navegador y cada investigación persistida se protege con un token de alcance mínimo. Antes de la primera consulta, la interfaz informa qué contenido se guarda, durante cuánto tiempo y cómo borrarlo.
 
-> El sitio principal presenta la propuesta y su arquitectura. La aplicación enlazada actualmente es un entorno público de demostración en staging; no equivale por sí solo a una certificación de producción.
+> El sitio principal presenta la propuesta y su arquitectura. La aplicación está abierta al público desde el 1 de enero de 2027; su observación con tráfico real (T-703) sigue pendiente.
 
 ## Datos abiertos con propósito
 
@@ -234,7 +234,7 @@ El workflow [`.github/workflows/ci.yml`](.github/workflows/ci.yml) valida backen
 - Los documentos permanecen en el navegador; la importación y exportación DOCX se ejecutan localmente.
 - Cada corrida persistida usa un token de acceso propio enviado por `Authorization: Bearer`.
 - Las corridas pueden borrarse de forma irreversible desde la aplicación.
-- La interfaz v2 y el staging público están operativos; la promoción y certificación de producción siguen sujetas a las puertas abiertas documentadas en [`tasks.md`](specs/001-cuestion-de-datos-v2/tasks.md).
+- La aplicación está en producción; las verificaciones que siguen abiertas están en [`tasks.md`](specs/001-cuestion-de-datos-v2/tasks.md).
 
 ## Licencia
 
