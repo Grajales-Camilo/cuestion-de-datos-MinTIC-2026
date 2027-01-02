@@ -31,7 +31,7 @@ const ELIGIBILITY_REASON_LABELS = {
   pii_unknown: "No fue posible determinar el riesgo de datos personales de esta columna.",
   pii_high: "Esta columna contiene datos personales de alto riesgo.",
   pii_medium_requires_aggregation:
-    "Esta columna requiere una consulta agregada por el riesgo de datos personales que contiene.",
+    "Algunas columnas de la fuente podrían incluir datos personales y solo se consultan de forma agregada.",
   pii_aggregation_insufficient:
     "La consulta no agregó suficientes registros para proteger los datos personales involucrados.",
 };

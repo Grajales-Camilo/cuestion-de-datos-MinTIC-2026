@@ -27,6 +27,7 @@ from app.agent.observed_filters import (
 )
 from app.agent.plan_completion import (
     complete_filter_types,
+    normalize_lookup_output_columns,
     normalize_temporal_year_filters,
     publishes_requested_measure,
     resolve_planned_operation,
@@ -314,3 +315,36 @@ def test_filing_numbers_are_not_a_quantity() -> None:
     assert not is_measure_column(filing)
     amounts = filing.model_copy(update={"sample_values": ("2019000903", "870500")})
     assert is_measure_column(amounts)
+
+
+# --- Una cifra general y sus partes -----------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("question", "shown"),
+    [
+        ("¿Cuál es la cifra más reciente de ausentismo en Sucre?", {"ausentismo"}),
+        ("¿Cuál fue el ausentismo nocturno en Sucre?", {"ausentismo_nocturno"}),
+        ("¿Cuál fue el ausentismo por jornada en Sucre?", None),
+        ("¿Cuáles fueron las tasas de ausentismo en Sucre?", None),
+    ],
+)
+@pytest.mark.parametrize("proposed", [(1,), (1, 2, 3, 4)])
+def test_parts_of_a_figure_are_shown_only_if_asked(
+    question: str, shown: set[str] | None, proposed: tuple[int, ...]
+) -> None:
+    names = ("ausentismo", "ausentismo_diurno", "ausentismo_nocturno", "ausentismo_total")
+    columns = (_column("municipio", "text"), *(_column(n, index=i) for i, n in enumerate(names, 1)))
+    plan = normalize_lookup_output_columns(
+        EnumeratedPlanSelection(
+            dataset_index=0, operation="lookup", dimension_column_indexes=proposed
+        ),
+        question=QuestionReading(question),
+        context=EnumeratedPlanningContext(candidates=(_dataset("Archivo", columns=columns),)),
+    )
+    found = {columns[index].field_name for index in plan.dimension_column_indexes}
+    if shown is None:
+        assert found >= set(names)
+    else:
+        assert shown <= found
+        assert "ausentismo_diurno" not in found or "ausentismo_nocturno" in shown

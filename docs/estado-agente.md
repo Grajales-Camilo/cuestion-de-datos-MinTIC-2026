@@ -225,6 +225,10 @@ Es la prueba independiente del PR 46. Ya sirvió para diagnosticar.
   la pregunta: antes mostraba las diez primeras en orden alfabético. Una fuente con
   una columna que se llama como lo pedido pasa adelante y, si el modelo no elige
   ninguna y se pide una cantidad, se revisa.
+- **Una cifra general y sus partes (sin medir):** si la pregunta nombra por completo
+  la columna general (`deserción`), no se agregan sus desgloses (`deserción_media`),
+  salvo que los pida. En la frase para el documento, una columna con descripción
+  larga se nombra con la primera frase de esa descripción.
 
 ## Por qué fallaban siempre 16 preguntas de reserva-v2
 

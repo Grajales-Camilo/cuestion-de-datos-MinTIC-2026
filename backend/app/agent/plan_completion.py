@@ -56,7 +56,7 @@ from app.agent.query_plan import (
 )
 from app.agent.question_constraints import omitted_constraints, restore_dropped_filters
 from app.agent.question_reading import QuestionReading
-from app.agent.spanish_text import SPANISH_MONTHS, normalized_phrase, semantic_tokens
+from app.agent.spanish_text import SPANISH_MONTHS, normalized_phrase, semantic_tokens, words_of
 from app.tools.soql_parser import MAX_LIMIT
 
 
@@ -910,6 +910,42 @@ def normalize_source_observation_cutoff_filters(
     )
 
 
+def _unasked_breakdowns(question: QuestionReading, columns: tuple[ColumnOption, ...]) -> set[int]:
+    """Desgloses de una cifra general cuando la pregunta solo pide la general.
+
+    "La deserción" es la columna `deserción`; `deserción_primaria` y
+    `deserción_media` son partes que nadie pidió. Exige que la pregunta nombre
+    entera la columna general y nada de lo que distingue a cada parte.
+    """
+
+    if question.wants_parts:
+        return set()
+
+    def asked(word: str) -> bool:
+        return bool(semantic_tokens(word) & question.output_tokens)
+
+    words = {
+        column.index: words_of(column.display_name.replace("_", " "))
+        for column in columns
+        if is_measure_column(column)
+    }
+    parts: set[int] = set()
+    for general in words.values():
+        if general and all(map(asked, general)):
+            parts |= {
+                index
+                for index, names in words.items()
+                if general < names
+                and not any(map(asked, names - general))
+                # Un total o una tasa no es una parte: es otra forma de medir.
+                and not semantic_tokens(" ".join(names - general)) & _OTHER_MEASURE_TOKENS
+            }
+    return parts
+
+
+_OTHER_MEASURE_TOKENS = GENERIC_QUANTITY_TOKENS | {"tasa", "porcentaje", "promedio", "valor"}
+
+
 def normalize_lookup_output_columns(
     selection: EnumeratedPlanSelection,
     *,
@@ -918,8 +954,8 @@ def normalize_lookup_output_columns(
 ) -> EnumeratedPlanSelection:
     """Completa LOOKUP con lo que nombra la pregunta y su contexto.
 
-    Las columnas que eligió el modelo se conservan siempre; las que agrega
-    esta regla solo ocupan el espacio que quede.
+    Las columnas que eligió el modelo se conservan, salvo un desglose que nadie
+    pidió; las que agrega esta regla solo ocupan el espacio que quede.
     """
 
     if selection.operation is not QueryOperation.LOOKUP or not context.candidates:
@@ -963,6 +999,18 @@ def normalize_lookup_output_columns(
     relevant = tuple(sorted(relevant_indexes, key=lambda index: (-relevance[index], index)))
     identifiers = tuple(column.index for column in columns if is_context_column(column))
     proposed = selection.dimension_column_indexes
+    unasked = _unasked_breakdowns(
+        question,
+        tuple(columns[i] for i in dict.fromkeys((*relevant, *proposed)) if i < len(columns)),
+    )
+    # Una columna que filtra u ordena el resultado sigue siendo necesaria.
+    unasked -= set(filter_indexes) | {
+        proposed[item.target_index]
+        for item in selection.order_by
+        if item.target_kind is SortTargetKind.DIMENSION and item.target_index < len(proposed)
+    }
+    relevant = tuple(index for index in relevant if index not in unasked)
+    proposed = tuple(index for index in proposed if index not in unasked)
     # Al enumerar valores, una fecha o un municipio que nadie pidió vuelve
     # distinta cada fila y oculta la lista.
     if question.lists_values and not selection.order_by:

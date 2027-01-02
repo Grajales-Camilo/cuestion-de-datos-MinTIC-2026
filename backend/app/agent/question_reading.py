@@ -180,6 +180,12 @@ class QuestionReading:
         )
 
     @cached_property
+    def wants_parts(self) -> bool:
+        """Pide varias cifras: "por nivel", "cada grado", "las tasas de..."."""
+
+        return self.asks_breakdown or _SEVERAL_FIGURES_RE.search(self.phrase) is not None
+
+    @cached_property
     def asks_whole_record(self) -> bool:
         """Pide "características" o "información" sin nombrar un indicador.
 
@@ -372,6 +378,10 @@ _DISTINCT_WORD = r"(?:distint[oa]s|diferentes(?!\s+(?:a|al|de|del)\b))"
 _DISTINCT_COUNT_RE = re.compile(
     rf"\bcuant[oa]s\s+([a-z]{{4,}})\b[^.?!]*\b{_DISTINCT_WORD}\b"
     rf"|\bcuant[oa]s\s+{_DISTINCT_WORD}\s+([a-z]{{4,}})\b"
+)
+_SEVERAL_FIGURES_RE = re.compile(
+    r"\b(?:por|cada|cuales|tod[oa]s|ambos|ambas|distint[oa]s|diferentes"
+    r"|niveles|tipos|clases|tasas|cifras|porcentajes|indicadores)\b"
 )
 _SOURCE_CUTOFF_RE = re.compile(
     r"\b(?:fuente|datos|dataset|portal)\b"
