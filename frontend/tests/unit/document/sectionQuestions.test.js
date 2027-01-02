@@ -5,7 +5,8 @@ import {
   PLAN_DE_DESARROLLO_TEMPLATE_ID,
 } from "../../../lib/document/documentModel";
 import { validateQuestion } from "../../../lib/agent/questionValidation";
-import { findPlaceInText, suggestSectionQuestions } from "../../../lib/document/sectionQuestions";
+import { placeAlternatives } from "../../../lib/document/repeatedPlaces";
+import { findPlaceInText, findTopicInText, suggestSectionQuestions } from "../../../lib/document/sectionQuestions";
 
 describe("suggestSectionQuestions — ESC-01", () => {
   it("nombra el tema y el lugar dentro de la pregunta", () => {
@@ -46,10 +47,37 @@ describe("findPlaceInText", () => {
     ["Los homicidios en el Valle del Cauca bajaron.", "el Valle del Cauca"],
     ["En 2022, en San Andrés y Providencia hubo lluvias.", "San Andrés y Providencia"],
     ["El municipio de Salamina tiene tres colegios.", "Salamina"],
+    ["En Salamina, Magdalena, la deserción escolar preocupa.", "Salamina, Magdalena"],
+    ["En Salamina (Caldas) hay tres colegios; en Salamina faltan más.", "Salamina, Caldas"],
+    ["En Colombia baja, pero en Sonsón sube.", "Sonsón"],
   ])("%s", (text, place) => expect(findPlaceInText(text)).toBe(place));
 
   it.each(["", "La cobertura en el municipio bajó.", "Aumentó en Caldas y bajó en Antioquia y en Sonsón."])(
     "sin un único lugar no propone nada: «%s»",
     (text) => expect(findPlaceInText(text)).toBe(""),
+  );
+});
+
+describe("findTopicInText", () => {
+  it.each([
+    ["En Salamina, Magdalena, la deserción escolar preocupa.", "deserción escolar"],
+    ["La DESERCION ESCOLAR crece.", "deserción escolar"],
+    ["Suben los homicidios y el hurto.", ""],
+    ["La situación es difícil.", ""],
+  ])("%s", (text, topic) => expect(findTopicInText(text)).toBe(topic));
+});
+
+describe("placeAlternatives", () => {
+  it("nombra el departamento cuando el municipio se repite", () => {
+    expect(placeAlternatives(" salamina ")).toEqual(["Salamina, Caldas", "Salamina, Magdalena"]);
+  });
+
+  it("distingue el departamento de sus homónimos", () => {
+    expect(placeAlternatives("Risaralda")).toEqual(["el departamento de Risaralda", "Risaralda, Caldas"]);
+  });
+
+  it.each(["", "Sonsón", "Bogotá", "Salamina, Caldas", "el departamento de Caldas"])(
+    "no pregunta por «%s»",
+    (place) => expect(placeAlternatives(place)).toEqual([]),
   );
 });
