@@ -6,7 +6,7 @@ import {
   Quote,
   ChevronRight,
 } from "lucide-react";
-import { Button, Card, CardBody } from "../components/ui";
+import { BrandMark, Button, Card, CardBody } from "../components/ui";
 import { taglineFont } from "../lib/design/taglineFont";
 
 const CONFIANZA_CHAIN = ["Dataset", "Entidad", "Consulta", "Validación", "Cifra"];
@@ -22,7 +22,7 @@ const PASOS = [
     icon: FileCheck2,
     titulo: "El agente investiga el catálogo",
     texto:
-      "Un agente de varios pasos busca en el catálogo completo de datos.gov.co y ejecuta la consulta necesaria, nunca sobre una lista fija de datasets.",
+      "Un agente de varios pasos busca en el catálogo de datos.gov.co y consulta solo fuentes oficiales que ya pasaron una revisión de privacidad. Si no encuentra evidencia, te lo dice.",
   },
   {
     icon: ShieldCheck,
@@ -57,12 +57,15 @@ export default function Home() {
       </a>
 
       <header className="flex items-center justify-between border-b border-cdt-blue-100 bg-cdt-blue-50 px-cdt-4 py-cdt-3 sm:px-cdt-8">
-        <h1 className="text-cdt-lg font-cdt-bold text-cdt-blue-900">
-          Cuestión de Datos{" "}
-          <span className={`${taglineFont.className} text-cdt-xl text-cdt-blue-700 opacity-70`}>
-            - #AI for good
-          </span>
-        </h1>
+        <div className="flex min-w-0 items-center gap-cdt-3">
+          <BrandMark />
+          <h1 className="text-cdt-lg font-cdt-bold text-cdt-blue-900">
+            Cuestión de Datos{" "}
+            <span className={`${taglineFont.className} text-cdt-xl text-cdt-blue-700 opacity-70`}>
+              - #AI for good
+            </span>
+          </h1>
+        </div>
         <Button as="a" href="/app" variant="primary">
           Abrir el lienzo
         </Button>

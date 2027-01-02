@@ -131,6 +131,9 @@ class DatasetOption(_ClosedModel):
     dataset_id: str = Field(pattern=r"^[a-z0-9]{4}-[a-z0-9]{4}$")
     title: str = Field(min_length=1, max_length=1000)
     publisher: str = Field(min_length=1, max_length=1000)
+    #: Dice de quién son los datos cuando ninguna columna lo repite. No se
+    #: envía al modelo.
+    description: str | None = Field(default=None, exclude=True, repr=False)
     columns: tuple[ColumnOption, ...] = Field(min_length=1, max_length=MAX_COLUMNS_PER_CANDIDATE)
 
     @model_validator(mode="after")

@@ -27,7 +27,7 @@ from app.agent.column_roles import (
 from app.agent.llm_contracts import EnumeratedPlanSelection, FilterChoice, IntentExtraction
 from app.agent.query_plan import ColumnOption, DatasetOption
 from app.agent.question_reading import QuestionReading
-from app.agent.spanish_text import SPANISH_MONTHS, words_of
+from app.agent.spanish_text import SPANISH_MONTHS, normalized_phrase, words_of
 
 #: Palabras que dicen qué clase de lugar o entidad es, no cuál.
 _GENERIC_WORDS = frozenset(
@@ -43,6 +43,26 @@ _MONTH_RE = re.compile(rf"\b(?:{'|'.join(SPANISH_MONTHS)})\b")
 
 def _name_words(value: str) -> frozenset[str]:
     return frozenset(word for word in words_of(value) - _GENERIC_WORDS if len(word) > 1)
+
+
+def _initials(value: str) -> str:
+    """"Universidad Pedagógica y Tecnológica de Colombia" se cita como "UPTC"."""
+
+    words = [word for word in re.findall(r"[a-z0-9]+", normalized_phrase(value)) if words_of(word)]
+    return "".join(word[0] for word in words) if len(words) >= 3 else ""
+
+
+def _source_is_about(name: str, dataset: DatasetOption) -> bool:
+    """¿Título o publicador nombran `name` con su sigla o con las palabras unidas?"""
+
+    written = words_of(f"{dataset.title} {dataset.publisher}")
+    initials = _initials(dataset.publisher)
+    if _initials(name) in written or (initials and initials == normalized_phrase(name)):
+        return True
+    # "nortedesantander" en el correo del publicador. Una sola palabra no basta:
+    # "Santander" también está dentro.
+    joined = re.sub(r"[^a-z0-9]", "", normalized_phrase(name))
+    return len(_name_words(name)) > 1 and any(joined in word for word in written)
 
 
 @dataclass(frozen=True)
@@ -122,12 +142,16 @@ def omitted_constraints(
 
     place = _requested_place(intent, question_words)
     has_place_column = any(map(is_place_column, columns))
-    if place and _omits_name(
-        _name_words(place),
-        filters,
-        question_words,
-        title,
-        only_naming_columns=has_place_column,
+    if (
+        place
+        and not _source_is_about(place, dataset)
+        and _omits_name(
+            _name_words(place),
+            filters,
+            question_words,
+            title,
+            only_naming_columns=has_place_column,
+        )
     ):
         missing.append(f"el lugar «{place}»")
 
@@ -137,7 +161,17 @@ def omitted_constraints(
     if entity != place and any(character.isupper() for character in written):
         about = title.union(*(column_words(column) for column in columns))
         words = _name_words(entity)
-        if words and not words & about and _omits_name(words, filters, question_words, about):
+        # Si ninguna columna distingue entidades, la descripción dice de cuál es.
+        described = not any(map(is_naming_column, columns)) and words <= words_of(
+            dataset.description or ""
+        )
+        if (
+            words
+            and not words & about
+            and not described
+            and not _source_is_about(entity, dataset)
+            and _omits_name(words, filters, question_words, about)
+        ):
             missing.append(f"la entidad «{entity}»")
 
     # "la fuente observada al 17 de junio" es el corte de la fuente, no un filtro.

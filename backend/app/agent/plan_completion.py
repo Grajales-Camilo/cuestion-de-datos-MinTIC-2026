@@ -19,6 +19,7 @@ from app.agent.column_roles import (
     GENERIC_ENTITY_TOKENS,
     GENERIC_QUANTITY_TOKENS,
     column_tokens,
+    dates_each,
     is_context_column,
     is_entity_column,
     is_generic_quantity_column,
@@ -125,6 +126,7 @@ def build_query_plan(
     """Convierte el plan completo, o explica con `ValueError` qué le falta."""
 
     _reject_total_for_a_breakdown(plan, question)
+    _reject_sum_of_another_thing(plan, question, context)
     validate_explored_filters(plan, explored)
     _reject_omitted_constraints(plan, question, intent, context)
     return materialize_query_plan(plan, intent=intent, context=context)
@@ -345,6 +347,49 @@ def _reject_total_for_a_breakdown(
         )
 
 
+def _rows_are_counted(question: QuestionReading, columns: tuple[ColumnOption, ...]) -> bool:
+    """¿Cada fila es una de las cosas que la pregunta cuenta?"""
+
+    return any(dates_each(column, question.counted_noun) for column in columns)
+
+
+def _reject_sum_of_another_thing(
+    selection: EnumeratedPlanSelection,
+    question: QuestionReading,
+    context: EnumeratedPlanningContext,
+) -> None:
+    """ "¿Cuántas suspensiones hubo?" no es la suma de los usuarios afectados.
+
+    Solo actúa si cada fila es una de las cosas contadas, porque una columna le
+    pone fecha, y la pregunta no nombra nada de la columna sumada.
+    """
+
+    if selection.operation is not QueryOperation.SUM or selection.dataset_index >= len(
+        context.candidates
+    ):
+        return
+    columns = context.candidates[selection.dataset_index].columns
+    summed = [
+        columns[item.column_index]
+        for item in selection.metrics
+        if item.column_index is not None and item.column_index < len(columns)
+    ]
+    if any(
+        is_generic_quantity_column(column)
+        or any(
+            _names_quantity(word, token)
+            for word in question.tokens
+            for token in column_tokens(column)
+        )
+        for column in summed
+    ) or not _rows_are_counted(question, columns):
+        return
+    raise ValueError(
+        "la pregunta cuenta registros y el plan suma otra cosa "
+        f"({', '.join(column.field_name for column in summed)}): usa count"
+    )
+
+
 def _reject_omitted_constraints(
     selection: EnumeratedPlanSelection,
     question: QuestionReading,
@@ -393,27 +438,27 @@ _COLUMN_SCALAR_TYPES = {
 def complete_filter_types(
     selection: EnumeratedPlanSelection, context: EnumeratedPlanningContext
 ) -> EnumeratedPlanSelection:
-    """Da a cada filtro sin tipo el de su columna, que la fuente ya declara."""
+    """Da a cada filtro el tipo de su columna si no lo trae o llama texto a una fecha."""
 
     if selection.dataset_index >= len(context.candidates):
         return selection
     columns = context.candidates[selection.dataset_index].columns
-    return selection.model_copy(
-        update={
-            "filters": tuple(
-                item.model_copy(
-                    update={
-                        "value_type": _COLUMN_SCALAR_TYPES.get(
-                            columns[item.column_index].data_type, ScalarType.TEXT
-                        )
-                    }
-                )
-                if item.value_type is None and item.values and item.column_index < len(columns)
-                else item
-                for item in selection.filters
-            )
-        }
-    )
+
+    def typed(item: FilterChoice) -> FilterChoice:
+        if not item.values or item.column_index >= len(columns):
+            return item
+        kind = _COLUMN_SCALAR_TYPES.get(columns[item.column_index].data_type, ScalarType.TEXT)
+        # Una fecha declarada como texto se exploraba como categoría y fallaba.
+        date_as_text = (
+            item.value_type is ScalarType.TEXT
+            and item.operator is not FilterOperator.CONTAINS
+            and kind in {ScalarType.DATE, ScalarType.DATETIME}
+        )
+        if item.value_type is not None and not date_as_text:
+            return item
+        return item.model_copy(update={"value_type": kind})
+
+    return selection.model_copy(update={"filters": tuple(map(typed, selection.filters))})
 
 
 def normalize_contains_value_type(selection: EnumeratedPlanSelection) -> EnumeratedPlanSelection:
@@ -477,6 +522,13 @@ def resolve_planned_operation(
         and selection.operation is QueryOperation.COUNT
         and question.asks_how_many
         and not publishes_requested_measure(question, context)
+    ):
+        operation = QueryOperation.COUNT
+    elif (
+        # Cada fila es una de las cosas contadas: no hay nada que sumar.
+        operation is QueryOperation.SUM
+        and selection.operation is QueryOperation.COUNT
+        and _rows_are_counted(question, context.candidates[selection.dataset_index].columns)
     ):
         operation = QueryOperation.COUNT
     elif (
@@ -1059,7 +1111,7 @@ def normalize_temporal_year_filters(
     selection: EnumeratedPlanSelection,
     context: EnumeratedPlanningContext,
 ) -> EnumeratedPlanSelection:
-    """Expande igualdad temporal `YYYY` a un rango anual ISO verificable."""
+    """Expande `= YYYY` o `contains YYYY` sobre una fecha a un rango anual verificable."""
 
     if selection.dataset_index >= len(context.candidates):
         return selection
@@ -1071,7 +1123,7 @@ def normalize_temporal_year_filters(
             continue
         column_type = columns[item.column_index].data_type
         is_year_eq = (
-            item.operator is FilterOperator.EQ
+            item.operator in {FilterOperator.EQ, FilterOperator.CONTAINS}
             and len(item.values) == 1
             and len(item.values[0]) == 4
             and item.values[0].isdigit()

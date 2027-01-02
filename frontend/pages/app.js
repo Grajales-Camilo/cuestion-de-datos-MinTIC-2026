@@ -18,6 +18,7 @@ import {
 import { ConsentDialog } from "../components/consent";
 import { HistoryList } from "../components/history";
 import { LiveRegion } from "../components/ui/LiveRegion";
+import { BrandMark } from "../components/ui/BrandMark";
 import { Button } from "../components/ui/Button";
 import {
   DocumentSections,
@@ -442,12 +443,15 @@ export default function AppPage() {
       </a>
 
       <header className="flex items-center justify-between gap-cdt-3 border-b border-cdt-blue-100 bg-cdt-blue-50 px-cdt-4 py-cdt-3">
-        <h1 className="text-cdt-lg font-cdt-bold text-cdt-blue-900">
-          Cuestión de Datos{" "}
-          <span className={`${taglineFont.className} text-cdt-xl text-cdt-blue-700 opacity-70`}>
-            - #AI for good
-          </span>
-        </h1>
+        <div className="flex min-w-0 items-center gap-cdt-3">
+          <BrandMark />
+          <h1 className="text-cdt-lg font-cdt-bold text-cdt-blue-900">
+            Cuestión de Datos{" "}
+            <span className={`${taglineFont.className} text-cdt-xl text-cdt-blue-700 opacity-70`}>
+              - #AI for good
+            </span>
+          </h1>
+        </div>
         {/* Control simétrico al botón de cierre de `CopilotPanel` (que en
             escritorio no renderiza nada cuando `open` es `false` — no hay
             ningún separador ni botón dentro del que agarrarse): sin esto,

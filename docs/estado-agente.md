@@ -4,13 +4,14 @@ Registro breve para quien continúe este trabajo, persona o agente de IA. No es
 normativo: requisitos y contratos están en `specs/`. Actualízalo cuando se
 fusione, mida o despliegue algo, y separa lo comprobado de lo supuesto.
 
-Última actualización: 1 de enero de 2027 (hora de Bogotá), al abrir el cambio de elección de fuentes, que aún no se ha medido.
+Última actualización: 1 de enero de 2027 (hora de Bogotá), después de medir la elección de fuentes (PR 58, sin fusionar) y corregir causas
+generales que esa medición mostró. Las correcciones aún no se han medido.
 
 ## Dónde está cada cosa
 
 | Qué | Estado |
 |---|---|
-| Rama de trabajo | `v2`, con los PR 38 a 51 fusionados |
+| Rama de trabajo | `v2`, con los PR 38 a 51, 55 y 61 fusionados. Lo que corrige el PR 61 no se ha medido con Gemini |
 | Modelo | `gemini-3.5-flash-lite`, elegido por Juan Camilo por costo |
 | Staging | Render, rama `v2`, despliegue manual tras cada fusión. Commit activo: `c283707` (PR 47) desde el 2027-01-01, sano en `/v2/health` y sin consulta real probada. Vuelta atrás: `94b651c` (PR 45), pero no directa: la base ya tiene la migración `20270101_0007` y el comando previo de esa versión falla («Can't locate revision»). Antes hay que ejecutar `alembic downgrade 20260717_0006` con el código de `c283707`. Es lo que ven los visitantes: www.cuestiondedatos.com enlaza a preview.cuestiondedatos.com |
 | Producción | Sin cambios. T-702 depende de T-701, que aún no empieza |
@@ -75,8 +76,32 @@ contara el promedio de las tres. Fabricaciones y cifras huérfanas: 0. Peor p95:
 - Cerca del 40 % de las llamadas eran repeticiones por formato. La mayoría se
   debía a dos detalles: `schema_version` mal escrito y `value_type` «string».
 - `golden-v3` solo pregunta por fuentes antiguas: no muestra si las nuevas
-  ayudan. Para eso está `reserva-v4`, sellada y sin medir: 30 preguntas sobre
-  fuentes nuevas, 15 sobre antiguas con otras parecidas y 15 sin respuesta.
+  ayudan. Para eso está `reserva-v4`: 30 preguntas sobre fuentes nuevas, 15 sobre
+  antiguas con otras parecidas y 15 sin respuesta.
+
+### Elección de fuentes (PR 58, con 1.531 fuentes)
+
+Antes es `ed16bb2` y después `d15c785`. No incluye los PR 55 y 61 ni las
+correcciones posteriores.
+
+| Suite | Antes | Después |
+|---|---|---|
+| reserva-v4, con respuesta (tres corridas) | 72/135 (24, 23, 25) | 81/135 (28, 25, 28) |
+| reserva-v4, sin respuesta | 32/45 | 42/45 |
+| reserva-v4, costo por pregunta | 0,0068 USD | 0,0024 USD |
+| golden-v3 | 32 y 31 de 40 (`dd2bc2bc`, `b99161ac`) | 28, 28 y 26 (`383f4d4b`, `a9c3052c`, `1e96aea8`) |
+| golden-v3, sin respuesta | 10/10 las dos | 10/10 las tres |
+
+- Ninguna diferencia de aciertos es concluyente (p = 0,39 en reserva-v4 y 0,23
+  en golden-v3). La baja de costo sí es clara. Las respuestas equivocadas de
+  reserva-v4 pasan de 37 a 19. Gasto total: 2,67 USD.
+- golden-v3 queda por debajo de la meta de 32. Tres preguntas que acertaban
+  siempre ahora fallan siempre porque se elige otra fuente o ninguna.
+- En las 11 preguntas con lista vacía, de 255, falló la respuesta. Ordenar las
+  elegidas como la búsqueda daría lo mismo: la esperada queda primera 214 veces
+  con ambos órdenes. Por eso no se cambió el orden.
+- Los reportes están en el equipo de Juan Camilo (`cdd-reportes-v4-2027-01-01`).
+  `reserva-v4` ya sirvió para diagnosticar.
 
 ### reserva-v1 (tres corridas por versión)
 
@@ -143,12 +168,18 @@ Es la prueba independiente del PR 46. Ya sirvió para diagnosticar.
   sin cifras utilizables prueba otra fuente o se abstiene en vez de dar `INTERNAL`.
 - **PR 51:** los promedios calculados se muestran con dos decimales como máximo.
 
-- **Elección de fuentes (sin medir):** una llamada corta compara hasta 20 fuentes
+- **Elección de fuentes (PR 58):** una llamada corta compara hasta 20 fuentes
   consultables y elige tres como máximo, o ninguna (`source_selection.py`). Las
   series con las mismas columnas ceden espacio y los inventarios administrativos
   van al final, salvo que se pregunte por ellos. El código completa el tipo de
   los filtros y arma el plan de redacción, para no repetir llamadas por formato.
   Una corrida que ya gastó 0,030 USD no intenta otro plan.
+- **Reglas demasiado estrictas (PR 58, sin medir):** no exige filtrar un lugar o
+  entidad que el publicador ya nombra con su sigla o con las palabras unidas; la
+  descripción cuenta solo para entidades y si ninguna columna las distingue.
+  Busca los valores también con las tildes que falten. «Ejecutado año» es una
+  cifra, no un año. `codigocups` es un código CUPS. Un año escrito como texto
+  sobre una fecha se vuelve un rango.
 
 ## Por qué fallaban siempre 16 preguntas de reserva-v2
 
@@ -180,7 +211,10 @@ Se midió con preguntas nuevas: `reserva-v3`.
 - Desde el 1 de enero de 2027 son consultables 1.531 fuentes en la base local y
   1.469 en staging. Estas notas no estiman el acierto en preguntas libres.
 - La elección de fuentes depende del modelo: puede descartar la correcta y
-  abstenerse. `reserva-v4` mide justo eso.
+  abstenerse. En tres de cada cuatro preguntas elige una sola y no queda respaldo.
+- El catálogo guardado envejece: una fuente renombró una columna (`a_o` por
+  `a_o_1`) y sus consultas fallan hasta actualizar el esquema.
+- No se pueden sumar cifras que la fuente publica como texto.
 - La regla de entidad toma a veces un tema («presupuesto nacional») por una
   entidad y descarta la fuente correcta (029).
 - La clasificación se guarda en cada base: cambiar `pii_patterns.yaml` no surte
@@ -195,8 +229,8 @@ Se midió con preguntas nuevas: `reserva-v3`.
 - Qué pide la pregunta: `question_reading.py`. Ninguna regla vuelve a buscar
   palabras en el texto original.
 - Qué fuentes se revisan: `source_selection.py`.
-- Qué es cada columna (año, lugar, código, medida): `column_roles.py`. Las
-  definiciones de año todavía difieren; cada regla conserva la suya.
+- Qué es cada columna (año, lugar, código, medida): `column_roles.py`. Los
+  nombres de la columna de año están en `quality/claim_labels.py`.
 - Qué se completa o corrige de la propuesta del modelo, y en qué orden:
   `complete_plan`, en `plan_completion.py`.
 - `tests/test_plan_snapshot.py` avisa si un cambio altera algún plan. Usa

@@ -42,16 +42,14 @@ _AUXILIARY_TOKENS = frozenset(
     }
 )
 _IDENTIFIER_TOKENS = _AUXILIARY_TOKENS | {"postal", "divipola"}
-_TEMPORAL_TOKENS = frozenset(
+#: Nombres con que las fuentes titulan la columna del año.
+YEAR_TOKENS = frozenset({"ano", "anio", "anno", "year", "vigencia"})
+_TEMPORAL_TOKENS = YEAR_TOKENS | frozenset(
     {
-        "ano",
-        "anio",
         "fecha",
         "mes",
         "periodo",
         "año",
-        "year",
-        "vigencia",
         "trimestre",
         "semestre",
     }
@@ -125,6 +123,21 @@ def _tokens(value: str) -> set[str]:
     # `municipiocodigo` y `codigomunicipio` también son códigos.
     plain = _JOINED_CODE_RE.sub(" codigo ", plain)
     return set(re.findall(r"[a-z0-9]+", plain)) - STOPWORDS
+
+
+#: "ejecutado_a_o" o "valor_vigencia" son el dinero o la meta de ese año. El
+#: orden importa: "año ejecutado" sí es un año.
+_YEARLY_AMOUNT_RE = re.compile(
+    r"^(?:(?:apropiad|asignad|comprometid|ejecutad|facturad|girad|pagad|presupuestad|programad"
+    r"|recaudad)[oa]s?|montos?|valor(?:es)?)[\W_]"
+)
+
+
+def names_yearly_amount(name: str) -> bool:
+    """La columna guarda una cifra anual y no el año mismo."""
+
+    plain = unicodedata.normalize("NFKD", name.casefold()).encode("ascii", "ignore").decode()
+    return bool(_YEARLY_AMOUNT_RE.match(plain.strip()) and _tokens(name) & YEAR_TOKENS)
 
 
 #: Socrata cambia cada letra acentuada o "ñ" por "_" en el nombre técnico.
@@ -202,7 +215,7 @@ def classify_column_relevance(field_name: str) -> ColumnRelevance:
     tokens = _tokens(field_name)
     if tokens & _AUXILIARY_TOKENS:
         return "auxiliary"
-    if tokens & _TEMPORAL_TOKENS:
+    if tokens & _TEMPORAL_TOKENS and not names_yearly_amount(field_name):
         return "temporal"
     return "primary"
 
@@ -242,11 +255,8 @@ def question_calls_field_a_code(field_name: str, question: str) -> bool:
     return bool(columns) and columns <= named
 
 
-_YEAR_TOKENS = frozenset({"ano", "anio", "year", "vigencia"})
-
-
 def is_year_field_name(field_name: str) -> bool:
-    return bool(_tokens(field_name) & _YEAR_TOKENS)
+    return bool(_tokens(field_name) & YEAR_TOKENS) and not names_yearly_amount(field_name)
 
 
 def _tokens_overlap(requested: str, other: str) -> bool:

@@ -14,7 +14,9 @@ import re
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
 
-_YEAR_COLUMN_NAMES = {"a_o", "ano", "anio", "year", "vigencia"}
+from app.quality.claim_labels import YEAR_TOKENS
+
+_YEAR_COLUMN_NAMES = YEAR_TOKENS | {"a_o"}
 _DATE_COLUMN_HINTS = ("fecha", "periodo", "date")
 _STRONG_KEYWORDS = ("corte", "final", "cierre", "actualizacion", "fin")
 _STRONG_CONFIDENCE = 0.9

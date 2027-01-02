@@ -76,6 +76,7 @@ class DatasetEvidenceMetadata:
     column_types: dict[str, str]
     #: (descripción, nombre visible) tal como los publica la fuente.
     column_texts: dict[str, tuple[str | None, str | None]] = field(default_factory=dict)
+    description: str | None = None
 
 
 def _json_default(value: Any) -> str:
@@ -137,6 +138,7 @@ async def load_dataset_evidence_metadata(
             column_texts={
                 column.field_name: (column.description, column.display_name) for column in columns
             },
+            description=dataset.description,
         )
 
 
