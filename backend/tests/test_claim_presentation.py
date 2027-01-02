@@ -296,7 +296,7 @@ async def test_oldest_record_is_not_probed() -> None:
     ("description", "indicator"),
     [
         # Con la descripción completa se pasa del largo permitido.
-        ("Tasa de deserción en media. " + "Proporción de grupos " * 8, "Tasa de deserción en media"),
+        ("Tasa de deserción en media. " + "Se mide cada año " * 9, "Tasa de deserción en media"),
         ("Es la deserción en media. " + "Proporción de alumnos " * 9, "DESERCIÓN_MEDIA"),
         ("Proporción de alumnos. " + "Se mide cada año " * 9, "DESERCIÓN_MEDIA"),
     ],
