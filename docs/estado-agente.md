@@ -5,17 +5,17 @@ normativo: requisitos y contratos están en `specs/`. Actualízalo cuando se
 fusione, mida o despliegue algo, y separa lo comprobado de lo supuesto.
 
 Última actualización: 1 de enero de 2027 (hora de Bogotá), tras abrir la aplicación
-al público y medir la elección de fuentes (PR 58, sin fusionar). Las correcciones
+al público, medir la elección de fuentes (PR 58) y desplegarla en producción. Las correcciones
 que esa medición motivó también se midieron: golden-v3 sigue bajo la meta.
 
 ## Dónde está cada cosa
 
 | Qué | Estado |
 |---|---|
-| Rama de trabajo | `v2`, con los PR 38 a 67 fusionados, salvo el 58, que sigue abierto |
+| Rama de trabajo | `v2`, con los PR 38 a 69 fusionados |
 | Modelo | `gemini-3.5-flash-lite`, elegido por Juan Camilo por costo |
-| Staging | Render, rama `v2`, despliegue manual. Commit activo: `63e17d9` (PR 67) desde el 2027-01-01, 22:55 de Bogotá, con 1.469 fuentes consultables. Vuelta atrás: `678c584`, directa. Para volver a `94b651c` o antes hay que ejecutar primero `alembic downgrade 20260717_0006` con el código actual. Se usa desde preview.cuestiondedatos.com |
-| Producción | Abierta al público el 2027-01-01 en app.cuestiondedatos.com, enlazada desde www.cuestiondedatos.com. Servidor en `678c584`, con 122 fuentes consultables. Los PR 55, 61 y 67 están en `v2` y en staging, pero no en este servidor; su efecto en `v2` no está medido con Gemini. Detalle: `docs/t701-evidencia-produccion.md` |
+| Staging | Render, rama `v2`, despliegue manual. Commit activo: `9418c6a` (PR 58) desde el 2027-01-02, 00:03 de Bogotá, con 1.469 fuentes consultables. Vuelta atrás: `63e17d9`, directa. Para volver a `94b651c` o antes hay que ejecutar primero `alembic downgrade 20260717_0006` con el código actual. Se usa desde preview.cuestiondedatos.com |
+| Producción | Abierta al público el 2027-01-01 en app.cuestiondedatos.com, enlazada desde www.cuestiondedatos.com. Servidor en `9418c6a` (PR 58) desde el 2027-01-02, 00:07 de Bogotá, con 122 fuentes consultables. Juan Camilo aprobó desplegarlo aunque golden-v3 queda uno o dos aciertos bajo la meta. Se midió `db9caad` con 1.531 fuentes, no este commit con 122. Vuelta atrás: `678c584`, directa. Detalle: `docs/t701-evidencia-produccion.md` |
 | T-617 | Cerrada el 1 de enero de 2027 con aprobación de Juan Camilo. Acta: `backend/eval/reports/t617-acta-cierre.md` |
 
 ## Mediciones
@@ -269,8 +269,10 @@ Se midió con preguntas nuevas: `reserva-v3`.
   producción. Cambian el catálogo consultable: las mediciones con 122 fuentes no
   son comparables. `ingest_catalog.py` o un recálculo general las habilitaría.
 - «¿Cuál es la cifra más reciente de deserción escolar en Salamina, Caldas?»
-  termina sin evidencia en staging (`bd889bd0`, `63e17d9`): agota las llamadas al
-  modelo, aunque `nudc-7mev` tiene el dato. Causa sin confirmar.
+  terminó sin evidencia en staging con `63e17d9` (`bd889bd0`). En producción, con
+  `9418c6a`, responde bien (`ad7dec4b`). No se repitió en staging.
+- Si la fuente separa un indicador por niveles, la respuesta trae la cifra
+  general y las de cada nivel, aunque nadie las pida, y la página no ofrece frase.
 - Socrata tarda más de 70 s con `LIKE` en las fuentes más grandes.
 
 ## Dónde se cambia el agente
