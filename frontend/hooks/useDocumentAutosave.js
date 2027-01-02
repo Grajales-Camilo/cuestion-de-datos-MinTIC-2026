@@ -53,9 +53,10 @@ function defaultStorage() {
  * el efecto dos veces en desarrollo; el timer de debounce es único
  * (`timerRef`), y el desmontaje limpia ese timer y vacía de forma síncrona
  * un cambio pendiente sin persistir (navegación fuera de `/app` en la SPA).
- * El cierre real de pestaña/navegador no garantiza que React ejecute esa
- * limpieza — ese caso queda cubierto solo por el debounce ≤5 s, no por el
- * flush de desmontaje.
+ * Recargar o cerrar la pestaña no ejecuta esa limpieza de React: ahí el
+ * cambio pendiente se guarda al ocultarse la página (`pagehide` y
+ * `visibilitychange`). Mientras haya un cambio sin guardar, el estado es
+ * `saving`, nunca `saved`.
  */
 export function useDocumentAutosave({
   storage = defaultStorage(),
@@ -191,10 +192,26 @@ export function useDocumentAutosave({
       }
 
       const serialized = JSON.stringify(document);
-      if (serialized === lastSerializedRef.current) return; // sin cambios reales: no reescribe
+      if (serialized === lastSerializedRef.current) {
+        // Sin cambios reales: no reescribe. Si se deshizo un cambio aún
+        // pendiente, se descarta para no guardar la versión intermedia.
+        if (pendingDocumentRef.current !== null) {
+          pendingDocumentRef.current = null;
+          clearTimer();
+          setState((previous) => ({ ...previous, status: DOCUMENT_AUTOSAVE_STATUS.SAVED, error: null }));
+        }
+        return;
+      }
 
       pendingDocumentRef.current = document;
       clearTimer();
+      // Un error visible se conserva hasta que una escritura salga bien. Si ya
+      // dice `saving`, se devuelve el mismo estado para no renderizar por tecla.
+      setState((previous) =>
+        previous.status === DOCUMENT_AUTOSAVE_STATUS.SAVING || previous.status === DOCUMENT_AUTOSAVE_STATUS.ERROR
+          ? previous
+          : { ...previous, status: DOCUMENT_AUTOSAVE_STATUS.SAVING }
+      );
       timerRef.current = window.setTimeout(() => {
         timerRef.current = null;
         const pending = pendingDocumentRef.current;
@@ -203,6 +220,23 @@ export function useDocumentAutosave({
     },
     [clearTimer, debounceMs, persist]
   );
+
+  useEffect(() => {
+    const flushPending = () => {
+      if (pendingDocumentRef.current === null) return;
+      clearTimer();
+      persist(pendingDocumentRef.current);
+    };
+    const flushWhenHidden = () => {
+      if (document.visibilityState === "hidden") flushPending();
+    };
+    window.addEventListener("pagehide", flushPending);
+    document.addEventListener("visibilitychange", flushWhenHidden);
+    return () => {
+      window.removeEventListener("pagehide", flushPending);
+      document.removeEventListener("visibilitychange", flushWhenHidden);
+    };
+  }, [clearTimer, persist]);
 
   const dismissNotice = useCallback(() => {
     setState((previous) => ({ ...previous, notice: null }));

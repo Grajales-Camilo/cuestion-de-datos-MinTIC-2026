@@ -10,7 +10,7 @@ fusione, mida o despliegue algo, y separa lo comprobado de lo supuesto.
 
 | Qué | Estado |
 |---|---|
-| Rama de trabajo | `v2`, con los PR 38 a 62 fusionados, salvo 58 y 61, que siguen abiertos |
+| Rama de trabajo | `v2`, con los PR 38 a 62 fusionados, salvo el 58, que sigue abierto |
 | Modelo | `gemini-3.5-flash-lite`, elegido por Juan Camilo por costo |
 | Staging | Render, rama `v2`, despliegue manual. Commit activo: `678c584` (PR 59) desde el 2027-01-01, con 1.469 fuentes consultables. Vuelta atrás: `a3cf09e`, directa. Para volver a `94b651c` o antes hay que ejecutar primero `alembic downgrade 20260717_0006` con el código actual. Se usa desde preview.cuestiondedatos.com |
 | Producción | Abierta al público el 2027-01-01 en app.cuestiondedatos.com, enlazada desde www.cuestiondedatos.com. Servidor en `678c584`, con 122 fuentes consultables. El PR 55 está en `v2`, pero no desplegado. Detalle: `docs/t701-evidencia-produccion.md` |

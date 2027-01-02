@@ -135,6 +135,18 @@ test.describe("/app — F6-01 persistencia documental (RF-102/RF-103, ESC-08)", 
     await expect(page.getByText(REAL_ANSWER.evidence[0].dataset_name)).toBeVisible();
   });
 
+  test("recargar justo después de insertar, sin esperar el autoguardado, conserva la evidencia", async ({ page }) => {
+    await mockBackend(page);
+    await page.goto(APP_URL);
+
+    await typeAndInsertCitation(page);
+    await expect(page.getByText("Guardando…")).toBeVisible();
+    await page.reload();
+
+    await expect(page.getByRole("textbox", { name: "Documento de trabajo: Sección 1" })).toContainText(SECTION_TEXT);
+    await expect(page.getByRole("group", { name: /Cita de evidencia:/ })).toBeVisible();
+  });
+
   test("warningRequired sigue visible después de recargar (fixture real con classification sobrescrita)", async ({
     page,
   }) => {
