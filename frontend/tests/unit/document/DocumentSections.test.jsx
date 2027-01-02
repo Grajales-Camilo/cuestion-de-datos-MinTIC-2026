@@ -134,6 +134,28 @@ describe("DocumentSections — F5-03A, RF-104", () => {
     expect(screen.getByLabelText(/^Lugar/)).toHaveValue("Sonsón");
   });
 
+  it("propone tema y lugar desde el texto, y pregunta cuál lugar si el nombre se repite", async () => {
+    const user = userEvent.setup();
+    render(<Harness initialDocument={twoSectionDocument()} onInvestigateSection={vi.fn()} />);
+    const editor = await screen.findByRole("textbox", { name: "Documento de trabajo: Sección Uno" });
+    await user.click(editor);
+    await user.type(editor, "En Salamina la deserción escolar preocupa.");
+    await user.click(screen.getAllByRole("button", { name: "Investigar esta sección" })[0]);
+
+    expect(await screen.findByLabelText("Tema")).toHaveValue("deserción escolar");
+    const place = screen.getByLabelText(/^Lugar/);
+    expect(place).toHaveValue("Salamina");
+    await user.click(screen.getByRole("button", { name: "¿Cuál es la cifra más reciente de deserción escolar en Salamina?" }));
+    await user.click(screen.getByRole("button", { name: "Salamina, Caldas" }));
+
+    expect(place).toHaveValue("Salamina, Caldas");
+    expect(place).toHaveFocus();
+    expect(screen.getByLabelText("Pregunta para investigar")).toHaveValue(
+      "¿Cuál es la cifra más reciente de deserción escolar en Salamina, Caldas?",
+    );
+    expect(screen.queryByText(/Hay varios lugares/)).not.toBeInTheDocument();
+  });
+
   it("la vista previa muestra exactamente el context_hint que se enviaría, y cancelar no llama a onInvestigateSection", async () => {
     const user = userEvent.setup();
     const onInvestigateSection = vi.fn();
