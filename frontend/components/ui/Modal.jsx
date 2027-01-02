@@ -12,6 +12,22 @@ function shouldRestoreFocus(restoreFocusRef) {
 }
 
 /**
+ * El disparador puede volver a montarse mientras el diálogo está abierto
+ * (p. ej. `CopilotPanel` al cruzar 1024px): el nodo guardado ya no está en
+ * la página y `focus()` no hace nada. Si declaró `data-focus-key`, el foco
+ * vuelve al control que hoy lleva la misma clave.
+ */
+function resolveReturnTarget(element) {
+  const key = element?.dataset?.focusKey;
+  if (!key || element.isConnected) return element;
+  return (
+    Array.from(document.querySelectorAll("[data-focus-key]")).find(
+      (candidate) => candidate.dataset.focusKey === key,
+    ) ?? element
+  );
+}
+
+/**
  * Diálogo modal accesible: `role="dialog"` + `aria-modal="true"`, nombre
  * accesible obligatorio (`title`), foco inicial predecible, trampa de
  * foco (Tab / Mayús+Tab), cierre con Escape, restauración del foco al
@@ -96,7 +112,7 @@ export function Modal({
       document.removeEventListener("keydown", handleKeyDown);
       document.body.style.overflow = originalOverflow;
       if (shouldRestoreFocus(restoreFocusRef)) {
-        (explicitReturnFocus ?? previouslyFocusedRef.current)?.focus?.();
+        resolveReturnTarget(explicitReturnFocus ?? previouslyFocusedRef.current)?.focus?.();
       }
     };
   }, [open, mounted, title, onClose, initialFocusRef, restoreFocusRef, returnFocusRef]);
