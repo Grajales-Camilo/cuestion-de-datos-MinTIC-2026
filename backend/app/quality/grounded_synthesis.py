@@ -7,6 +7,7 @@ y texto final. No consulta red ni base de datos y no modifica hechos.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from typing import Annotated, Literal
 from uuid import UUID
 
@@ -249,6 +250,52 @@ def build_grounded_synthesis_fallback(
     plan = GroundedSynthesisPlan(segments=segments, closing=closing)
     validate_grounded_synthesis_plan(plan, allowed)
     return plan
+
+
+def build_grounded_synthesis_plan(
+    points: Sequence[tuple[Sequence[int], GroundedSynthesisConnector]],
+    closing: GroundedSynthesisClosing,
+    facts: Sequence[AllowedGroundedFact],
+) -> GroundedSynthesisPlan:
+    """Arma el plan cerrado desde posiciones de una lista de hechos.
+
+    Dos hechos de la misma evidencia forman un par; cualquier otro grupo se
+    cuenta hecho por hecho. Una posición inexistente invalida el plan: no se
+    adivina cuál quiso citar el modelo.
+    """
+
+    groups: list[tuple[tuple[AllowedGroundedFact, ...], GroundedSynthesisConnector]] = []
+    used: set[int] = set()
+    for indexes, connector in points:
+        if any(not 0 <= index < len(facts) for index in indexes):
+            raise GroundedSynthesisValidationError("el plan cita un hecho que no está en la lista")
+        fresh = [index for index in dict.fromkeys(indexes) if index not in used]
+        used.update(fresh)
+        chosen = tuple(facts[index] for index in fresh)
+        if len(chosen) == 2 and chosen[0].evidence_id == chosen[1].evidence_id:
+            groups.append((chosen, connector))
+        else:
+            groups.extend(((fact,), connector) for fact in chosen)
+
+    segments = []
+    for position, (chosen, connector) in enumerate(groups):
+        if position == 0:
+            connector = GroundedSynthesisConnector.SIN_CONECTOR
+        elif connector is GroundedSynthesisConnector.SIN_CONECTOR:
+            connector = GroundedSynthesisConnector.ADEMAS
+        segments.append(
+            {
+                "segment_id": f"s{position + 1}",
+                "connector": connector,
+                "template": (
+                    GroundedSynthesisTemplate.COMPARISON_PAIR
+                    if len(chosen) == 2
+                    else GroundedSynthesisTemplate.FACT_STATEMENT
+                ),
+                "fact_refs": [{"fact_kind": fact.fact_kind, "id": fact.id} for fact in chosen],
+            }
+        )
+    return GroundedSynthesisPlan.model_validate({"segments": segments, "closing": closing})
 
 
 _MAX_SEGMENTS = 8

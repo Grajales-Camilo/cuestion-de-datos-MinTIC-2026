@@ -8,10 +8,11 @@ una medida. Los nombres de año son `YEAR_TOKENS`; `temporal_rank` e
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 
 from app.agent.query_plan import ColumnDataType, ColumnOption
 from app.agent.spanish_text import semantic_tokens, words_of
-from app.quality.claim_labels import YEAR_TOKENS, is_identifier_field_name
+from app.quality.claim_labels import YEAR_TOKENS, is_identifier_field_name, names_yearly_amount
 
 _DATE_TYPES = frozenset({ColumnDataType.DATE, ColumnDataType.DATETIME})
 #: Socrata escribe "año" como `a_o`.
@@ -37,6 +38,8 @@ _DATE_WORDS = frozenset({"fecha", "date", "dia", "semana", "periodo", "trimestre
 
 
 def is_year_column(column: ColumnOption) -> bool:
+    if names_yearly_amount(column.field_name):
+        return False
     return bool(column_words(column) & YEAR_TOKENS) or column.field_name.startswith("a_o")
 
 
@@ -65,6 +68,8 @@ def source_cutoff_part(column: ColumnOption) -> str | None:
     """Parte de una fecha que guarda la columna: year, week, month, day o date."""
 
     tokens = column_tokens(column)
+    if names_yearly_amount(column.field_name):
+        tokens -= YEAR_TOKENS
     for part, names in _CUTOFF_PARTS:
         if tokens & names:
             return part
@@ -223,18 +228,65 @@ def holds_quantities(column: ColumnOption) -> bool:
     )
 
 
-def is_measure_column(column: ColumnOption) -> bool:
-    """Publica una cantidad, y no un código ni una parte de una fecha."""
+_FILING_NUMBER_RE = re.compile(r"(?:19|20)\d{2}\d{4,10}")
 
+
+def _holds_filing_numbers(column: ColumnOption) -> bool:
+    """Radicados como 2019000903: un año y un consecutivo de largo fijo."""
+
+    values = {value.strip() for value in column.sample_values}
     return (
-        holds_quantities(column)
-        and not column_tokens(column) & _NON_MEASURE_TOKENS
-        and not is_identifier_field_name(column.field_name)
+        len(values) > 1
+        and len({len(value) for value in values}) == 1
+        and all(_FILING_NUMBER_RE.fullmatch(value) for value in values)
     )
 
 
-def is_generic_quantity_column(column: ColumnOption) -> bool:
-    """`cantidad`, `total`...: una medida que no dice de qué."""
+def is_measure_column(column: ColumnOption) -> bool:
+    """Publica una cantidad, y no un código ni una parte de una fecha."""
 
+    tokens = column_tokens(column)
+    if names_yearly_amount(column.field_name):
+        tokens -= YEAR_TOKENS
+    return (
+        holds_quantities(column)
+        and not tokens & _NON_MEASURE_TOKENS
+        and not is_identifier_field_name(column.field_name)
+        and not _holds_filing_numbers(column)
+    )
+
+
+_COUNT_PREFIX_RE = re.compile(
+    r"^(?:(?:numero|n_mero|cantidad|total|num|cant)_?|(?:no|nro)_)(?:de_)?(?=[a-z])"
+)
+_ACTION_ENDING_RE = re.compile(r"(?:ad[oa]s?|id[oa]s?|aron|ieron)$")
+_MIN_ACTION_STEM = 5
+
+
+def action_stems(words: Iterable[str]) -> set[str]:
+    """Raíz común de "atendidos" y "atendieron"."""
+
+    stems = {_ACTION_ENDING_RE.sub("", word) for word in words if _ACTION_ENDING_RE.search(word)}
+    return {stem for stem in stems if len(stem) >= _MIN_ACTION_STEM}
+
+
+def counts_action(column: ColumnOption, words: frozenset[str]) -> bool:
+    """`no_sfv_asignados` cuenta lo que la pregunta dice que "se asignaron".
+
+    Exige un plural: `numero_contrato` identifica uno, no cuenta varios.
+    """
+
+    counted = _COUNT_PREFIX_RE.sub("", column.field_name)
+    if counted == column.field_name or not counted.endswith("s"):
+        return False
+
+    return bool(action_stems(counted.split("_")) & action_stems(words))
+
+
+def is_generic_quantity_column(column: ColumnOption) -> bool:
+    """`cantidad`, `numerocasos`...: una medida que no dice de qué."""
+
+    if _COUNT_PREFIX_RE.sub("", column.field_name) in {"caso", "casos"}:
+        return True
     tokens = column_tokens(column)
     return bool(tokens) and tokens <= GENERIC_QUANTITY_TOKENS

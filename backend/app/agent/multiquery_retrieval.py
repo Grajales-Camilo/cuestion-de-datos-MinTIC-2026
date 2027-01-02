@@ -13,6 +13,7 @@ from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
 from app.agent.llm_contracts import IntentExtraction
+from app.agent.source_selection import spread_candidates
 from app.catalog.search import CatalogSearchItem, CatalogSearchSummary
 from app.quality.claim_labels import STOPWORDS
 
@@ -31,12 +32,16 @@ class RetrievedCandidate:
     #: Solo apareció al buscar entre las fuentes consultables: no compitió con
     #: todo el catálogo, así que su posición no prueba que trate del tema.
     reserved: bool = False
+    #: La mejor entre las comparadas al elegir fuentes (`source_selection`).
+    first_choice: bool = False
 
 
 @dataclass(frozen=True)
 class MultiQueryRetrievalResult:
     queries: tuple[str, ...]
     candidates: tuple[RetrievedCandidate, ...]
+    #: Llamadas al modelo que costó elegirlas; cuentan en el presupuesto.
+    llm_calls: int = 0
 
 
 def build_query_variants(intent: IntentExtraction) -> tuple[str, ...]:
@@ -124,6 +129,7 @@ async def retrieve_candidates_multiquery(
     searcher: CatalogSearcher,
     eligible_searcher: CatalogSearcher | None = None,
     per_query: int = 25,
+    reserved_per_query: int = RESERVED_PER_QUERY,
     limit: int = 10,
 ) -> MultiQueryRetrievalResult:
     if not 1 <= per_query <= 25:
@@ -151,7 +157,7 @@ async def retrieve_candidates_multiquery(
         # El catálogo tiene miles de fuentes que no se pueden consultar y
         # llenaban todos los cupos. Las consultables más afines entran siempre.
         for query in queries:
-            summary = await eligible_searcher(query, RESERVED_PER_QUERY)
+            summary = await eligible_searcher(query, reserved_per_query)
             for item in summary.results:
                 previous = observed.get(item.dataset_id)
                 if previous is None:
@@ -176,4 +182,5 @@ async def retrieve_candidates_multiquery(
         for item, matched, best_rank in observed.values()
     ]
     candidates.sort(key=lambda candidate: (-candidate.score, candidate.item.dataset_id))
-    return MultiQueryRetrievalResult(queries=queries, candidates=tuple(candidates[:limit]))
+    spread = spread_candidates(candidates, question=intent.topic)
+    return MultiQueryRetrievalResult(queries=queries, candidates=tuple(spread[:limit]))

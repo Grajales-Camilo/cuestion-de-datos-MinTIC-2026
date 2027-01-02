@@ -226,6 +226,29 @@ class QuestionReading:
         match = re.search(r"\bc[oó]digos?\b\s+([A-ZÁÉÍÓÚÑ]{2,8})\b", self.text)
         return match.group(1) if match is not None else None
 
+    @cached_property
+    def acronyms(self) -> tuple[str, ...]:
+        """Siglas que restringen la pregunta ("de las FARC").
+
+        Exige una preposición o un artículo delante: en "cuántas IPS" la sigla
+        es lo que se cuenta. Tampoco valen una razón social en mayúsculas
+        ("GASES DE OCCIDENTE"), la fuente citada ("según el DANE"),
+        una aclaración entre paréntesis ni el nombre de un código o registro.
+        """
+
+        found = []
+        for match in _ACRONYM_RE.finditer(self.text):
+            before, after = self.text[: match.start()], self.text[match.end() :]
+            if (
+                not _COMPLEMENT_RE.search(before)
+                or _NAMES_A_SOURCE_RE.search(before)
+                or _CAPITALS_BEFORE_RE.search(before)
+                or _CAPITALS_AFTER_RE.match(after)
+            ):
+                continue
+            found.append(match.group())
+        return tuple(dict.fromkeys(found))
+
     # --- Extremos ---
 
     @cached_property
@@ -295,6 +318,19 @@ class QuestionReading:
     def phrase_without_cutoffs(self) -> str:
         return _SOURCE_CUTOFF_RE.sub(" ", self.phrase)
 
+
+_CAPITAL = "A-ZÁÉÍÓÚÑ"
+_ACRONYM_RE = re.compile(rf"(?<![\w#(-])[{_CAPITAL}]{{3,6}}(?![\w-])")
+_CAPITALS_BEFORE_RE = re.compile(rf"[{_CAPITAL}0-9]{{2,}}[.,]?\s+(?:(?:DE|DEL|LA|Y|E)\s+)*$")
+_CAPITALS_AFTER_RE = re.compile(rf"[.,]?\s+(?:(?:DE|DEL|LA|Y|E)\s+)*[{_CAPITAL}0-9]{{2,}}")
+_COMPLEMENT_RE = re.compile(
+    r"\b(?:a|al|con|contra|de|del|el|en|la|las|los|para|por)\s+$", re.IGNORECASE
+)
+_NAMES_A_SOURCE_RE = re.compile(
+    r"\b(?:c[oó]digos?|registros?|seg[uú]n|fuente|datos|acuerdo con|pesos|d[oó]lares)\s+"
+    r"(?:de(?:l)?\s+)?(?:(?:el|la|los|las)\s+)?$",
+    re.IGNORECASE,
+)
 
 #: Comparaciones con un umbral ("más de 5", "mayor a 100") y expresiones hechas
 #: que contienen un comparativo pero no piden el extremo de un ranking.

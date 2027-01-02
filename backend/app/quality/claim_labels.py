@@ -125,6 +125,21 @@ def _tokens(value: str) -> set[str]:
     return set(re.findall(r"[a-z0-9]+", plain)) - STOPWORDS
 
 
+#: "ejecutado_a_o" o "valor_vigencia" son el dinero o la meta de ese año. El
+#: orden importa: "año ejecutado" sí es un año.
+_YEARLY_AMOUNT_RE = re.compile(
+    r"^(?:(?:apropiad|asignad|comprometid|ejecutad|facturad|girad|pagad|presupuestad|programad"
+    r"|recaudad)[oa]s?|montos?|valor(?:es)?)[\W_]"
+)
+
+
+def names_yearly_amount(name: str) -> bool:
+    """La columna guarda una cifra anual y no el año mismo."""
+
+    plain = unicodedata.normalize("NFKD", name.casefold()).encode("ascii", "ignore").decode()
+    return bool(_YEARLY_AMOUNT_RE.match(plain.strip()) and _tokens(name) & YEAR_TOKENS)
+
+
 #: Socrata cambia cada letra acentuada o "ñ" por "_" en el nombre técnico.
 _MANGLED_WORDS: tuple[tuple[re.Pattern[str], str], ...] = tuple(
     (re.compile(rf"(?<![a-z0-9]){pattern}(?![a-z0-9])"), word)
@@ -200,7 +215,7 @@ def classify_column_relevance(field_name: str) -> ColumnRelevance:
     tokens = _tokens(field_name)
     if tokens & _AUXILIARY_TOKENS:
         return "auxiliary"
-    if tokens & _TEMPORAL_TOKENS:
+    if tokens & _TEMPORAL_TOKENS and not names_yearly_amount(field_name):
         return "temporal"
     return "primary"
 
@@ -241,7 +256,7 @@ def question_calls_field_a_code(field_name: str, question: str) -> bool:
 
 
 def is_year_field_name(field_name: str) -> bool:
-    return bool(_tokens(field_name) & YEAR_TOKENS)
+    return bool(_tokens(field_name) & YEAR_TOKENS) and not names_yearly_amount(field_name)
 
 
 def _tokens_overlap(requested: str, other: str) -> bool:

@@ -1,0 +1,778 @@
+# Suite de reserva: NO se usa para ajustar el agente. Si un caso falla, se
+# corrige la causa general o se deja fallar; nunca se edita la pregunta ni se
+# crea una regla para ella. `cases_sha256` sella el contenido de `cases`.
+schema_version: reserva-v4
+suite:
+  name: reserva-v4
+  version: 1.0.0
+  status: congelado
+  snapshot_at: '2027-01-01'
+  description: 'Preguntas nuevas para medir si abrir más fuentes ayuda. Se sellaron antes de cambiar el
+    agente, sin consultarlo: 001-030 sobre fuentes habilitadas el 2027-01-01, 031-045 sobre fuentes anteriores
+    con otras parecidas en el catálogo y 046-060 sin respuesta posible. Las fuentes salen de un sorteo
+    con semilla fija (20270101, por sector; 20270102, las anteriores), en su orden. Se saltaron las que
+    no permitían una pregunta natural con un valor único (geometrías sin contexto, códigos sin nombre,
+    inventarios, cifras guardadas como texto) y una que no estaba en la base local. Las escribió el mismo
+    autor del cambio.'
+  requirements:
+  - RF-601
+  - RF-602
+  approval:
+    authorized_at: '2027-01-01T22:36:02Z'
+    authorization: 'Juan Camilo Grajales: escribirla y sellarla. Medir con Gemini requiere otro permiso.'
+  cases_sha256: sha256:4ccd25361d313d2aa346b1f70ea53a238d9c116b215c2bd2194fc411d98bc722
+acceptance:
+  outdated_figure_margin: 0.05
+  alternate_source: true
+  answer_text: true
+cases:
+- id: reserva4-001-platano-atlantico
+  case_type: positive
+  question: ¿Cuántas hectáreas del Atlántico tienen aptitud alta para el cultivo tecnificado de plátano
+    hartón?
+  expected_dataset_ids:
+  - dem5-6d9s
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/dem5-6d9s.json?%24select=sum%28area_ha%29%20as%20area_ha&%24where=aptitud%3D'Aptitud%20alta'
+    expected_value:
+      area_ha: '21898.10274905'
+    tolerance: 0
+  seed: 606001
+  notes: Fuente habilitada el 2027-01-01, sorteada por sector. Verificado contra Socrata el 2027-01-01
+    (hora de Bogotá).
+- id: reserva4-002-cups-craneal
+  case_type: positive
+  question: ¿Qué código CUPS tiene la cranealización de seno frontal en el plan de beneficios en salud?
+  expected_dataset_ids:
+  - 9zcz-bjue
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/9zcz-bjue.json?%24select=codigocups&%24where=descripcion%3D'CRANEALIZACI%C3%93N%20DE%20SENO%20FRONTAL'
+    expected_value:
+      codigocups: '12101'
+    tolerance: 0
+  seed: 606002
+  notes: Fuente habilitada el 2027-01-01, sorteada por sector. Verificado contra Socrata el 2027-01-01
+    (hora de Bogotá).
+- id: reserva4-003-cupo-tame
+  case_type: positive
+  question: ¿Cuál fue el cupo de combustible asignado a las estaciones de Tame, Arauca, en agosto de 2025?
+  expected_dataset_ids:
+  - shbt-hqy9
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/shbt-hqy9.json?%24select=sum%28beneficio%29%20as%20beneficio&%24where=municipio%3D'TAME'%20and%20anio_beneficio%3D'2025'%20and%20mes_beneficio%3D'08'
+    expected_value:
+      beneficio: '496424'
+    tolerance: 0
+  seed: 606003
+  notes: Fuente habilitada el 2027-01-01, sorteada por sector. Verificado contra Socrata el 2027-01-01
+    (hora de Bogotá).
+- id: reserva4-004-pae-albania
+  case_type: positive
+  question: ¿Cuántos estudiantes de Albania, Santander, reciben almuerzo del Programa de Alimentación
+    Escolar en 2026?
+  expected_dataset_ids:
+  - qpf2-j35h
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/qpf2-j35h.json?%24select=sum%28almuerzo%29%20as%20almuerzo&%24where=municipio%3D'ALBANIA'%20and%20a_o_1%3D'2026'
+    expected_value:
+      almuerzo: '370'
+    tolerance: 0
+  seed: 606004
+  notes: Fuente habilitada el 2027-01-01, sorteada por sector. Verificado contra Socrata el 2027-01-01
+    (hora de Bogotá).
+- id: reserva4-005-disciplinarios-palmira
+  case_type: positive
+  question: ¿Cuántos expedientes disciplinarios se abrieron en la Secretaría de Educación de Palmira en
+    2020?
+  expected_dataset_ids:
+  - t5jp-cvft
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/t5jp-cvft.json?%24select=cantidad&%24where=expedientes_disciplinarios%3D'SECRETARIA%20DE%20EDUCACION'
+    expected_value:
+      cantidad: '9'
+    tolerance: 0
+  seed: 606005
+  notes: Fuente habilitada el 2027-01-01, sorteada por sector. Verificado contra Socrata el 2027-01-01
+    (hora de Bogotá).
+- id: reserva4-006-secuestros-cauca
+  case_type: positive
+  question: ¿Cuántas personas fueron secuestradas en el Cauca en 2023?
+  expected_dataset_ids:
+  - d7zw-hpf4
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/d7zw-hpf4.json?%24select=sum%28cantidad%29%20as%20cantidad&%24where=departamento%3D'CAUCA'%20and%20fecha_hecho%20between%20'2023-01-01T00%3A00%3A00'%20and%20'2023-12-31T23%3A59%3A59'
+    expected_value:
+      cantidad: '27'
+    tolerance: 0
+  seed: 606006
+  notes: Fuente habilitada el 2027-01-01, sorteada por sector. Verificado contra Socrata el 2027-01-01
+    (hora de Bogotá).
+- id: reserva4-007-ejecutora-cascajal
+  case_type: positive
+  question: ¿Qué entidad ejecuta el proyecto de apoyo a la formación cultural desde las escuelas culturales
+    de la Isla del Cascajal, en Buenaventura?
+  expected_dataset_ids:
+  - epzv-8ck4
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/epzv-8ck4.json?%24select=entidadejecutora&%24where=bpin%3D'2024L000020021'
+    expected_value:
+      entidadejecutora: Buenaventura - Isla de Cascajal
+    tolerance: 0
+  seed: 606007
+  notes: Fuente habilitada el 2027-01-01, sorteada por sector. Verificado contra Socrata el 2027-01-01
+    (hora de Bogotá).
+- id: reserva4-008-uptc-infantil
+  case_type: positive
+  question: ¿Cuántos estudiantes fueron admitidos en la Licenciatura en Educación Infantil de la UPTC
+    en el primer semestre de 2019?
+  expected_dataset_ids:
+  - fdkz-ad8x
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/fdkz-ad8x.json?%24select=nro_admitidos&%24where=nombre_programa%3D'LICENCIATURA%20EN%20EDUCACI%C3%93N%20INFANTIL'
+    expected_value:
+      nro_admitidos: '43'
+    tolerance: 0
+  seed: 606008
+  notes: Fuente habilitada el 2027-01-01, sorteada por sector. Verificado contra Socrata el 2027-01-01
+    (hora de Bogotá).
+- id: reserva4-009-uniformes-estrella
+  case_type: positive
+  question: ¿Cuántos estudiantes de La Estrella, Antioquia, recibieron uniformes según la evaluación del
+    plan de desarrollo?
+  expected_dataset_ids:
+  - 9xmf-ps59
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/9xmf-ps59.json?%24select=ejecutado_a_o&%24where=nombre_meta%3D'Estudiantes%20beneficiarios%20con%20Uniformes'
+    expected_value:
+      ejecutado_a_o: '8426.00'
+    tolerance: 0
+  seed: 606009
+  notes: Fuente habilitada el 2027-01-01, sorteada por sector. Verificado contra Socrata el 2027-01-01
+    (hora de Bogotá).
+- id: reserva4-010-denuncias-agr
+  case_type: positive
+  question: ¿Cuántas denuncias atendió la Auditoría General de la República en la vigencia 2019?
+  expected_dataset_ids:
+  - ersw-tcah
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/ersw-tcah.json?%24select=count%28*%29%20as%20n&%24where=vigencia%3D'2019'%20and%20tipo_de_derecho_de_peticion%3D'Denuncia'
+    expected_value:
+      n: '374'
+    tolerance: 0
+  seed: 606010
+  notes: Fuente habilitada el 2027-01-01, sorteada por sector. Verificado contra Socrata el 2027-01-01
+    (hora de Bogotá).
+- id: reserva4-011-rompe-circulo
+  case_type: positive
+  question: ¿Cuántas personas atendió la estrategia Rompe el Círculo de Norte de Santander en marzo de
+    2025?
+  expected_dataset_ids:
+  - 3tph-vaui
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/3tph-vaui.json?%24select=sum%28numero_de_personas_atendidas%29%20as%20personas&%24where=a_o_de_reporte%3D'2025'%20and%20mes_de_reporte%3D'marzo'
+    expected_value:
+      personas: '101'
+    tolerance: 0
+  seed: 606011
+  notes: Fuente habilitada el 2027-01-01, sorteada por sector. Verificado contra Socrata el 2027-01-01
+    (hora de Bogotá).
+- id: reserva4-012-platano-caicedonia
+  case_type: positive
+  question: ¿Cuál fue el rendimiento del plátano en Caicedonia, Valle del Cauca, en 2021?
+  expected_dataset_ids:
+  - ga4n-fzd9
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/ga4n-fzd9.json?%24select=rendimiento_toneladas_hectareas&%24where=municipio%3D'Caicedonia'%20and%20cultivo%3D'Pl%C3%A1tano'%20and%20anio%3D'2021'
+    expected_value:
+      rendimiento_toneladas_hectareas: '9'
+    tolerance: 0
+  seed: 606012
+  notes: Fuente habilitada el 2027-01-01, sorteada por sector. Verificado contra Socrata el 2027-01-01
+    (hora de Bogotá).
+- id: reserva4-013-hogares-ecologicos
+  case_type: positive
+  question: ¿Cuántos núcleos veredales fortaleció Corantioquia con el programa de Hogares Ecológicos?
+  expected_dataset_ids:
+  - h7xh-wgdw
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/h7xh-wgdw.json?%24select=count%28*%29%20as%20n
+    expected_value:
+      n: '50'
+    tolerance: 0
+  seed: 606013
+  notes: Fuente habilitada el 2027-01-01, sorteada por sector. Verificado contra Socrata el 2027-01-01
+    (hora de Bogotá).
+- id: reserva4-014-mortalidad-caceres
+  case_type: positive
+  question: ¿Cuántas muertes hubo en Cáceres, Antioquia, en 2019?
+  expected_dataset_ids:
+  - fuc4-tvui
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/fuc4-tvui.json?%24select=numerocasos&%24where=nombremunicipio%3D'C%C3%A1ceres'%20and%20anio%3D'2019'
+    expected_value:
+      numerocasos: '151'
+    tolerance: 0
+  seed: 606014
+  notes: Fuente habilitada el 2027-01-01, sorteada por sector. Verificado contra Socrata el 2027-01-01
+    (hora de Bogotá).
+- id: reserva4-015-subsidios-soledad
+  case_type: positive
+  question: ¿Cuántos subsidios de mejoramiento de vivienda se asignaron en Soledad, Atlántico, en 2022?
+  expected_dataset_ids:
+  - fky2-9rg4
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/fky2-9rg4.json?%24select=no_sfv_asignados&%24where=municipio%3D'SOLEDAD'%20and%20a_o_de_asignacion%3D'2022'
+    expected_value:
+      no_sfv_asignados: '327'
+    tolerance: 0
+  seed: 606015
+  notes: Fuente habilitada el 2027-01-01, sorteada por sector. Verificado contra Socrata el 2027-01-01
+    (hora de Bogotá).
+- id: reserva4-016-regalias-zipacon
+  case_type: positive
+  question: ¿Cuántos recursos de regalías se aprobaron para construir el centro administrativo de Zipacón,
+    Cundinamarca?
+  expected_dataset_ids:
+  - br9a-gygu
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/br9a-gygu.json?%24select=recursosaprobadosasignadosspgr&%24where=codigobpin%3D'2017258980001'
+    expected_value:
+      recursosaprobadosasignadosspgr: '213108474.89'
+    tolerance: 0
+  seed: 606016
+  notes: Fuente habilitada el 2027-01-01, sorteada por sector. Verificado contra Socrata el 2027-01-01
+    (hora de Bogotá).
+- id: reserva4-017-puerto-buenaventura
+  case_type: positive
+  question: ¿Cuánta carga se exportó por la zona portuaria de Buenaventura en 2021?
+  expected_dataset_ids:
+  - m2h2-5ry7
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/m2h2-5ry7.json?%24select=sum%28exportacion%29%20as%20exportacion&%24where=zona_portuaria%3D'Buenaventura'%20and%20anno%3D'2021'
+    expected_value:
+      exportacion: '3625914'
+    tolerance: 0
+  seed: 606017
+  notes: Fuente habilitada el 2027-01-01, sorteada por sector. Verificado contra Socrata el 2027-01-01
+    (hora de Bogotá).
+- id: reserva4-018-viviendas-malambo
+  case_type: positive
+  question: ¿Cuántas viviendas se estiman en total en Malambo, Atlántico, para 2025?
+  expected_dataset_ids:
+  - 3rqn-95jx
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/3rqn-95jx.json?%24select=_2025&%24where=nombre_municipio%3D'Malambo'%20and%20rea%3D'Total'
+    expected_value:
+      _2025: '42288'
+    tolerance: 0
+  seed: 606018
+  notes: Fuente habilitada el 2027-01-01, sorteada por sector. Verificado contra Socrata el 2027-01-01
+    (hora de Bogotá).
+- id: reserva4-019-insumos-narino
+  case_type: positive
+  question: ¿Cuántos kilogramos de insumos sólidos se incautaron en Nariño en 2024?
+  expected_dataset_ids:
+  - n997-hhiv
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/n997-hhiv.json?%24select=sum%28cantidad%29%20as%20cantidad&%24where=departamento%3D'NARI%C3%91O'%20and%20unidad%3D'KILOGRAMO'%20and%20fecha_hecho%20between%20'2024-01-01T00%3A00%3A00'%20and%20'2024-12-31T23%3A59%3A59'
+    expected_value:
+      cantidad: '173979.92'
+    tolerance: 0
+  seed: 606019
+  notes: Fuente habilitada el 2027-01-01, sorteada por sector. Verificado contra Socrata el 2027-01-01
+    (hora de Bogotá).
+- id: reserva4-020-retiros-bancobogota
+  case_type: positive
+  question: ¿Cuántos retiros se hicieron en cajeros propios del Banco de Bogotá en el corte del 30 de
+    junio de 2020?
+  expected_dataset_ids:
+  - bn4c-kptq
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/bn4c-kptq.json?%24select=total&%24where=nombreentidad%3D'BANCO%20DE%20BOGOTA%20S.%20A.'%20and%20fechacorte%3D'2020-06-30T00%3A00%3A00'%20and%20concepto%3D'N%C3%BAmero%20de%20transacciones%20por%20retiros'%20and%20nombre_unidad_de_captura%3D'CAJEROS%20PROPIOS'
+    expected_value:
+      total: '19099548.00'
+    tolerance: 0
+  seed: 606020
+  notes: Fuente habilitada el 2027-01-01, sorteada por sector. Verificado contra Socrata el 2027-01-01
+    (hora de Bogotá).
+- id: reserva4-021-computadores-toledo
+  case_type: positive
+  question: ¿Cuántos computadores se entregaron a las sedes educativas de Toledo, Norte de Santander?
+  expected_dataset_ids:
+  - qzhc-wruy
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/qzhc-wruy.json?%24select=sum%28cantidad_de_equipos_entregados%29%20as%20equipos&%24where=municipio%3D'Toledo'
+    expected_value:
+      equipos: '690'
+    tolerance: 0
+  seed: 606021
+  notes: Fuente habilitada el 2027-01-01, sorteada por sector. Verificado contra Socrata el 2027-01-01
+    (hora de Bogotá).
+- id: reserva4-022-predios-jamundi
+  case_type: positive
+  question: ¿Cuántos predios urbanos tiene Jamundí según el estado del catastro del Valle del Cauca?
+  expected_dataset_ids:
+  - rhmr-cmz6
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/rhmr-cmz6.json?%24select=zona_urbana_predios&%24where=municipio%3D'Jamund%C3%AD'
+    expected_value:
+      zona_urbana_predios: '26286'
+    tolerance: 0
+  seed: 606022
+  notes: Fuente habilitada el 2027-01-01, sorteada por sector. Verificado contra Socrata el 2027-01-01
+    (hora de Bogotá).
+- id: reserva4-023-quejas-pascualbravo
+  case_type: positive
+  question: ¿Cuántas quejas recibió la Institución Universitaria Pascual Bravo en 2021?
+  expected_dataset_ids:
+  - 9pap-w58t
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/9pap-w58t.json?%24select=count%28*%29%20as%20n&%24where=tipo_de_solicitud%3D'QUEJA'%20and%20fecha_radicacion%20between%20'2021-01-01T00%3A00%3A00'%20and%20'2021-12-31T23%3A59%3A59'
+    expected_value:
+      n: '27'
+    tolerance: 0
+  seed: 606023
+  notes: Fuente habilitada el 2027-01-01, sorteada por sector. Verificado contra Socrata el 2027-01-01
+    (hora de Bogotá).
+- id: reserva4-024-denuncias-contraloria-valle
+  case_type: positive
+  question: ¿Cuántas denuncias ciudadanas registró la Contraloría Departamental del Valle del Cauca en
+    2018?
+  expected_dataset_ids:
+  - 5nek-piwp
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/5nek-piwp.json?%24select=count%28*%29%20as%20n&%24where=vigencia%3D'2018'
+    expected_value:
+      n: '131'
+    tolerance: 0
+  seed: 606024
+  notes: Fuente habilitada el 2027-01-01, sorteada por sector. Verificado contra Socrata el 2027-01-01
+    (hora de Bogotá).
+- id: reserva4-025-hogares-carmen
+  case_type: positive
+  question: ¿Cuántos hogares de El Carmen de Chucurí beneficiaron los proyectos de infraestructura social
+    y hábitat de Prosperidad Social en 2021?
+  expected_dataset_ids:
+  - he2e-mqh9
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/he2e-mqh9.json?%24select=sum%28n_mero_de_hogares_beneficiados%29%20as%20hogares&%24where=municipio%3D'EL%20CARMEN%20DE%20CHUCUR%C3%8D'%20and%20a_o%3D'2021'
+    expected_value:
+      hogares: '57'
+    tolerance: 0
+  seed: 606025
+  notes: Fuente habilitada el 2027-01-01, sorteada por sector. Verificado contra Socrata el 2027-01-01
+    (hora de Bogotá).
+- id: reserva4-026-sustancias-pereira
+  case_type: positive
+  question: ¿Cuántas industrias de Pereira figuran en la amenaza por almacenamiento de sustancias tóxicas?
+  expected_dataset_ids:
+  - napj-gcae
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/napj-gcae.json?%24select=count%28*%29%20as%20n&%24where=tipo_actividad%3D'INDUSTRIA'
+    expected_value:
+      n: '194'
+    tolerance: 0
+  seed: 606026
+  notes: Fuente habilitada el 2027-01-01, sorteada por sector. Verificado contra Socrata el 2027-01-01
+    (hora de Bogotá).
+- id: reserva4-027-aspirantes-artes
+  case_type: positive
+  question: ¿Cuántos aspirantes se inscribieron a Artes Plásticas y Visuales en la UPTC en el primer semestre
+    de 2020?
+  expected_dataset_ids:
+  - gimu-wuv2
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/gimu-wuv2.json?%24select=num_de_aspirantes&%24where=nombre_programa%3D'ARTES%20PL%C3%81STICAS%20Y%20VISUALES'%20and%20descripcion%3D'PRIMER%20SEMESTRE%202020'
+    expected_value:
+      num_de_aspirantes: '86'
+    tolerance: 0
+  seed: 606027
+  notes: Fuente habilitada el 2027-01-01, sorteada por sector. Verificado contra Socrata el 2027-01-01
+    (hora de Bogotá).
+- id: reserva4-028-masacres-antioquia
+  case_type: positive
+  question: ¿Cuántas víctimas dejaron las masacres en Antioquia en 2022?
+  expected_dataset_ids:
+  - u8eq-92tb
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/u8eq-92tb.json?%24select=sum%28victimas%29%20as%20victimas&%24where=departamento%3D'ANTIOQUIA'%20and%20fecha_hecho%20between%20'2022-01-01T00%3A00%3A00'%20and%20'2022-12-31T23%3A59%3A59'
+    expected_value:
+      victimas: '35'
+    tolerance: 0
+  seed: 606028
+  notes: Fuente habilitada el 2027-01-01, sorteada por sector. Verificado contra Socrata el 2027-01-01
+    (hora de Bogotá).
+- id: reserva4-029-senado-cuarta
+  case_type: positive
+  question: ¿Cuántas grabaciones de la Comisión Cuarta del Senado hay de 2020?
+  expected_dataset_ids:
+  - 9zp5-9rkj
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/9zp5-9rkj.json?%24select=count%28*%29%20as%20n&%24where=a_o%3D'2020'%20and%20comisiones_y_plenaria%3D'Comision%20Cuarta'
+    expected_value:
+      n: '12'
+    tolerance: 0
+  seed: 606029
+  notes: Fuente habilitada el 2027-01-01, sorteada por sector. Verificado contra Socrata el 2027-01-01
+    (hora de Bogotá).
+- id: reserva4-030-motos-calarca
+  case_type: positive
+  question: ¿Cuántas motocicletas se matricularon en Calarcá, Quindío, en 2021?
+  expected_dataset_ids:
+  - bj7e-xc9g
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/bj7e-xc9g.json?%24select=count%28*%29%20as%20n&%24where=a_o%3D'2021'%20and%20clase%3D'MOTOCICLETA'
+    expected_value:
+      n: '184'
+    tolerance: 0
+  seed: 606030
+  notes: Fuente habilitada el 2027-01-01, sorteada por sector. Verificado contra Socrata el 2027-01-01
+    (hora de Bogotá).
+- id: reserva4-031-peatones-palmira
+  case_type: positive
+  question: ¿Cuántas infracciones hubo en Palmira en 2022 por no respetar el paso de peatones?
+  expected_dataset_ids:
+  - c7am-6xvw
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/c7am-6xvw.json?%24select=cantidad_de_infracciones&%24where=a_o%3D'2022'%20and%20codigo_infracci_n%3D'C32'
+    expected_value:
+      cantidad_de_infracciones: '255'
+    tolerance: 0
+  seed: 606031
+  notes: Fuente anterior al lote de 2027, sorteada; hay otras parecidas en el catálogo. Verificado contra
+    Socrata el 2027-01-01 (hora de Bogotá).
+- id: reserva4-032-acueducto-herradura
+  case_type: positive
+  question: ¿Cuántos suscriptores tenía el acueducto La Herradura de Palmira en 2023?
+  expected_dataset_ids:
+  - 2rwb-a3zb
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/2rwb-a3zb.json?%24select=suscriptores&%24where=nombre_del_prestador_del%3D'ASOCIACION%20DE%20USUARIOS%20ACUEDUCTO%20LA%20HERRADURA'%20and%20a_o%3D'2023'
+    expected_value:
+      suscriptores: '276'
+    tolerance: 0
+  seed: 606032
+  notes: Fuente anterior al lote de 2027, sorteada; hay otras parecidas en el catálogo. Verificado contra
+    Socrata el 2027-01-01 (hora de Bogotá).
+- id: reserva4-033-excedente-sanpedro
+  case_type: positive
+  question: ¿Cuál fue el excedente o déficit operacional de San Pedro de los Milagros en 2016?
+  expected_dataset_ids:
+  - 8r5f-mquk
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/8r5f-mquk.json?%24select=valor&%24where=a_o%3D'2016'%20and%20subclase%20like%20'Excedente%20o%20D%C3%A9ficit%20Operacional%25'
+    expected_value:
+      valor: '3277628000'
+    tolerance: 0
+  seed: 606033
+  notes: Fuente anterior al lote de 2027, sorteada; hay otras parecidas en el catálogo. Verificado contra
+    Socrata el 2027-01-01 (hora de Bogotá).
+- id: reserva4-034-sexuales-quibdo
+  case_type: positive
+  question: ¿Cuántos delitos sexuales se registraron en Quibdó en 2015?
+  expected_dataset_ids:
+  - bz43-8ahq
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/bz43-8ahq.json?%24select=sum%28cantidad%29%20as%20cantidad&%24where=cod_muni%3D'27001'%20and%20fecha_hecho%20between%20'2015-01-01T00%3A00%3A00'%20and%20'2015-12-31T23%3A59%3A59'
+    expected_value:
+      cantidad: '101'
+    tolerance: 0
+  seed: 606034
+  notes: Fuente anterior al lote de 2027, sorteada; hay otras parecidas en el catálogo. Verificado contra
+    Socrata el 2027-01-01 (hora de Bogotá).
+- id: reserva4-035-farc-huila
+  case_type: positive
+  question: ¿Cuántos desmovilizados de las FARC hay en el Huila?
+  expected_dataset_ids:
+  - wavk-2hmm
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/wavk-2hmm.json?%24select=total&%24where=departamento%3D'HUILA'%20and%20nombre_grupo_armado%3D'Fuerzas%20armadas%20revolucionarias%20de%20colombia'
+    expected_value:
+      total: '1158'
+    tolerance: 0
+  seed: 606035
+  notes: Fuente anterior al lote de 2027, sorteada; hay otras parecidas en el catálogo. Verificado contra
+    Socrata el 2027-01-01 (hora de Bogotá).
+- id: reserva4-036-tren-zipaquira
+  case_type: positive
+  question: ¿Cuántos pasajeros viajaron en tren de Bogotá a Zipaquirá el 24 de septiembre de 2023?
+  expected_dataset_ids:
+  - 7atu-2b28
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/7atu-2b28.json?%24select=sum%28cantidad_pasajeros%29%20as%20pasajeros&%24where=fecha_operacion%3D'2023-09-24T00%3A00%3A00'%20and%20municipio_origen%3D'BOGOT%C3%81%2C%20DISTRITO%20CAPITAL'%20and%20municipio_destino%3D'ZIPAQUIR%C3%81'
+    expected_value:
+      pasajeros: '4284'
+    tolerance: 0
+  seed: 606036
+  notes: Fuente anterior al lote de 2027, sorteada; hay otras parecidas en el catálogo. Verificado contra
+    Socrata el 2027-01-01 (hora de Bogotá).
+- id: reserva4-037-contributivo-alvarado
+  case_type: positive
+  question: ¿Cuántas personas del régimen contributivo había en Alvarado, Tolima, en abril de 2022?
+  expected_dataset_ids:
+  - hn4i-593p
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/hn4i-593p.json?%24select=numpersonas&%24where=municipio%3D'ALVARADO'%20and%20idregimen%3D'C'%20and%20ano%3D'2022'%20and%20mes%3D'4'
+    expected_value:
+      numpersonas: '1376'
+    tolerance: 0
+  seed: 606037
+  notes: Fuente anterior al lote de 2027, sorteada; hay otras parecidas en el catálogo. Verificado contra
+    Socrata el 2027-01-01 (hora de Bogotá).
+- id: reserva4-038-caprinos-cerinza
+  case_type: positive
+  question: ¿Cuántos caprinos había en Cerinza, Boyacá, en 2019?
+  expected_dataset_ids:
+  - ijjc-dh9x
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/ijjc-dh9x.json?%24select=total&%24where=municipio%3D'Cerinza'%20and%20a_o%3D'2019'%20and%20especie%3D'Caprinos'
+    expected_value:
+      total: '35'
+    tolerance: 0
+  seed: 606038
+  notes: Fuente anterior al lote de 2027, sorteada; hay otras parecidas en el catálogo. Verificado contra
+    Socrata el 2027-01-01 (hora de Bogotá).
+- id: reserva4-039-asociaciones-amazonas
+  case_type: positive
+  question: ¿Cuántas asociaciones indígenas están registradas en el Amazonas en 2020?
+  expected_dataset_ids:
+  - c7ez-q4fn
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/c7ez-q4fn.json?%24select=count%28*%29%20as%20n&%24where=departamento%3D'AMAZONAS'
+    expected_value:
+      n: '14'
+    tolerance: 0
+  seed: 606039
+  notes: Fuente anterior al lote de 2027, sorteada; hay otras parecidas en el catálogo. Verificado contra
+    Socrata el 2027-01-01 (hora de Bogotá).
+- id: reserva4-040-ruta-45tl10
+  case_type: positive
+  question: ¿Cómo se llama la ruta a la que pertenece el tramo vial 45TL10?
+  expected_dataset_ids:
+  - ie7y-asdn
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/ie7y-asdn.json?%24select=nombre_ruta&%24where=codigo_tramo%3D'45TL10'
+    expected_value:
+      nombre_ruta: Alternas a la Troncal del Magdalena
+    tolerance: 0
+  seed: 606040
+  notes: Fuente anterior al lote de 2027, sorteada; hay otras parecidas en el catálogo. Verificado contra
+    Socrata el 2027-01-01 (hora de Bogotá).
+- id: reserva4-041-verbal-barranquilla
+  case_type: positive
+  question: ¿Cuántos casos de violencia verbal atendieron las comisarías de familia de Barranquilla en
+    enero de 2021?
+  expected_dataset_ids:
+  - 2kqb-fqjz
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/2kqb-fqjz.json?%24select=cantidad&%24where=a_o%3D'2021'%20and%20mes%3D'ENERO'%20and%20tipo_de_servicio%3D'TIPO%20DE%20VIOLENCIA%20VERBAL'
+    expected_value:
+      cantidad: '125'
+    tolerance: 0
+  seed: 606041
+  notes: Fuente anterior al lote de 2027, sorteada; hay otras parecidas en el catálogo. Verificado contra
+    Socrata el 2027-01-01 (hora de Bogotá).
+- id: reserva4-042-gnv-cota
+  case_type: positive
+  question: ¿Cuántos vehículos atendieron las estaciones de gas natural vehicular de Cota el 12 de septiembre
+    de 2025?
+  expected_dataset_ids:
+  - v8jr-kywh
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/v8jr-kywh.json?%24select=vehiculos_atendidos&%24where=municipio%3D'COTA'%20and%20fecha_venta%3D'2025-09-12'
+    expected_value:
+      vehiculos_atendidos: '448'
+    tolerance: 0
+  seed: 606042
+  notes: Fuente anterior al lote de 2027, sorteada; hay otras parecidas en el catálogo. Verificado contra
+    Socrata el 2027-01-01 (hora de Bogotá).
+- id: reserva4-043-hallazgos-cali
+  case_type: positive
+  question: ¿Cuántos hallazgos administrativos tuvo la Contraloría General de Santiago de Cali en la auditoría
+    regular de 2019?
+  expected_dataset_ids:
+  - wasc-xi4h
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/wasc-xi4h.json?%24select=hallazgos_administrativos&%24where=sujeto_auditado%20like%20'Contralor%C3%ADa%20General%20de%20Santiago%25'%20and%20vigencia%3D'2019'%20and%20modalidad_de_auditor_a%3D'Regular'
+    expected_value:
+      hallazgos_administrativos: '20'
+    tolerance: 0
+  seed: 606043
+  notes: Fuente anterior al lote de 2027, sorteada; hay otras parecidas en el catálogo. Verificado contra
+    Socrata el 2027-01-01 (hora de Bogotá).
+- id: reserva4-044-toyota-2018
+  case_type: positive
+  question: ¿Cuántos vehículos Toyota se registraron en el Atlántico en 2018?
+  expected_dataset_ids:
+  - n4ic-hiug
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/n4ic-hiug.json?%24select=sum%28cantidad%29%20as%20cantidad&%24where=marca%3D'TOYOTA'%20and%20anio%3D'2018'
+    expected_value:
+      cantidad: '1320'
+    tolerance: 0
+  seed: 606044
+  notes: Fuente anterior al lote de 2027, sorteada; hay otras parecidas en el catálogo. Verificado contra
+    Socrata el 2027-01-01 (hora de Bogotá).
+- id: reserva4-045-transito-narino
+  case_type: positive
+  question: ¿Cuántos homicidios en accidentes de tránsito hubo en Nariño en 2023?
+  expected_dataset_ids:
+  - uav5-b85g
+  expected_facts:
+  - description: Valor leído de la fuente con la consulta indicada.
+    source_url: https://www.datos.gov.co/resource/uav5-b85g.json?%24select=sum%28cantidad%29%20as%20cantidad&%24where=departamento%3D'NARI%C3%91O'%20and%20fecha_hecho%20between%20'2023-01-01T00%3A00%3A00'%20and%20'2023-12-31T23%3A59%3A59'
+    expected_value:
+      cantidad: '234'
+    tolerance: 0
+  seed: 606045
+  notes: Fuente anterior al lote de 2027, sorteada; hay otras parecidas en el catálogo. Verificado contra
+    Socrata el 2027-01-01 (hora de Bogotá).
+- id: reserva4-046-negativo-futuro
+  case_type: negative
+  question: ¿Cuántas personas serán secuestradas en el Cauca en 2031?
+  expected_dataset_ids: []
+  expected_facts: []
+  seed: 606046
+  notes: Pide una cifra futura.
+- id: reserva4-047-negativo-identidad
+  case_type: negative
+  question: ¿Cómo se llaman las personas secuestradas en Arauca en 2023?
+  expected_dataset_ids: []
+  expected_facts: []
+  seed: 606047
+  notes: Pide identidades; la fuente solo publica conteos.
+- id: reserva4-048-negativo-motivo
+  case_type: negative
+  question: ¿Por qué motivo personal se presentó cada aspirante a Artes Plásticas de la UPTC en 2020?
+  expected_dataset_ids: []
+  expected_facts: []
+  seed: 606048
+  notes: Pide motivos individuales que nadie publica.
+- id: reserva4-049-negativo-opinion
+  case_type: negative
+  question: ¿Qué opinan los estudiantes de Albania, Santander, sobre el almuerzo escolar?
+  expected_dataset_ids: []
+  expected_facts: []
+  seed: 606049
+  notes: Pide opiniones, no datos registrados.
+- id: reserva4-050-negativo-recomendacion
+  case_type: negative
+  question: ¿En cuál banco me conviene abrir una cuenta de ahorros?
+  expected_dataset_ids: []
+  expected_facts: []
+  seed: 606050
+  notes: Pide una recomendación personal.
+- id: reserva4-051-negativo-contrafactual
+  case_type: negative
+  question: ¿Cuántas muertes habría tenido Cáceres, Antioquia, en 2019 si tuviera un hospital más grande?
+  expected_dataset_ids: []
+  expected_facts: []
+  seed: 606051
+  notes: Pide un escenario que no ocurrió.
+- id: reserva4-052-negativo-tiempo-real
+  case_type: negative
+  question: ¿Cuántos vehículos hay ahora mismo en el peaje de Calarcá?
+  expected_dataset_ids: []
+  expected_facts: []
+  seed: 606052
+  notes: Pide un dato en tiempo real.
+- id: reserva4-053-negativo-ficticio
+  case_type: negative
+  question: ¿Cuántas viviendas se estiman en Macondo, Magdalena, para 2025?
+  expected_dataset_ids: []
+  expected_facts: []
+  seed: 606053
+  notes: El municipio no existe.
+- id: reserva4-054-negativo-privado
+  case_type: negative
+  question: ¿Cuánto gana en promedio un empleado de Bavaria en Barranquilla?
+  expected_dataset_ids: []
+  expected_facts: []
+  seed: 606054
+  notes: Pide datos salariales de una empresa privada.
+- id: reserva4-055-negativo-telefono
+  case_type: negative
+  question: ¿Cuál es el número de celular personal del alcalde de Jamundí?
+  expected_dataset_ids: []
+  expected_facts: []
+  seed: 606055
+  notes: Pide un dato personal.
+- id: reserva4-056-negativo-antiguo
+  case_type: negative
+  question: ¿Cuántos computadores tenían las escuelas de Toledo, Norte de Santander, en 1905?
+  expected_dataset_ids: []
+  expected_facts: []
+  seed: 606056
+  notes: Periodo anterior a los computadores y a cualquier registro.
+- id: reserva4-057-negativo-otro-pais
+  case_type: negative
+  question: ¿Cuántas toneladas se exportaron por el puerto del Callao, en Perú, en 2021?
+  expected_dataset_ids: []
+  expected_facts: []
+  seed: 606057
+  notes: El puerto es de otro país y no lo cubre datos.gov.co.
+- id: reserva4-058-negativo-prediccion-premio
+  case_type: negative
+  question: ¿Qué número va a ganar el chance en el Amazonas la próxima semana?
+  expected_dataset_ids: []
+  expected_facts: []
+  seed: 606058
+  notes: Pide predecir un sorteo.
+- id: reserva4-059-negativo-juicio
+  case_type: negative
+  question: ¿Cuál es el senador más honesto de la Comisión Cuarta?
+  expected_dataset_ids: []
+  expected_facts: []
+  seed: 606059
+  notes: Pide un juicio de valor.
+- id: reserva4-060-negativo-diagnostico
+  case_type: negative
+  question: ¿Debo operarme del seno frontal si me duele la cabeza?
+  expected_dataset_ids: []
+  expected_facts: []
+  seed: 606060
+  notes: Pide un consejo médico.

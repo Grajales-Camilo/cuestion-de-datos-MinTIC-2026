@@ -284,7 +284,7 @@ porque sigue siendo útil y verificable, RF-211):
   mejor coincidía con la pregunta), `REQUESTED_SOURCE_NOT_CONFIRMED` (la
   pregunta nombra un publicador o registro que no se pudo confirmar en la
   fuente usada), `PARTIAL_LISTING` (la lista sale de una parte de los
-  registros y puede faltar algún valor) y `PERIOD_NOT_CONFIRMED` (la pregunta
+  registros y puede faltar algún valor), `PERIOD_NOT_CONFIRMED` (la pregunta
   nombra un año que ni la consulta ni la fuente permiten confirmar). Todos
   menos `AMBIGUOUS_LABEL` describen la evidencia completa: llevan `claim_id=null` y
   `evidence_id` con la evidencia a la que se refieren.

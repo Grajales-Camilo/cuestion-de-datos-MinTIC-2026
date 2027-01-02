@@ -117,6 +117,8 @@ class SupervisorSnapshot(BaseModel):
     textual_rejected: bool = False
     synthesis_deferred: bool = False
     synthesis_valid: bool = False
+    #: La corrida ya gastó lo máximo permitido en el modelo.
+    cost_exhausted: bool = False
     budgets: SupervisorBudgets = SupervisorBudgets()
     usage: SupervisorUsage = SupervisorUsage()
 
@@ -140,6 +142,10 @@ def _budget_stop(state: SupervisorSnapshot) -> Transition | None:
 
 def _has_unseen_candidate(state: SupervisorSnapshot) -> bool:
     return any(item.status is CandidateStatus.UNSEEN for item in state.candidates)
+
+
+def _llm_budget_spent(state: SupervisorSnapshot) -> bool:
+    return state.cost_exhausted or state.usage.llm_calls >= state.budgets.max_llm_calls
 
 
 def decide_next_transition(state: SupervisorSnapshot) -> Transition:
@@ -182,7 +188,7 @@ def decide_next_transition(state: SupervisorSnapshot) -> Transition:
     if not state.schema_available:
         return Transition(node=SupervisorNode.PROFILE_DATASET, reason="falta esquema observado")
     if not state.plan_available:
-        if state.usage.llm_calls >= state.budgets.max_llm_calls:
+        if _llm_budget_spent(state):
             return Transition(
                 node=SupervisorNode.ABSTAIN,
                 reason=StopReason.LLM_BUDGET_EXCEEDED.value,
@@ -205,7 +211,7 @@ def decide_next_transition(state: SupervisorSnapshot) -> Transition:
             state.plan_error_correctable
             and state.usage.plan_repairs < state.budgets.max_plan_repairs
         ):
-            if state.usage.llm_calls >= state.budgets.max_llm_calls:
+            if _llm_budget_spent(state):
                 return Transition(
                     node=SupervisorNode.ABSTAIN,
                     reason=StopReason.LLM_BUDGET_EXCEEDED.value,

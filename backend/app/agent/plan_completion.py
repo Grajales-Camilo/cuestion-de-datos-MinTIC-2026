@@ -19,6 +19,7 @@ from app.agent.column_roles import (
     GENERIC_ENTITY_TOKENS,
     GENERIC_QUANTITY_TOKENS,
     column_tokens,
+    counts_action,
     dates_each,
     is_context_column,
     is_entity_column,
@@ -80,6 +81,7 @@ def complete_plan(
     """
 
     plan = normalize_contains_value_type(normalize_metric_operation(proposal))
+    plan = complete_filter_types(plan, context)
     intent = resolve_planned_operation(intent, plan, question=question, context=context)
     plan = normalize_system_owned_operation(plan, intent)
     # El orden se resuelve antes de agregar columnas, mientras sus posiciones
@@ -324,6 +326,8 @@ def _direct_quantity_column(
         return best[0] if len(best) == 1 else None
 
     generic = [column for column, _tokens in measures if is_generic_quantity_column(column)]
+    if not generic:
+        generic = [column for column, _tokens in measures if counts_action(column, question.words)]
     return generic[0] if len(generic) == 1 else None
 
 
@@ -344,6 +348,13 @@ def _reject_total_for_a_breakdown(
             "la pregunta pide un desglose y no un conteo total: "
             "agrupa por la categoría pedida o consulta sus columnas"
         )
+
+
+def _has_something_to_sum(
+    selection: EnumeratedPlanSelection, context: EnumeratedPlanningContext
+) -> bool:
+    columns = context.candidates[selection.dataset_index].columns
+    return any(is_measure_column(column) and not is_rate_column(column) for column in columns)
 
 
 def _rows_are_counted(question: QuestionReading, columns: tuple[ColumnOption, ...]) -> bool:
@@ -425,6 +436,41 @@ def normalize_metric_operation(selection: EnumeratedPlanSelection) -> Enumerated
     return selection.model_copy(update={"operation": operations.pop()})
 
 
+_COLUMN_SCALAR_TYPES = {
+    ColumnDataType.NUMBER: ScalarType.NUMBER,
+    ColumnDataType.INTEGER: ScalarType.INTEGER,
+    ColumnDataType.BOOLEAN: ScalarType.BOOLEAN,
+    ColumnDataType.DATE: ScalarType.DATE,
+    ColumnDataType.DATETIME: ScalarType.DATETIME,
+}
+
+
+def complete_filter_types(
+    selection: EnumeratedPlanSelection, context: EnumeratedPlanningContext
+) -> EnumeratedPlanSelection:
+    """Da a cada filtro el tipo de su columna si no lo trae o llama texto a una fecha."""
+
+    if selection.dataset_index >= len(context.candidates):
+        return selection
+    columns = context.candidates[selection.dataset_index].columns
+
+    def typed(item: FilterChoice) -> FilterChoice:
+        if not item.values or item.column_index >= len(columns):
+            return item
+        kind = _COLUMN_SCALAR_TYPES.get(columns[item.column_index].data_type, ScalarType.TEXT)
+        # Una fecha declarada como texto se exploraba como categoría y fallaba.
+        date_as_text = (
+            item.value_type is ScalarType.TEXT
+            and item.operator is not FilterOperator.CONTAINS
+            and kind in {ScalarType.DATE, ScalarType.DATETIME}
+        )
+        if item.value_type is not None and not date_as_text:
+            return item
+        return item.model_copy(update={"value_type": kind})
+
+    return selection.model_copy(update={"filters": tuple(map(typed, selection.filters))})
+
+
 def normalize_contains_value_type(selection: EnumeratedPlanSelection) -> EnumeratedPlanSelection:
     """`contains` siempre compara texto, aunque el valor parezca número o fecha."""
 
@@ -482,7 +528,10 @@ def resolve_planned_operation(
     elif (
         # La pregunta pide una cantidad que ninguna columna publica: contar
         # los registros es la única forma de responderla.
-        operation is QueryOperation.LOOKUP
+        (
+            operation is QueryOperation.LOOKUP
+            or (operation is QueryOperation.SUM and not _has_something_to_sum(selection, context))
+        )
         and selection.operation is QueryOperation.COUNT
         and question.asks_how_many
         and not publishes_requested_measure(question, context)
@@ -1075,7 +1124,7 @@ def normalize_temporal_year_filters(
     selection: EnumeratedPlanSelection,
     context: EnumeratedPlanningContext,
 ) -> EnumeratedPlanSelection:
-    """Expande igualdad temporal `YYYY` a un rango anual ISO verificable."""
+    """Expande `= YYYY` o `contains YYYY` sobre una fecha a un rango anual verificable."""
 
     if selection.dataset_index >= len(context.candidates):
         return selection
@@ -1087,7 +1136,7 @@ def normalize_temporal_year_filters(
             continue
         column_type = columns[item.column_index].data_type
         is_year_eq = (
-            item.operator is FilterOperator.EQ
+            item.operator in {FilterOperator.EQ, FilterOperator.CONTAINS}
             and len(item.values) == 1
             and len(item.values[0]) == 4
             and item.values[0].isdigit()

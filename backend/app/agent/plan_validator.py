@@ -226,7 +226,9 @@ def column_satisfies_named_output_system(
         return False
     token = _fold_ascii(named_system)
     tokens = _name_tokens(field_name) | _name_tokens(display_name or "")
-    return token in tokens
+    # `codigocups`: Socrata une las palabras del encabezado original.
+    joined = {f"{marker}{token}" for marker in _CODE_MARKER_TOKENS}
+    return token in tokens or bool(joined & tokens)
 
 
 def _validate_metric_type(operation: QueryOperation, column: ObservedColumn | None) -> None:

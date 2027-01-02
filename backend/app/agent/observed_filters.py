@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import re
+import unicodedata
 from dataclasses import dataclass
 from difflib import SequenceMatcher
 
@@ -69,6 +70,26 @@ def _names_whole_words(needle: str, value: str) -> bool:
     return re.search(rf"(?<!\w){re.escape(fold_text(needle))}(?!\w)", fold_text(value)) is not None
 
 
+def _spelling_with_accents(needle: str, values: list[str]) -> str:
+    """`needle` con las tildes que la fuente le pone en alguno de sus valores.
+
+    La consulta acepta cualquier letra donde hay tilde, así que esta grafía
+    encuentra también los valores escritos sin ella.
+    """
+
+    folded = fold_text(needle)
+    spelling = list(needle)
+    for value in values:
+        written = unicodedata.normalize("NFC", value)
+        start = fold_text(written).find(folded)
+        if start < 0 or not len(folded) == len(needle) or len(fold_text(written)) != len(written):
+            continue
+        for position, character in enumerate(written[start : start + len(needle)]):
+            if spelling[position].casefold() == folded[position] != character.casefold():
+                spelling[position] = character
+    return "".join(spelling)
+
+
 def confirm_partial_filter(item: FilterChoice, observed: ExploredColumnValues) -> FilterChoice:
     """Ajusta un `contains` a los valores que la fuente tiene de verdad.
 
@@ -77,12 +98,13 @@ def confirm_partial_filter(item: FilterChoice, observed: ExploredColumnValues) -
     Si la fuente escribió el nombre con una errata, se usa su grafía.
     """
 
-    needle = item.values[0].strip()
+    needle = unicodedata.normalize("NFC", item.values[0].strip())
     containing = [value for value in observed.values if fold_text(needle) in fold_text(value)]
     if containing:
         whole = [value for value in containing if _names_whole_words(needle, value)]
         if observed.truncated or not whole or len(whole) == len(containing):
-            return item
+            spelling = _spelling_with_accents(needle, containing)
+            return item if spelling == needle else item.model_copy(update={"values": (spelling,)})
         chosen = tuple(whole)
     else:
         close = [

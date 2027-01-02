@@ -47,17 +47,22 @@ Justicia"). El `LIKE` queda como respaldo cuando ninguna grafia existe.
 from __future__ import annotations
 
 import asyncio
+import re
 import unicodedata
 
 import httpx
 from pydantic import BaseModel, Field, ValidationError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
+from app.agent.spanish_text import fold_text
 from app.tools.catalog_lookup import fetch_columns_catalog
 from app.tools.errors import error_envelope, validation_error_envelope
 from app.tools.soda_client import SocrataQueryError, SodaClient
 
 VALUES_LIMIT = 20
+#: Un término más corto, sin sus vocales, se parece a casi cualquier valor.
+MIN_TERM_WITHOUT_ACCENTS = 5
+SIMILAR_VALUES_LIMIT = 200
 
 _NON_TEXT_DATA_TYPE_MARKERS = (
     "number",
@@ -102,6 +107,16 @@ def accent_tolerant_like(termino: str) -> str:
         else sanitize_like_term(character)
         for character in unicodedata.normalize("NFC", trimmed)
     )
+
+
+def any_accent_like(termino: str) -> str:
+    """Como `accent_tolerant_like`, para un término al que le faltan las tildes.
+
+    Cualquier vocal o "n" puede llevarlas en la fuente. Trae también palabras
+    parecidas ("casa" y "cosa"): quien lo usa debe comparar después.
+    """
+
+    return re.sub(r"[aeiounAEIOUN]", "_", accent_tolerant_like(termino))
 
 
 def exact_spellings(termino: str) -> tuple[str, ...]:
@@ -182,21 +197,30 @@ async def explorar_valores(
     if probe_error is not None:
         return error_envelope(probe_error.code, probe_error.message)
 
-    safe_term = accent_tolerant_like(parsed_input.termino_busqueda)
-    where = f"upper({column}) LIKE upper('%{safe_term}%')"
-
-    try:
+    async def matching(pattern: str, limit: int) -> list[str]:
         result = await client.query(
             parsed_input.dataset_id,
             select=column,
-            where=where,
+            where=f"upper({column}) LIKE upper('%{pattern}%')",
             group=column,
-            limit=VALUES_LIMIT + 1,
+            limit=limit,
         )
+        return [row[column] for row in result.rows if column in row]
+
+    term = parsed_input.termino_busqueda
+    try:
+        values = await matching(accent_tolerant_like(term), VALUES_LIMIT + 1)
     except SocrataQueryError as exc:
         return error_envelope(exc.code, exc.message)
+    truncated = len(values) > VALUES_LIMIT
 
-    rows = result.rows
-    truncated = len(rows) > VALUES_LIMIT
-    values = [row[column] for row in rows[:VALUES_LIMIT] if column in row]
-    return {"ok": True, "values": values, "truncated": truncated}
+    if not values and len(term.strip()) >= MIN_TERM_WITHOUT_ACCENTS:
+        try:
+            similar = await matching(any_accent_like(term), SIMILAR_VALUES_LIMIT)
+        except SocrataQueryError:
+            # La búsqueda normal ya contestó que no está: esto solo ampliaba.
+            similar = []
+        needle = fold_text(term.strip().rstrip(".,;:"))
+        values = [value for value in similar if needle in fold_text(str(value))]
+        truncated = len(values) > VALUES_LIMIT or len(similar) == SIMILAR_VALUES_LIMIT
+    return {"ok": True, "values": values[:VALUES_LIMIT], "truncated": truncated}

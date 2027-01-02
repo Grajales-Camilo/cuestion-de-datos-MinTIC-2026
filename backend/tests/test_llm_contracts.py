@@ -940,9 +940,8 @@ def test_optional_shape_recovery_keeps_all_other_invalid_outputs_strict(payload:
         EnumeratedPlanSelection.model_validate(payload)
 
 
-def test_count_cannot_choose_a_column_and_lookup_is_not_a_metric() -> None:
-    with pytest.raises(ValidationError, match=r"count\(\*\)"):
-        MetricChoice(operation=QueryOperation.COUNT, column_index=1)
+def test_count_ignores_its_column_and_lookup_is_not_a_metric() -> None:
+    assert MetricChoice(operation=QueryOperation.COUNT, column_index=1).column_index is None
     with pytest.raises(ValidationError, match="lookup"):
         MetricChoice(operation=QueryOperation.LOOKUP, column_index=1)
 

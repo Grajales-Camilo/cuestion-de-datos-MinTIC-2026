@@ -49,6 +49,7 @@ class CatalogSearchItem:
     index_stale: bool
     columns_preview: list[str]
     columns_all: list[str] = field(default_factory=list)
+    description: str | None = None
 
 
 @dataclass(frozen=True)
@@ -194,6 +195,7 @@ async def search_catalog(
         SELECT
             d.id AS dataset_id,
             d.name,
+            d.description,
             d.publisher,
             d.official_publisher_id,
             d.publisher_verification_status,
@@ -294,6 +296,7 @@ async def search_catalog(
             index_stale=bool(row.index_stale),
             columns_preview=list(row.columns_preview or []),
             columns_all=list(row.columns_all or []),
+            description=row.description,
         )
         for row in rows
     ]
