@@ -118,15 +118,28 @@ test.describe("/app — F5-03A secciones e investigación contextual (RF-104)", 
     expect(queryRequestBodies).toHaveLength(0);
   });
 
-  test("una sección vacía no abre la vista previa ni permite investigar", async ({ page }) => {
+  test("una sección vacía ofrece preguntas editables y envía la pregunta sin context_hint", async ({ page }) => {
     const { queryRequestBodies } = await mockBackend(page);
     await page.goto(APP_URL);
     await createFreeDocumentViaPicker(page); // RF-101-02-R1: storage vacío, sin addInitScript
 
     await page.getByRole("button", { name: "Investigar esta sección" }).click();
-    await expect(page.getByText("no tiene contenido suficiente para investigar")).toBeVisible();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    const dialog = page.getByRole("dialog", { name: "Investigar esta sección: Sección 1" });
+    await expect(dialog.getByLabel("Tema")).toBeFocused();
+    await dialog.getByLabel("Tema").fill("cobertura educativa");
+    await dialog.getByLabel("Lugar").fill("Caldas");
+    const suggestion = "¿Cuál es la cifra más reciente de cobertura educativa en Caldas?";
+    await dialog.getByRole("button", { name: suggestion }).click();
+    await expect(dialog.getByLabel("Pregunta para investigar")).toHaveValue(suggestion);
     expect(queryRequestBodies).toHaveLength(0);
+
+    await dialog.getByRole("button", { name: "Investigar", exact: true }).click();
+    await page
+      .getByRole("dialog", { name: "Antes de iniciar tu primera investigación" })
+      .getByRole("button", { name: "Aceptar e investigar" })
+      .click();
+    await expect.poll(() => queryRequestBodies.length).toBe(1);
+    expect(queryRequestBodies[0]).toEqual({ question: suggestion });
   });
 
   test("confirmar envía exactamente un POST con el context_hint literal y la evidencia se inserta en la sección de origen", async ({
@@ -283,8 +296,8 @@ test.describe("/app — F5-03A secciones e investigación contextual (RF-104)", 
 
     const dialog = page.getByRole("dialog", { name: "Investigar esta sección: Sección 1" });
     await expect(dialog).toBeVisible();
-    // Foco inicial predecible del propio Modal: su botón "Cerrar".
-    await expect(dialog.getByRole("button", { name: "Cerrar" })).toBeFocused();
+    // Foco inicial predecible: el primer campo del formulario.
+    await expect(dialog.getByLabel("Tema")).toBeFocused();
 
     // 3. Recorre el modal con Tab hasta el textarea de la pregunta.
     const questionField = dialog.getByLabel("Pregunta para investigar");
