@@ -12,10 +12,10 @@ que esa medición motivó también se midieron: golden-v3 sigue bajo la meta.
 
 | Qué | Estado |
 |---|---|
-| Rama de trabajo | `v2`, con los PR 38 a 69 fusionados |
+| Rama de trabajo | `v2`, con los PR 38 a 71 fusionados |
 | Modelo | `gemini-3.5-flash-lite`, elegido por Juan Camilo por costo |
-| Staging | Render, rama `v2`, despliegue manual. Commit activo: `9418c6a` (PR 58) desde el 2027-01-02, 00:03 de Bogotá, con 1.469 fuentes consultables. Vuelta atrás: `63e17d9`, directa. Para volver a `94b651c` o antes hay que ejecutar primero `alembic downgrade 20260717_0006` con el código actual. Se usa desde preview.cuestiondedatos.com |
-| Producción | Abierta al público el 2027-01-01 en app.cuestiondedatos.com, enlazada desde www.cuestiondedatos.com. Servidor en `9418c6a` (PR 58) desde el 2027-01-02, 00:07 de Bogotá, con 122 fuentes consultables. Juan Camilo aprobó desplegarlo aunque golden-v3 queda uno o dos aciertos bajo la meta. Se midió `db9caad` con 1.531 fuentes, no este commit con 122. Vuelta atrás: `678c584`, directa. Detalle: `docs/t701-evidencia-produccion.md` |
+| Staging | Render, rama `v2`, despliegue manual. Commit activo: `62d9b4c` (PR 71) desde el 2027-01-02, 00:44 de Bogotá, con 1.469 fuentes consultables. Vuelta atrás: `9418c6a`, directa. Para volver a `94b651c` o antes hay que ejecutar primero `alembic downgrade 20260717_0006` con el código actual. Se usa desde preview.cuestiondedatos.com |
+| Producción | Abierta al público el 2027-01-01 en app.cuestiondedatos.com, enlazada desde www.cuestiondedatos.com. Servidor en `62d9b4c` (PR 71) desde el 2027-01-02, 00:47 de Bogotá, con 122 fuentes consultables. Juan Camilo aprobó desplegarlo aunque golden-v3 queda uno o dos aciertos bajo la meta. Se midió `db9caad` con 1.531 fuentes, no este commit con 122. Vuelta atrás: `9418c6a`, directa. Detalle: `docs/t701-evidencia-produccion.md` |
 | T-617 | Cerrada el 1 de enero de 2027 con aprobación de Juan Camilo. Acta: `backend/eval/reports/t617-acta-cierre.md` |
 
 ## Mediciones
@@ -275,8 +275,6 @@ Se midió con preguntas nuevas: `reserva-v3`.
 - «¿Cuál es la cifra más reciente de deserción escolar en Salamina, Caldas?»
   terminó sin evidencia en staging con `63e17d9` (`bd889bd0`). En producción, con
   `9418c6a`, responde bien (`ad7dec4b`). No se repitió en staging.
-- Si la fuente separa un indicador por niveles, la respuesta trae la cifra
-  general y las de cada nivel, aunque nadie las pida, y la página no ofrece frase.
 - Socrata tarda más de 70 s con `LIKE` en las fuentes más grandes.
 
 ## Dónde se cambia el agente
