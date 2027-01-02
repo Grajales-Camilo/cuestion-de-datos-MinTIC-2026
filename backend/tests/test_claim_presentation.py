@@ -290,3 +290,22 @@ async def test_oldest_record_is_not_probed() -> None:
     claims, queries = await _latest_claims([], direction=SortDirection.ASC)
     assert set(claims.values()) == {None}
     assert len(queries) == 1
+
+
+@pytest.mark.parametrize(
+    ("description", "indicator"),
+    [
+        # Con la descripción completa se pasa del largo permitido.
+        ("Tasa de deserción en media. " + "Se mide cada año " * 9, "Tasa de deserción en media"),
+        ("Es la deserción en media. " + "Proporción de alumnos " * 9, "DESERCIÓN_MEDIA"),
+        ("Proporción de alumnos. " + "Se mide cada año " * 9, "DESERCIÓN_MEDIA"),
+    ],
+)
+async def test_first_sentence_names_a_column_with_a_long_description(
+    description: str, indicator: str
+) -> None:
+    (claim,) = await _claims(
+        ANTIOQUIA, rows=AVERAGE, texts={"desercion": (description, "DESERCIÓN_MEDIA")}
+    )
+    assert claim.presentation is not None
+    assert claim.presentation.indicator == f"{indicator} (promedio)"

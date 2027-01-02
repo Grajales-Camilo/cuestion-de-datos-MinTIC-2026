@@ -14,6 +14,7 @@ from dataclasses import dataclass
 
 from app.agent.plan_validator import ValidatedFilter, ValidatedQueryPlan
 from app.agent.query_plan import FilterOperator, QueryOperation
+from app.agent.spanish_text import words_of
 from app.quality.claim_labels import humanize_field_name, is_year_field_name
 
 _MAX_INDICATOR_CHARS = 140
@@ -79,9 +80,30 @@ class ClaimPresentation:
         }
 
 
+#: Así empieza una definición ("Es la relación entre..."), que no es un nombre.
+_DEFINITION_RE = re.compile(
+    r"(?:es|son|se|corresponde|indica|identifica|muestra|contiene|representa|hace|mide)\b",
+    re.IGNORECASE,
+)
+
+
+def _naming_sentence(description: str | None, display_name: str | None) -> str | None:
+    """Primera frase de una descripción larga, si nombra lo mismo que la columna.
+
+    "Tasa de deserción del sector oficial en media. Identifica..." dice más que
+    `DESERCIÓN_MEDIA`, que además se puede leer como un promedio.
+    """
+
+    sentence, separator, _rest = " ".join((description or "").split()).partition(". ")
+    names = words_of((display_name or "").replace("_", " "))
+    if not separator or not names or _DEFINITION_RE.match(sentence):
+        return None
+    return sentence if names <= words_of(sentence) else None
+
+
 def _indicator(field_name: str, texts: Mapping[str, tuple[str | None, str | None]]) -> str | None:
     description, display_name = texts.get(field_name, (None, None))
-    for candidate in (description, display_name):
+    for candidate in (description, _naming_sentence(description, display_name), display_name):
         text = " ".join((candidate or "").split()).rstrip(" .:")
         # Un número dentro del nombre se leería como otra cifra del resultado.
         if text and len(text) <= _MAX_INDICATOR_CHARS and not re.search(r"\d", text):
