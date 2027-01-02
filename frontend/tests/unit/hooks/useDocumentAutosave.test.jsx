@@ -229,6 +229,62 @@ describe("useDocumentAutosave — debounce ≤5s (F6-01, PARTE 3)", () => {
   });
 });
 
+describe("useDocumentAutosave — recargar o cerrar con un cambio pendiente (RF-102)", () => {
+  function renderWithSaved(storage) {
+    const saved = docWithText("guardado");
+    saveStoredDocument(storage, saved, { now: () => 1000 });
+    render(<Harness storage={storage} now={() => 2000} />);
+    return saved;
+  }
+  const storedDocument = (storage) => JSON.parse(storage.getItem(DOCUMENT_STORAGE_KEY)).document;
+
+  it("no dice «guardado» mientras haya un cambio sin guardar", () => {
+    const storage = makeMemoryStorage();
+    renderWithSaved(storage);
+    act(() => capturedApi.notifyChange(docWithText("cambio")));
+    expect(screen.getByTestId("status")).toHaveTextContent(DOCUMENT_AUTOSAVE_STATUS.SAVING);
+    act(() => vi.advanceTimersByTime(5000));
+    expect(screen.getByTestId("status")).toHaveTextContent(DOCUMENT_AUTOSAVE_STATUS.SAVED);
+  });
+
+  it("pagehide guarda de inmediato el cambio pendiente", () => {
+    const storage = makeMemoryStorage();
+    renderWithSaved(storage);
+    const changed = docWithText("evidencia recién insertada");
+    act(() => capturedApi.notifyChange(changed));
+    act(() => window.dispatchEvent(new Event("pagehide")));
+    expect(storedDocument(storage)).toEqual(changed);
+  });
+
+  it("visibilitychange guarda solo cuando la página queda oculta", () => {
+    const storage = makeMemoryStorage();
+    const saved = renderWithSaved(storage);
+    const changed = docWithText("cambio en el teléfono");
+    act(() => capturedApi.notifyChange(changed));
+    const visibility = vi.spyOn(document, "visibilityState", "get");
+    try {
+      visibility.mockReturnValue("visible");
+      act(() => document.dispatchEvent(new Event("visibilitychange")));
+      expect(storedDocument(storage)).toEqual(saved);
+      visibility.mockReturnValue("hidden");
+      act(() => document.dispatchEvent(new Event("visibilitychange")));
+      expect(storedDocument(storage)).toEqual(changed);
+    } finally {
+      visibility.mockRestore();
+    }
+  });
+
+  it("deshacer un cambio pendiente no guarda la versión intermedia", () => {
+    const storage = makeMemoryStorage();
+    const saved = renderWithSaved(storage);
+    act(() => capturedApi.notifyChange(docWithText("intermedio")));
+    act(() => capturedApi.notifyChange(saved));
+    expect(screen.getByTestId("status")).toHaveTextContent(DOCUMENT_AUTOSAVE_STATUS.SAVED);
+    act(() => vi.advanceTimersByTime(10_000));
+    expect(storedDocument(storage)).toEqual(saved);
+  });
+});
+
 describe("useDocumentAutosave — createdAt estable entre autoguardados (F6-01-R1, PARTE 4)", () => {
   it("dos autoguardados sucesivos conservan createdAt y actualizan updatedAt", () => {
     const storage = makeMemoryStorage();

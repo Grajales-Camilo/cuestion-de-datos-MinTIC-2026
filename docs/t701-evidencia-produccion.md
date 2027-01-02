@@ -43,6 +43,7 @@ Límites de esta prueba:
 | `2a37b3e1-1e95-429a-811d-4cada81a8a9a` | 22:13:40 | `040f1f6` | `completed` | 0,012957 |
 | `b0e2e92f-b1eb-42c0-8ae3-968d4b527881` | 22:40:08 | `a3cf09e` | `completed` | 0,012846 |
 | `d8592873-6d92-48cc-8951-981531afe459` | 23:09:04 | `678c584` | `completed` | 0,012843 |
+| `63436f2f-1e57-4c10-bb30-be80647ba8fc` | 03:14:15 (2 de enero) | `678c584` | `completed` | 0,009785 |
 
 ## Retención
 
@@ -54,8 +55,12 @@ Límites de esta prueba:
 ## Qué falta
 
 - T-702: en producción se probó una pregunta libre desde
-  `app.cuestiondedatos.com`, la inserción de la frase y la descarga en Word. No
-  se ha probado ESC-01 completo, que empieza con «Investigar» en una sección.
+  `app.cuestiondedatos.com`, la inserción de la frase y la descarga en Word. El 2
+  de enero se probó ESC-01 con «Investigar» en una sección de la plantilla MGA:
+  hubo aviso de consentimiento, pasos en vivo, tabla, informe de calidad e
+  inserción con cita. Falta que la aplicación proponga la pregunta a partir del
+  texto: el campo llega vacío. Además, la frase dice el año, pero la fuente
+  aparece aparte, en la tarjeta y en la cita.
 - T-703: falta el monitor y la ventana de siete días. El último despliegue del
   servidor es de las 23:03 del 1 de enero; otro despliegue corta la ventana.
 - La aplicación limita las investigaciones simultáneas (`MAX_CONCURRENT_RUNS`),
