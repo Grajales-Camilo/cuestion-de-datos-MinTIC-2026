@@ -4,17 +4,18 @@ Registro breve para quien continúe este trabajo, persona o agente de IA. No es
 normativo: requisitos y contratos están en `specs/`. Actualízalo cuando se
 fusione, mida o despliegue algo, y separa lo comprobado de lo supuesto.
 
-Última actualización: 1 de enero de 2027 (hora de Bogotá), después de medir la elección de fuentes (PR 58, sin fusionar) y corregir causas
-generales que esa medición mostró. Las correcciones aún no se han medido.
+Última actualización: 1 de enero de 2027 (hora de Bogotá), tras abrir la aplicación
+al público y medir la elección de fuentes (PR 58, sin fusionar). Las correcciones
+que esa medición motivó no se han medido.
 
 ## Dónde está cada cosa
 
 | Qué | Estado |
 |---|---|
-| Rama de trabajo | `v2`, con los PR 38 a 51, 55 y 61 fusionados. Lo que corrige el PR 61 no se ha medido con Gemini |
+| Rama de trabajo | `v2`, con los PR 38 a 64 fusionados, salvo el 58, que sigue abierto. Lo que corrige el PR 61 no se ha medido con Gemini |
 | Modelo | `gemini-3.5-flash-lite`, elegido por Juan Camilo por costo |
-| Staging | Render, rama `v2`, despliegue manual tras cada fusión. Commit activo: `c283707` (PR 47) desde el 2027-01-01, sano en `/v2/health` y sin consulta real probada. Vuelta atrás: `94b651c` (PR 45), pero no directa: la base ya tiene la migración `20270101_0007` y el comando previo de esa versión falla («Can't locate revision»). Antes hay que ejecutar `alembic downgrade 20260717_0006` con el código de `c283707`. Es lo que ven los visitantes: www.cuestiondedatos.com enlaza a preview.cuestiondedatos.com |
-| Producción | Sin cambios. T-702 depende de T-701, que aún no empieza |
+| Staging | Render, rama `v2`, despliegue manual. Commit activo: `678c584` (PR 59) desde el 2027-01-01, con 1.469 fuentes consultables. Vuelta atrás: `a3cf09e`, directa. Para volver a `94b651c` o antes hay que ejecutar primero `alembic downgrade 20260717_0006` con el código actual. Se usa desde preview.cuestiondedatos.com |
+| Producción | Abierta al público el 2027-01-01 en app.cuestiondedatos.com, enlazada desde www.cuestiondedatos.com. Servidor en `678c584`, con 122 fuentes consultables. El PR 55 está en `v2`, pero no desplegado. Detalle: `docs/t701-evidencia-produccion.md` |
 | T-617 | Cerrada el 1 de enero de 2027 con aprobación de Juan Camilo. Acta: `backend/eval/reports/t617-acta-cierre.md` |
 
 ## Mediciones
@@ -208,8 +209,8 @@ Se midió con preguntas nuevas: `reserva-v3`.
   de `reserva-036`.
 - Los casos 011, 018 y 036 de golden tienen referencias discutibles. Cambiarlas
   es decisión de Juan Camilo.
-- Desde el 1 de enero de 2027 son consultables 1.531 fuentes en la base local y
-  1.469 en staging. Estas notas no estiman el acierto en preguntas libres.
+- Son consultables 122 fuentes en producción, 1.469 en staging y 1.531 en la
+  base local. Estas notas no estiman el acierto en preguntas libres.
 - La elección de fuentes depende del modelo: puede descartar la correcta y
   abstenerse. En tres de cada cuatro preguntas elige una sola y no queda respaldo.
 - El catálogo guardado envejece: una fuente renombró una columna (`a_o` por
@@ -220,8 +221,9 @@ Se midió con preguntas nuevas: `reserva-v3`.
 - La clasificación se guarda en cada base: cambiar `pii_patterns.yaml` no surte
   efecto hasta ejecutar `scripts/recompute_pii_eligibility.py` en esa base.
 - `screened_dataset_columns.json` registra 1.528 fuentes revisadas por lotes
-  (2027-01-01), ya habilitadas en local y staging. Las mediciones anteriores,
-  con 122 fuentes, no son comparables.
+  (2027-01-01). Están habilitadas en la base local y en staging, no en
+  producción. Cambian el catálogo consultable: las mediciones con 122 fuentes no
+  son comparables. `ingest_catalog.py` o un recálculo general las habilitaría.
 - Socrata tarda más de 70 s con `LIKE` en las fuentes más grandes.
 
 ## Dónde se cambia el agente

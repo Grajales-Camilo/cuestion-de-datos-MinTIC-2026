@@ -1,0 +1,63 @@
+# T-701: evidencia del despliegue en producción
+
+Fecha: 1 de enero de 2027. Horas en UTC, salvo que se indique otra cosa. Juan
+Camilo Grajales autorizó cada recurso, despliegue y consulta. Este registro no
+contiene claves ni tokens.
+
+## Qué está desplegado
+
+| Parte | Detalle |
+|---|---|
+| Servidor | Render, `cdd-prod-api`, commit `678c584` (PR 59), `AGENT_RUNTIME=deterministic`, Python 3.12.13. Despliegue manual |
+| Modelo | `gemini-3.5-flash-lite` |
+| Base | Render, `cdd-prod-pg`, PostgreSQL 16, sin acceso externo. 8.394 fuentes en el catálogo, 122 consultables: las mismas con las que se midió T-617 |
+| Dirección | `https://api.cuestiondedatos.com`: certificado válido y `/v2/health` en 200. CORS permite solo `https://app.cuestiondedatos.com` |
+| Retención | Render, `cdd-prod-retention`, cada 6 horas (`0 */6 * * *`) |
+| Vuelta atrás | Commit `a3cf09e`, sin migraciones de por medio |
+
+## Cambio a `legacy` y regreso
+
+| Paso | Corrida | Hora | Commit | Terminal |
+|---|---|---|---|---|
+| 1. `deterministic` | `c24e021c` | 19:07:19 | `c283707` | `completed`, 4,22 |
+| 2. `legacy` | `7f86d2a6` | 19:31:20 | `040f1f6` | `completed`, 4,22 |
+| 3. `deterministic` | `2a37b3e1` | 22:13:40 | `040f1f6` | `completed`, 4,22 |
+
+`/v2/health` respondió 200 en cada etapa. Los nodos registrados en los pasos 2
+y 3 demuestran qué runtime ejecutó cada corrida. En las demás, el runtime se conoce por la
+configuración vigente.
+
+Límites de esta prueba:
+
+- El paso 1 usó un commit distinto del de los pasos 2 y 3.
+- La respuesta de `legacy` llegó sin resumen y costó cerca del triple.
+
+## Corridas sintéticas que T-703 debe excluir
+
+| `run_id` | Hora | Commit | Terminal | Costo (USD) |
+|---|---|---|---|---|
+| `aa9e4311-11fb-42fe-92ae-3cdbb88dbd14` | 19:07:04 | `c283707` | `completed` | 0,001687 |
+| `c24e021c-a92c-4e78-a762-54b190c3c56e` | 19:07:19 | `c283707` | `completed` | 0,009942 |
+| `4679f835-2698-42ae-84c5-4499658cdb62` | 19:07:37 | `c283707` | `no_evidence` | 0,005838 |
+| `7f86d2a6-8057-4dff-ba41-1512dd11ce5e` | 19:31:20 | `040f1f6` | `completed` | 0,029584 |
+| `2a37b3e1-1e95-429a-811d-4cada81a8a9a` | 22:13:40 | `040f1f6` | `completed` | 0,012957 |
+| `b0e2e92f-b1eb-42c0-8ae3-968d4b527881` | 22:40:08 | `a3cf09e` | `completed` | 0,012846 |
+| `d8592873-6d92-48cc-8951-981531afe459` | 23:09:04 | `678c584` | `completed` | 0,012843 |
+
+## Retención
+
+- Primera ejecución programada (2 de enero, 00:02): falló con 401:
+  el servidor rechazó `ADMIN_TOKEN`. No borró nada.
+- Tras corregir la clave, la ejecución manual de las 00:16 recibió 202 y terminó
+  bien. El conteo de borrados no aparece en los registros de Render.
+
+## Qué falta
+
+- T-702: en producción se probó una pregunta libre desde
+  `app.cuestiondedatos.com`, la inserción de la frase y la descarga en Word. No
+  se ha probado ESC-01 completo, que empieza con «Investigar» en una sección.
+- T-703: falta el monitor y la ventana de siete días. El último despliegue del
+  servidor es de las 23:03 del 1 de enero; otro despliegue corta la ventana.
+- La aplicación limita las investigaciones simultáneas (`MAX_CONCURRENT_RUNS`),
+  no las preguntas por persona. Juan Camilo decidió abrir así, con el tope de
+  gasto configurado en Google.
