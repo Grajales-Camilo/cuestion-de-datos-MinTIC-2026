@@ -12,7 +12,7 @@ que esa medición motivó también se midieron: golden-v3 sigue bajo la meta.
 
 | Qué | Estado |
 |---|---|
-| Rama de trabajo | `v2`, con los PR 38 a 66 fusionados, salvo el 58, que sigue abierto. Lo que corrige el PR 61 solo se ha medido junto con el 58 |
+| Rama de trabajo | `v2`, con los PR 38 a 67 fusionados, salvo el 58, que sigue abierto. Lo que corrige el PR 61 solo se ha medido junto con el 58 |
 | Modelo | `gemini-3.5-flash-lite`, elegido por Juan Camilo por costo |
 | Staging | Render, rama `v2`, despliegue manual. Commit activo: `678c584` (PR 59) desde el 2027-01-01, con 1.469 fuentes consultables. Vuelta atrás: `a3cf09e`, directa. Para volver a `94b651c` o antes hay que ejecutar primero `alembic downgrade 20260717_0006` con el código actual. Se usa desde preview.cuestiondedatos.com |
 | Producción | Abierta al público el 2027-01-01 en app.cuestiondedatos.com, enlazada desde www.cuestiondedatos.com. Servidor en `678c584`, con 122 fuentes consultables. El PR 55 está en `v2`, pero no desplegado. Detalle: `docs/t701-evidencia-produccion.md` |
@@ -201,7 +201,8 @@ Es la prueba independiente del PR 46. Ya sirvió para diagnosticar.
   Busca los valores también con las tildes que falten. «Ejecutado año» es una
   cifra, no un año. `codigocups` es un código CUPS. Un año escrito como texto
   sobre una fecha se vuelve un rango.
-- **Condiciones, conteos y fuentes (PR 58, sin medir):** una sigla de la pregunta
+- **Condiciones, conteos y fuentes (PR 58, sin medir; tampoco se ha medido el PR
+  67, que redacta el dato más reciente):** una sigla de la pregunta
   que la fuente no conoce impide dar el total; otra condición sin rastro en la
   consulta produce el aviso `CONDITION_NOT_APPLIED`. `numerocasos` y
   `no_sfv_asignados` se leen como cifras publicadas; si no hay nada que sumar, se

@@ -231,9 +231,9 @@ class QuestionReading:
         """Siglas que restringen la pregunta ("de las FARC").
 
         Exige una preposición o un artículo delante: en "cuántas IPS" la sigla
-        es lo que se cuenta. Tampoco valen una razón social en mayúsculas ("GASES DE OCCIDENTE"), la
-        fuente citada ("según el DANE"), una aclaración entre paréntesis ni el
-        nombre de un código o registro.
+        es lo que se cuenta. Tampoco valen una razón social en mayúsculas
+        ("GASES DE OCCIDENTE"), la fuente citada ("según el DANE"),
+        una aclaración entre paréntesis ni el nombre de un código o registro.
         """
 
         found = []
