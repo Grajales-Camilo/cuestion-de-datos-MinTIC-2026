@@ -97,17 +97,41 @@ describe("DocumentSections — F5-03A, RF-104", () => {
     expect(screen.getAllByRole("button", { name: "Agregar dato manual" })[0]).toBeEnabled();
   });
 
-  it("una sección sin contenido útil no abre la vista previa ni inicia la investigación", async () => {
+  it("una sección vacía ofrece preguntas editables y envía solo la pregunta, sin contexto", async () => {
     const user = userEvent.setup();
     const onInvestigateSection = vi.fn();
     render(<Harness initialDocument={twoSectionDocument()} onInvestigateSection={onInvestigateSection} />);
 
-    const [firstButton] = screen.getAllByRole("button", { name: "Investigar esta sección" });
-    await user.click(firstButton);
+    await user.click(screen.getAllByRole("button", { name: "Investigar esta sección" })[0]);
+    await screen.findByRole("dialog", { name: "Investigar esta sección: Sección Uno" });
+    expect(screen.getByLabelText("Tema")).toHaveFocus();
+    expect(screen.getByText("¿Cuál es la cifra más reciente de [tema]?")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /\[tema\]/ })).not.toBeInTheDocument();
+    expect(screen.getByText(/se enviará solo la pregunta/)).toBeInTheDocument();
 
-    expect(screen.getByRole("alert")).toHaveTextContent("no tiene contenido suficiente para investigar");
-    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    await user.type(screen.getByLabelText("Tema"), "deserción escolar");
+    await user.type(screen.getByLabelText(/^Lugar/), "Sonsón");
+    await user.click(
+      screen.getByRole("button", { name: "¿Cuál es la cifra más reciente de deserción escolar en Sonsón?" }),
+    );
+    const question = screen.getByLabelText("Pregunta para investigar");
+    expect(question).toHaveFocus();
+    expect(question).toHaveValue("¿Cuál es la cifra más reciente de deserción escolar en Sonsón?");
     expect(onInvestigateSection).not.toHaveBeenCalled();
+
+    await user.clear(question);
+    await user.type(question, "¿Cuál fue la deserción escolar en Sonsón en 2022?");
+    await user.click(screen.getByRole("button", { name: "Investigar" }));
+    expect(onInvestigateSection).toHaveBeenCalledTimes(1);
+    expect(onInvestigateSection).toHaveBeenCalledWith(
+      { question: "¿Cuál fue la deserción escolar en Sonsón en 2022?", contextHint: undefined },
+      "s1",
+    );
+
+    // La otra sección reutiliza el tema y el lugar, todavía editables.
+    await user.click(screen.getAllByRole("button", { name: "Investigar esta sección" })[1]);
+    expect(await screen.findByLabelText("Tema")).toHaveValue("deserción escolar");
+    expect(screen.getByLabelText(/^Lugar/)).toHaveValue("Sonsón");
   });
 
   it("la vista previa muestra exactamente el context_hint que se enviaría, y cancelar no llama a onInvestigateSection", async () => {
