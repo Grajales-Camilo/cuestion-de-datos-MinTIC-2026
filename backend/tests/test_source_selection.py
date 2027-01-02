@@ -364,3 +364,32 @@ def test_gemini_receives_plain_integer_lists() -> None:
     point = outline.parameters.properties["points"].items
     assert point.type_.name == "OBJECT"
     assert point.properties["facts"].items.type_.name == "INTEGER"
+
+
+MANY_COLUMNS = [f"a{index}" for index in range(12)]
+
+
+def test_card_shows_first_the_columns_the_question_names() -> None:
+    source = _candidate("aaaa-0001", columns_all=[*MANY_COLUMNS, "buses_atendidos", "zona"])
+    (card,) = source_cards([source], question="¿Cuántos buses atendieron en cada zona?")
+    assert card["columns"][:2] == ["buses_atendidos", "zona"]
+    assert len(card["columns"]) == 10
+    assert source_cards([source])[0]["columns"] == MANY_COLUMNS[:10]
+
+
+def test_source_publishing_the_requested_column_goes_first_or_fills_an_empty_choice() -> None:
+    compared = (
+        _candidate("aaaa-0001", columns_all=["precio_promedio_publicado"]),
+        _candidate("bbbb-0002", columns_all=["buses_atendidos", "zona"]),
+    )
+    retrieval = MultiQueryRetrievalResult(candidates=compared, queries=("q",))
+
+    def chosen(question: str, *indexes: int) -> list[str]:
+        choice = SourceChoice(source_indexes=indexes)
+        return _ids(keep_chosen_sources(retrieval, compared, choice, question=question).candidates)
+
+    asked = "¿Cuántos buses atendieron?"
+    assert chosen(asked, 0, 1) == ["bbbb-0002", "aaaa-0001"]
+    assert chosen(asked) == ["bbbb-0002"]
+    assert chosen("¿Por qué no atendieron los buses?") == []
+    assert chosen("¿Cuántos autos hay con precio promedio?") == []

@@ -25,7 +25,12 @@ from app.agent.observed_filters import (
     confirm_partial_filter,
     needs_observed_values,
 )
-from app.agent.plan_completion import complete_filter_types, normalize_temporal_year_filters
+from app.agent.plan_completion import (
+    complete_filter_types,
+    normalize_temporal_year_filters,
+    publishes_requested_measure,
+    resolve_planned_operation,
+)
 from app.agent.plan_validator import column_satisfies_named_output_system
 from app.agent.query_plan import (
     ColumnDataType,
@@ -35,9 +40,13 @@ from app.agent.query_plan import (
     FilterOperator,
     ScalarType,
 )
-from app.agent.question_constraints import omitted_constraints
+from app.agent.question_constraints import omitted_constraints, unapplied_conditions
 from app.agent.question_reading import QuestionReading
-from app.quality.claim_labels import classify_column_relevance, is_year_field_name
+from app.quality.claim_labels import (
+    build_source_warning,
+    classify_column_relevance,
+    is_year_field_name,
+)
 from app.tools import explorar_valores as explorer
 from app.tools.catalog_lookup import ColumnCatalogRow
 from app.tools.soda_client import SocrataQueryError
@@ -234,3 +243,107 @@ def test_partial_filter_takes_the_accents_of_the_source() -> None:
 
     plain = ExploredColumnValues(0, "natacion", ("NATACION INFANTIL",))
     assert confirm_partial_filter(item, plain) == item
+
+
+# --- Condiciones que no se pueden perder ------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("question", "expected"),
+    [
+        ("¿Cuántos socios de la ACPO hay en Sucre?", ("ACPO",)),
+        ("¿Cuántos socios hay según el DANE?", ()),
+        ("¿Qué código ISBN tiene el libro?", ()),
+        ("¿Cuántos usuarios tiene GASES DEL SUR S.A. E.S.P.?", ()),
+        ("¿Cuántos colegios (IED) hay?", ()),
+        ("¿Cuántas IPS hay en Sucre?", ()),
+    ],
+)
+def test_acronyms_that_restrict_the_question(question: str, expected: tuple[str, ...]) -> None:
+    assert QuestionReading(question).acronyms == expected
+
+
+def test_unknown_acronym_is_not_answered_with_the_total() -> None:
+    question = "¿Cuántos préstamos de la ACPO hay?"
+    assert _missing(_dataset("Archivo", "departamento"), question)
+    # La fuente la desarrolla, la nombra en una columna o es toda de ella.
+    spelled = {"title": "Préstamos de la Acción Cultural Popular Obrera"}
+    assert not _missing(_dataset("Archivo", "departamento", **spelled), question)
+    assert not _missing(_dataset("Archivo", "total_acpo"), question)
+    about = {"description": "Préstamos de ACPO y otras redes"}
+    assert not _missing(_dataset("Archivo", "departamento", **about), question)
+    # Si una columna distingue redes, hay que filtrarla.
+    assert _missing(_dataset("Archivo", "nombre_red", **about), question)
+
+
+def _unapplied(question: str, soql: str, *terms: str, source: str = "Préstamos") -> tuple[str, ...]:
+    return unapplied_conditions(
+        QuestionReading(question),
+        intent=IntentExtraction(
+            topic="x", operation="sum", administrative_terms=terms, territory="Sucre"
+        ),
+        source_text=source,
+        soql=soql,
+        rows=[{"metric_sum_1": "9"}],
+    )
+
+
+def test_condition_without_a_trace_is_reported_only_for_totals() -> None:
+    question = "¿Cuánto costaron los préstamos de la sala infantil en Sucre?"
+    total = "select sum(valor) where municipio = 'Sucre'"
+    assert _unapplied(question, total, "sala infantil", "Sucre") == ("sala infantil",)
+    assert not _unapplied(question, total + " and area = 'INFANTILES'", "sala infantil")
+    assert not _unapplied(question, total, "sala infantil", source="Salas infantiles")
+    assert not _unapplied(question, "select area, valor", "sala infantil")
+    # Lo que el modelo agrega por su cuenta no es una condición de la pregunta.
+    assert not _unapplied(question, total, "sala digital")
+
+
+def test_unapplied_condition_warns_without_replacing_other_warnings() -> None:
+    options = {
+        "question": "¿Cuánto costó?",
+        "evidence": {"dataset_name": "Préstamos", "publisher": "Archivo", "soql_query": "s"},
+        "best_match_name": None,
+        "rejection_reason": None,
+        "unapplied_conditions": ("sala infantil",),
+    }
+    warning = build_source_warning(**options)
+    assert warning["code"] == "CONDITION_NOT_APPLIED"
+    assert "«sala infantil»" in warning["message_user"]
+    both = build_source_warning(**options, unconfirmed_years=("2021",))
+    assert both["code"] == "PERIOD_NOT_CONFIRMED"
+    assert "2021" in both["message_user"] and "«sala infantil»" in both["message_user"]
+
+
+# --- Cantidades publicadas --------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("name", "published"),
+    [
+        ("numerocasos", True),
+        ("no_libros_prestados", True),
+        ("numero_contrato", False),
+        ("numero_libro_prestado", False),
+        ("no_salas_visitadas", False),
+    ],
+)
+def test_published_count_is_read_instead_of_counting_rows(name: str, published: bool) -> None:
+    dataset = _dataset("Archivo", columns=(_column("sede", "text"), _column(name, index=1)))
+    context = EnumeratedPlanningContext(candidates=(dataset,))
+    question = QuestionReading("¿Cuántas obras se prestaron en 2021?")
+    assert publishes_requested_measure(question, context) is published
+
+
+@pytest.mark.parametrize(("extra", "operation"), [("text", "count"), ("number", "sum")])
+def test_rows_are_counted_when_there_is_nothing_to_sum(extra: str, operation: str) -> None:
+    dataset = _dataset("Archivo", columns=(_column("sede", "text"), _column("aforo", extra, 1)))
+    intent = resolve_planned_operation(
+        IntentExtraction(topic="x", operation="sum"),
+        EnumeratedPlanSelection(
+            dataset_index=0, operation="count", metrics=(MetricChoice(operation="count"),)
+        ),
+        question=QuestionReading("¿Cuántas denuncias atendió la red?"),
+        context=EnumeratedPlanningContext(candidates=(dataset,)),
+    )
+    assert intent.operation.value == operation

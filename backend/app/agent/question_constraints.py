@@ -25,9 +25,9 @@ from app.agent.column_roles import (
     is_year_column,
 )
 from app.agent.llm_contracts import EnumeratedPlanSelection, FilterChoice, IntentExtraction
-from app.agent.query_plan import ColumnOption, DatasetOption
+from app.agent.query_plan import ColumnDataType, ColumnOption, DatasetOption
 from app.agent.question_reading import QuestionReading
-from app.agent.spanish_text import SPANISH_MONTHS, normalized_phrase, words_of
+from app.agent.spanish_text import SPANISH_MONTHS, normalized_phrase, semantic_tokens, words_of
 
 #: Palabras que dicen qué clase de lugar o entidad es, no cuál.
 _GENERIC_WORDS = frozenset(
@@ -63,6 +63,48 @@ def _source_is_about(name: str, dataset: DatasetOption) -> bool:
     # "Santander" también está dentro.
     joined = re.sub(r"[^a-z0-9]", "", normalized_phrase(name))
     return len(_name_words(name)) > 1 and any(joined in word for word in written)
+
+
+def _spells_out(acronym: str, text: str) -> bool:
+    """¿`text` desarrolla la sigla? "Enfermedad Diarreica Aguda" por "EDA"."""
+
+    written = re.findall(r"[a-z0-9]+", normalized_phrase(text))
+    main = [word for word in written if words_of(word)]
+    return any(acronym in "".join(word[0] for word in words) for words in (written, main))
+
+
+def _omitted_acronyms(
+    filters: _Filters,
+    *,
+    question: QuestionReading,
+    dataset: DatasetOption,
+) -> tuple[str, ...]:
+    """Siglas de la pregunta que ni la fuente ni los filtros recogen.
+
+    "Desmovilizados de las FARC" en una fuente que no distingue grupos da el
+    total de todos. Se acepta cualquier indicio de que la fuente la conoce.
+    """
+
+    columns = dataset.columns
+    told_apart = any(is_naming_column(column) and not is_place_column(column) for column in columns)
+    texts = [
+        dataset.title,
+        dataset.publisher,
+        *(column.field_name.replace("_", " ") for column in columns),
+        *(column.display_name for column in columns),
+        *(column.description or "" for column in columns),
+        # Con una columna que distingue nombres, citarla no es filtrarla.
+        *(() if told_apart else (dataset.description or "",)),
+    ]
+    known = words_of(" ".join(texts))
+    missing = []
+    for acronym in question.acronyms:
+        name = normalized_phrase(acronym)
+        if any(name in word for word in known) or any(_spells_out(name, text) for text in texts):
+            continue
+        if _omits_name(frozenset({name}), filters, question.words, frozenset()):
+            missing.append(acronym)
+    return tuple(missing)
 
 
 @dataclass(frozen=True)
@@ -174,10 +216,22 @@ def omitted_constraints(
         ):
             missing.append(f"la entidad «{entity}»")
 
+    shown = [columns[index] for index in selection.dimension_column_indexes]
+    tells_apart = any(
+        column.data_type is ColumnDataType.TEXT
+        and not (is_place_column(column) or is_temporal_column(column) or is_code_column(column))
+        for column in shown
+    )
+    # Si cada fila dice de quién es, no hay un total que confunda.
+    missing.extend(
+        f"la sigla «{acronym}»"
+        for acronym in _omitted_acronyms(filters, question=question, dataset=dataset)
+        if not tells_apart and not any(acronym in text for text in missing)
+    )
+
     # "la fuente observada al 17 de junio" es el corte de la fuente, no un filtro.
     asked = words_of(question.phrase_without_cutoffs)
     period = " ".join(sorted(words_of(intent.period or "") & asked))
-    shown = [columns[index] for index in selection.dimension_column_indexes]
     applied = (*filters.temporal, *(column for column in shown if is_temporal_column(column)))
     years = set(_YEAR_RE.findall(period))
 
@@ -277,3 +331,45 @@ def unconfirmed_years(
     asked = question.phrase_without_cutoffs
     shown = f"{soql} {rows} {dataset_name}"
     return tuple(year for year in dict.fromkeys(_YEAR_RE.findall(asked)) if year not in shown)
+
+
+def unapplied_conditions(
+    question: QuestionReading,
+    *,
+    intent: IntentExtraction,
+    source_text: str,
+    soql: str | None,
+    rows: object,
+) -> tuple[str, ...]:
+    """Calificadores de la pregunta que no dejaron rastro en la respuesta.
+
+    Solo aplica a una cifra agregada: en un listado cada fila dice qué es. No
+    se rechaza la consulta porque la fuente puede decirlo con otras palabras;
+    se avisa. Lo que se cuenta, el lugar, la entidad y el periodo tienen sus
+    propias reglas.
+    """
+
+    if not soql or not _AGGREGATE_RE.search(soql):
+        return ()
+    shown = semantic_tokens(f"{source_text} {soql} {rows}".replace("_", " "))
+    elsewhere = question.counted_noun | semantic_tokens(
+        f"{intent.territory or ''} {intent.entity or ''} {intent.period or ''}"
+    )
+    found = []
+    for term in intent.administrative_terms:
+        words = {word for word in _name_words(term) if len(word) >= 4}
+        if (
+            words
+            and words <= question.words
+            and not any(semantic_tokens(word) & elsewhere for word in words)
+            and not any(
+                word[:_STEM_LENGTH] in token for word in words for token in shown if len(token) >= 4
+            )
+        ):
+            found.append(term.strip())
+    return tuple(dict.fromkeys(found))
+
+
+#: "aprobados" y "aprobación" son la misma idea.
+_STEM_LENGTH = 5
+_AGGREGATE_RE = re.compile(r"\b(?:count|sum|avg|max|min)\s*\(", re.IGNORECASE)

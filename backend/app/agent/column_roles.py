@@ -8,6 +8,7 @@ una medida. Los nombres de año son `YEAR_TOKENS`; `temporal_rank` e
 from __future__ import annotations
 
 import re
+from collections.abc import Iterable
 
 from app.agent.query_plan import ColumnDataType, ColumnOption
 from app.agent.spanish_text import semantic_tokens, words_of
@@ -240,8 +241,37 @@ def is_measure_column(column: ColumnOption) -> bool:
     )
 
 
-def is_generic_quantity_column(column: ColumnOption) -> bool:
-    """`cantidad`, `total`...: una medida que no dice de qué."""
+_COUNT_PREFIX_RE = re.compile(
+    r"^(?:(?:numero|n_mero|cantidad|total|num|cant)_?|(?:no|nro)_)(?:de_)?(?=[a-z])"
+)
+_ACTION_ENDING_RE = re.compile(r"(?:ad[oa]s?|id[oa]s?|aron|ieron)$")
+_MIN_ACTION_STEM = 5
 
+
+def action_stems(words: Iterable[str]) -> set[str]:
+    """Raíz común de "atendidos" y "atendieron"."""
+
+    stems = {_ACTION_ENDING_RE.sub("", word) for word in words if _ACTION_ENDING_RE.search(word)}
+    return {stem for stem in stems if len(stem) >= _MIN_ACTION_STEM}
+
+
+def counts_action(column: ColumnOption, words: frozenset[str]) -> bool:
+    """`no_sfv_asignados` cuenta lo que la pregunta dice que "se asignaron".
+
+    Exige un plural: `numero_contrato` identifica uno, no cuenta varios.
+    """
+
+    counted = _COUNT_PREFIX_RE.sub("", column.field_name)
+    if counted == column.field_name or not counted.endswith("s"):
+        return False
+
+    return bool(action_stems(counted.split("_")) & action_stems(words))
+
+
+def is_generic_quantity_column(column: ColumnOption) -> bool:
+    """`cantidad`, `numerocasos`...: una medida que no dice de qué."""
+
+    if _COUNT_PREFIX_RE.sub("", column.field_name) in {"caso", "casos"}:
+        return True
     tokens = column_tokens(column)
     return bool(tokens) and tokens <= GENERIC_QUANTITY_TOKENS

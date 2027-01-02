@@ -73,7 +73,7 @@ from app.agent.persistence import (
     record_step_and_event,
     update_step_tool_result,
 )
-from app.agent.question_constraints import unconfirmed_years
+from app.agent.question_constraints import unapplied_conditions, unconfirmed_years
 from app.agent.question_reading import QuestionReading
 from app.agent.toy_graph import NODES, build_toy_graph
 from app.config import Settings
@@ -840,6 +840,17 @@ async def execute_deterministic_agent_run_async(
                 unconfirmed_years=unconfirmed_years(
                     QuestionReading(run.question),
                     dataset_name=str(persisted.evidence.get("dataset_name") or ""),
+                    soql=persisted.evidence.get("soql_query"),
+                    rows=persisted.evidence.get("rows"),
+                ),
+                unapplied_conditions=unapplied_conditions(
+                    QuestionReading(run.question),
+                    intent=result.intent,
+                    source_text=" ".join(
+                        str(persisted.evidence.get(key) or "")
+                        for key in ("dataset_name", "publisher")
+                    )
+                    + f" {metadata.description or ''}",
                     soql=persisted.evidence.get("soql_query"),
                     rows=persisted.evidence.get("rows"),
                 ),

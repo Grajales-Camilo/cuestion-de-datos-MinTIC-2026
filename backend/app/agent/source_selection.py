@@ -13,8 +13,16 @@ from collections.abc import Sequence
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
+from app.agent.column_roles import action_stems
 from app.agent.llm_contracts import MAX_CHOSEN_SOURCES, SourceChoice
-from app.agent.spanish_text import fold_text
+from app.agent.question_reading import QuestionReading
+from app.agent.spanish_text import fold_text, semantic_tokens, words_of
+from app.quality.claim_labels import (
+    classify_column_relevance,
+    column_is_explicitly_requested,
+    humanize_field_name,
+    intent_relevance_tokens,
+)
 
 if TYPE_CHECKING:
     from app.agent.multiquery_retrieval import MultiQueryRetrievalResult, RetrievedCandidate
@@ -78,8 +86,38 @@ def comparable_sources(retrieval: MultiQueryRetrievalResult) -> tuple[RetrievedC
     )[:SOURCES_TO_COMPARE]
 
 
-def source_cards(candidates: Sequence[RetrievedCandidate]) -> list[dict[str, Any]]:
-    """Ficha corta de cada fuente; las columnas repetidas se citan una vez."""
+def _requested_columns(candidate: RetrievedCandidate, question: QuestionReading) -> list[str]:
+    """Columnas cuyo nombre entero está en la pregunta: `hallazgos_administrativos`.
+
+    Al menos dos palabras, y ninguna ajena: `precio_promedio_publicado` no
+    prueba que la fuente trate del precio por el que se pregunta.
+    """
+
+    item = candidate.item
+    found = []
+    for name in item.columns_all or item.columns_preview:
+        if classify_column_relevance(name) != "primary":
+            continue
+        words = words_of(humanize_field_name(name) or name)
+        actions = action_stems(question.words)
+        if len(words) >= 2 and all(
+            semantic_tokens(word) & question.tokens or action_stems((word,)) & actions
+            for word in words
+        ):
+            found.append(name)
+    return found
+
+
+def source_cards(
+    candidates: Sequence[RetrievedCandidate], *, question: str = ""
+) -> list[dict[str, Any]]:
+    """Ficha corta de cada fuente; las columnas repetidas se citan una vez.
+
+    Llegan en orden alfabético y solo caben unas pocas: van primero las que
+    comparten palabras con la pregunta.
+    """
+
+    asked = intent_relevance_tokens(question, ())
 
     cards: list[dict[str, Any]] = []
     shown: dict[tuple[str, ...], int] = {}
@@ -94,7 +132,16 @@ def source_cards(candidates: Sequence[RetrievedCandidate]) -> list[dict[str, Any
             card["same_columns_as"] = shown[columns]
         elif columns:
             shown[columns] = index
-            card["columns"] = list(columns[:_COLUMNS_SHOWN])
+            named = _requested_columns(candidate, QuestionReading(question))
+            related = [
+                name
+                for name in columns
+                if column_is_explicitly_requested(
+                    humanize_field_name(name) or name, requested_tokens=asked
+                )
+            ]
+            ordered = dict.fromkeys((*named, *related, *columns))
+            card["columns"] = list(ordered)[:_COLUMNS_SHOWN]
         cards.append(card)
     return cards
 
@@ -103,8 +150,13 @@ def keep_chosen_sources(
     retrieval: MultiQueryRetrievalResult,
     compared: Sequence[RetrievedCandidate],
     choice: SourceChoice,
+    *,
+    question: str = "",
 ) -> MultiQueryRetrievalResult:
     """Deja solo las fuentes elegidas, en su orden.
+
+    Pasa adelante la que publica una columna con el nombre de lo pedido. Si el
+    modelo no eligió ninguna y se pide una cantidad, se revisa la primera así.
 
     Si la más parecida no se puede consultar, se conserva delante: el runtime
     la descarta sin gastar y el usuario se entera de que existía.
@@ -114,9 +166,17 @@ def keep_chosen_sources(
     valid = [index for index in indexes if 0 <= index < len(compared)][:MAX_CHOSEN_SOURCES]
     if indexes and not valid:
         raise ValueError("la elección solo cita fuentes que no están en la lista")
-    chosen = [
-        replace(compared[index], first_choice=position == 0) for position, index in enumerate(valid)
-    ]
+    asked = QuestionReading(question)
+    if valid:
+        valid.sort(key=lambda index: not _requested_columns(compared[index], asked))
+        chosen = [
+            replace(compared[index], first_choice=position == 0)
+            for position, index in enumerate(valid)
+        ]
+    elif asked.asks_how_many:
+        chosen = [item for item in compared if _requested_columns(item, asked)][:1]
+    else:
+        chosen = []
     best = retrieval.candidates[0]
     unavailable = [best] if best.item.eligibility_status != "eligible" else []
     return replace(retrieval, candidates=(*unavailable, *chosen))

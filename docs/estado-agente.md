@@ -201,6 +201,14 @@ Es la prueba independiente del PR 46. Ya sirvió para diagnosticar.
   Busca los valores también con las tildes que falten. «Ejecutado año» es una
   cifra, no un año. `codigocups` es un código CUPS. Un año escrito como texto
   sobre una fecha se vuelve un rango.
+- **Condiciones, conteos y fuentes (PR 58, sin medir):** una sigla de la pregunta
+  que la fuente no conoce impide dar el total; otra condición sin rastro en la
+  consulta produce el aviso `CONDITION_NOT_APPLIED`. `numerocasos` y
+  `no_sfv_asignados` se leen como cifras publicadas; si no hay nada que sumar, se
+  cuentan filas. La ficha de cada fuente muestra primero las columnas que nombra
+  la pregunta: antes mostraba las diez primeras en orden alfabético. Una fuente con
+  una columna que se llama como lo pedido pasa adelante y, si el modelo no elige
+  ninguna y se pide una cantidad, se revisa.
 
 ## Por qué fallaban siempre 16 preguntas de reserva-v2
 

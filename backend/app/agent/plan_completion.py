@@ -19,6 +19,7 @@ from app.agent.column_roles import (
     GENERIC_ENTITY_TOKENS,
     GENERIC_QUANTITY_TOKENS,
     column_tokens,
+    counts_action,
     dates_each,
     is_context_column,
     is_entity_column,
@@ -325,6 +326,8 @@ def _direct_quantity_column(
         return best[0] if len(best) == 1 else None
 
     generic = [column for column, _tokens in measures if is_generic_quantity_column(column)]
+    if not generic:
+        generic = [column for column, _tokens in measures if counts_action(column, question.words)]
     return generic[0] if len(generic) == 1 else None
 
 
@@ -345,6 +348,13 @@ def _reject_total_for_a_breakdown(
             "la pregunta pide un desglose y no un conteo total: "
             "agrupa por la categoría pedida o consulta sus columnas"
         )
+
+
+def _has_something_to_sum(
+    selection: EnumeratedPlanSelection, context: EnumeratedPlanningContext
+) -> bool:
+    columns = context.candidates[selection.dataset_index].columns
+    return any(is_measure_column(column) and not is_rate_column(column) for column in columns)
 
 
 def _rows_are_counted(question: QuestionReading, columns: tuple[ColumnOption, ...]) -> bool:
@@ -518,7 +528,10 @@ def resolve_planned_operation(
     elif (
         # La pregunta pide una cantidad que ninguna columna publica: contar
         # los registros es la única forma de responderla.
-        operation is QueryOperation.LOOKUP
+        (
+            operation is QueryOperation.LOOKUP
+            or (operation is QueryOperation.SUM and not _has_something_to_sum(selection, context))
+        )
         and selection.operation is QueryOperation.COUNT
         and question.asks_how_many
         and not publishes_requested_measure(question, context)

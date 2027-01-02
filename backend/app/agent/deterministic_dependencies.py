@@ -483,7 +483,7 @@ def build_real_runtime_dependencies(
                         content=json.dumps(
                             {
                                 "intent": intent.model_dump(mode="json", exclude_defaults=True),
-                                "sources": source_cards(compared),
+                                "sources": source_cards(compared, question=intent.topic),
                             },
                             ensure_ascii=False,
                         )
@@ -492,7 +492,9 @@ def build_real_runtime_dependencies(
                 settings=settings,
                 usage=usage,
             )
-            chosen = keep_chosen_sources(retrieval, compared, choice)
+            chosen = keep_chosen_sources(
+                retrieval, compared, choice, question=intent.topic
+            )
         except (LLMProviderError, TypeError, ValueError) as exc:
             # Sin elección se revisa en el orden de la búsqueda, como siempre.
             logger.warning("no se pudieron comparar las fuentes: %s", type(exc).__name__)
