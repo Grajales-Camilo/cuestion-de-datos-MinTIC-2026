@@ -195,4 +195,21 @@ describe("Modal", () => {
     removeSpy.mockRestore();
     void user;
   });
+
+  it("si el padre se vuelve a renderizar, conserva el foco y usa el onClose más reciente", async () => {
+    const user = userEvent.setup();
+    const latest = vi.fn();
+    const dialog = (onClose) => (
+      <Modal open onClose={onClose} title="Ejemplo">
+        <input aria-label="Uno" />
+        <input aria-label="Dos" />
+      </Modal>
+    );
+    const { rerender } = render(dialog(() => {}));
+    await user.click(screen.getByLabelText("Dos"));
+    rerender(dialog(latest));
+    expect(screen.getByLabelText("Dos")).toHaveFocus();
+    await user.keyboard("{Escape}");
+    expect(latest).toHaveBeenCalledTimes(1);
+  });
 });
