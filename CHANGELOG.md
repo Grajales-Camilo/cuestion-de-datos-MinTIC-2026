@@ -28,7 +28,10 @@ Los cambios relevantes del proyecto se documentan en este archivo.
 - Plantillas v1 sustituidas por el modelo documental versionado de v2.
 - Dependencias visuales sin consumidores: `framer-motion` y `react-joyride`.
 
-### Pendiente antes de producción
+### Publicado
 
-- Cumplir las puertas vigentes de T-617 y las autorizaciones independientes de T-701, T-702 y T-703.
-- Promover el frontend y backend únicamente con la evidencia exigida por el paquete SDD.
+- Aplicación en `app.cuestiondedatos.com` y API en `api.cuestiondedatos.com` desde el 1 de enero de 2027.
+
+### Pendiente
+
+- Probar ESC-01 completo en producción (T-702) y observar siete días de tráfico real (T-703).
