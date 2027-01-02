@@ -47,6 +47,24 @@ function RestoreControlHarness() {
   );
 }
 
+function RemountedTriggerHarness() {
+  const [open, setOpen] = useState(false);
+  const [version, setVersion] = useState(0);
+  return (
+    <div>
+      <button type="button" data-focus-key="otro">Otro</button>
+      <button key={version} type="button" data-focus-key="disparador" onClick={() => setOpen(true)}>
+        Abrir remontable
+      </button>
+      <Modal open={open} onClose={() => setOpen(false)} title="Confirmar remontaje">
+        <button type="button" onClick={() => setVersion((current) => current + 1)}>
+          Remontar disparador
+        </button>
+      </Modal>
+    </div>
+  );
+}
+
 describe("Modal", () => {
   afterEach(() => {
     document.body.style.overflow = "";
@@ -107,6 +125,17 @@ describe("Modal", () => {
     await screen.findByRole("dialog");
     await user.keyboard("{Escape}");
     await waitFor(() => expect(openBtn).toHaveFocus());
+  });
+
+  it("si el disparador se volvió a montar, restaura el foco al que lleva la misma data-focus-key", async () => {
+    const user = userEvent.setup();
+    render(<RemountedTriggerHarness />);
+    const original = screen.getByRole("button", { name: "Abrir remontable" });
+    await user.click(original);
+    await user.click(await screen.findByRole("button", { name: "Remontar disparador" }));
+    expect(original.isConnected).toBe(false);
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.getByRole("button", { name: "Abrir remontable" })).toHaveFocus());
   });
 
   it("restoreFocusRef.current=false evita restaurar el disparador", async () => {

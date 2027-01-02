@@ -92,6 +92,7 @@ export function TerminalPanel({ state, onRestart, onInsertEvidence, onAddManualS
                 <div className="mt-cdt-3">
                   <Button
                     variant="secondary"
+                    data-focus-key={`manual-source:${source.entidad}|${source.url}`}
                     onClick={() => {
                       const opened =
                         typeof onAddManualSource === "function" && onAddManualSource(source) === true;

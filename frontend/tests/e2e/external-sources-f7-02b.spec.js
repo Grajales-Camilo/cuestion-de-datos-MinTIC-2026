@@ -109,6 +109,30 @@ async function readDocx(download, testInfo) {
 }
 
 test.describe("F7-02B — external_sources a aporte manual", () => {
+  test("el foco vuelve a la fuente aunque el panel cambie de vista con el diálogo abierto", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await mockNoEvidenceBackend(page, [SUGGESTION]);
+    await page.goto(APP_URL);
+    await createFreeDocumentViaPicker(page);
+    await startSectionInvestigation(page);
+
+    const trigger = page.getByRole("button", { name: "Agregar manualmente" });
+    await trigger.focus();
+    await page.keyboard.press("Enter");
+    const manualDialog = page.getByRole("dialog", { name: "Agregar dato manual" });
+    await expect(manualDialog).toBeVisible();
+
+    const drawer = page.getByRole("dialog", { name: "Investigación en curso" });
+    await page.setViewportSize({ width: 800, height: 900 });
+    await expect(drawer).toBeVisible();
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await expect(drawer).not.toBeVisible();
+
+    await page.keyboard.press("Escape");
+    await expect(manualDialog).not.toBeVisible();
+    await expect(trigger).toBeFocused();
+  });
+
   test("prellenado seguro, teclado, sección de origen, persistencia, DOCX y cero red adicional", async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await mockNoEvidenceBackend(page, [
