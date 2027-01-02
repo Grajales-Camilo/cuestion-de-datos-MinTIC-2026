@@ -6,7 +6,7 @@ import {
   Quote,
   ChevronRight,
 } from "lucide-react";
-import { Button, Card, CardBody } from "../components/ui";
+import { BrandMark, Button, Card, CardBody } from "../components/ui";
 import { taglineFont } from "../lib/design/taglineFont";
 
 const CONFIANZA_CHAIN = ["Dataset", "Entidad", "Consulta", "Validación", "Cifra"];
@@ -57,12 +57,15 @@ export default function Home() {
       </a>
 
       <header className="flex items-center justify-between border-b border-cdt-blue-100 bg-cdt-blue-50 px-cdt-4 py-cdt-3 sm:px-cdt-8">
-        <h1 className="text-cdt-lg font-cdt-bold text-cdt-blue-900">
-          Cuestión de Datos{" "}
-          <span className={`${taglineFont.className} text-cdt-xl text-cdt-blue-700 opacity-70`}>
-            - #AI for good
-          </span>
-        </h1>
+        <div className="flex min-w-0 items-center gap-cdt-3">
+          <BrandMark />
+          <h1 className="text-cdt-lg font-cdt-bold text-cdt-blue-900">
+            Cuestión de Datos{" "}
+            <span className={`${taglineFont.className} text-cdt-xl text-cdt-blue-700 opacity-70`}>
+              - #AI for good
+            </span>
+          </h1>
+        </div>
         <Button as="a" href="/app" variant="primary">
           Abrir el lienzo
         </Button>

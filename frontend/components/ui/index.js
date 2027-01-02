@@ -1,3 +1,4 @@
+export { BrandMark } from "./BrandMark";
 export { Button } from "./Button";
 export { IconButton } from "./IconButton";
 export { Badge } from "./Badge";

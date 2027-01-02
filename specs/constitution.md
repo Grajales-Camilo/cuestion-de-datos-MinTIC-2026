@@ -1,6 +1,6 @@
 # Constitución del Proyecto — Cuestión de Datos
 
-**Versión:** 1.3.0 · **Ratificada:** 2026-07-06 · **Última enmienda:** 2026-07-19 (Art. I.5 incorpora utilidad proporcional a escala de catálogo sin relajar trazabilidad, privacidad ni prohibición de fabricar)
+**Versión:** 1.4.0 · **Ratificada:** 2026-07-06 · **Última enmienda:** 2027-01-01 (Art. V.1 admite el amarillo del logo, solo dentro del logo)
 
 Este documento define los principios que **ninguna funcionalidad, refactor ni decisión técnica puede violar**. Aplica a todo el código del repositorio (frontend, backend, scripts de datos, pruebas y documentación) y a todo agente de IA o humano que contribuya.
 
@@ -36,7 +36,7 @@ Este documento define los principios que **ninguna funcionalidad, refactor ni de
 
 ## Artículo V — Experiencia de usuario: minimalista, clara y en azules
 
-1. **Paleta monocromática azul.** Toda la interfaz usa exclusivamente la escala de azules definida en `plan.md` (§ Diseño visual), con neutros (blanco, grises fríos) para fondos y texto. Colores fuera de la paleta solo se permiten para estados semánticos (error, advertencia, éxito) definidos como *tokens* en el mismo documento.
+1. **Paleta monocromática azul.** Toda la interfaz usa exclusivamente la escala de azules definida en `plan.md` (§ Diseño visual), con neutros (blanco, grises fríos) para fondos y texto. Colores fuera de la paleta solo se permiten para estados semánticos (error, advertencia, éxito) definidos como *tokens* en el mismo documento. Única excepción: el trazo amarillo (`#FFCB1F`) del logo, solo dentro del logo y del ícono de la pestaña, nunca en otros elementos de la interfaz.
 2. **Minimalismo funcional.** Cada pantalla tiene un propósito dominante. Se prohíben elementos decorativos que no comuniquen información (carruseles, animaciones no funcionales, degradados llamativos).
 3. **Accesibilidad WCAG 2.2 nivel AA** como mínimo: contraste ≥ 4.5:1 en texto normal, navegación completa por teclado, textos alternativos y estados de foco visibles. Las herramientas automáticas (Lighthouse, axe) son puertas de calidad parciales; la conformidad se verifica además con revisión manual (pruebas.md §5).
 4. **El usuario siempre sabe qué hace el agente.** Las acciones, fuentes, consultas y validaciones observables (búsqueda en catálogo, consulta ejecutada, validación de calidad) se muestran en la interfaz en lenguaje claro, nunca como caja negra. No se presenta el "razonamiento interno" del modelo, sino sus acciones verificables.
