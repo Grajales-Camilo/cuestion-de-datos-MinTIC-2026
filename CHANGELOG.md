@@ -34,4 +34,4 @@ Los cambios relevantes del proyecto se documentan en este archivo.
 
 ### Pendiente
 
-- Probar ESC-01 completo en producción (T-702) y observar siete días de tráfico real (T-703).
+- Activar el monitor y observar siete días de tráfico real (T-703).
