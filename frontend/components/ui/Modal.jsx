@@ -51,7 +51,15 @@ export function Modal({
   const titleId = useId();
   const dialogRef = useRef(null);
   const previouslyFocusedRef = useRef(null);
+  const onCloseRef = useRef(onClose);
   const [mounted, setMounted] = useState(false);
+
+  // Los llamadores pasan `onClose` en línea: si fuera dependencia del efecto
+  // de foco, cada render del padre (p. ej. al terminar el autoguardado)
+  // devolvería el foco al primer campo mientras la persona escribe en otro.
+  useEffect(() => {
+    onCloseRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     setMounted(true);
@@ -84,7 +92,7 @@ export function Modal({
     function handleKeyDown(event) {
       if (event.key === "Escape") {
         event.preventDefault();
-        onClose?.();
+        onCloseRef.current?.();
         return;
       }
       if (event.key !== "Tab") return;
@@ -115,7 +123,7 @@ export function Modal({
         resolveReturnTarget(explicitReturnFocus ?? previouslyFocusedRef.current)?.focus?.();
       }
     };
-  }, [open, mounted, title, onClose, initialFocusRef, restoreFocusRef, returnFocusRef]);
+  }, [open, mounted, title, initialFocusRef, restoreFocusRef, returnFocusRef]);
 
   if (!mounted || !open) return null;
 
