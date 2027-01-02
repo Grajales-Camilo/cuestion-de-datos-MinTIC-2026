@@ -502,7 +502,6 @@ def build_source_warning(
     best_match_name: str | None,
     rejection_reason: str | None,
     unconfirmed_years: tuple[str, ...] = (),
-    unapplied_conditions: tuple[str, ...] = (),
 ) -> dict | None:
     """Avisa que la respuesta es verificable pero viene de otra fuente (RF-211).
 
@@ -512,8 +511,6 @@ def build_source_warning(
 
     `unconfirmed_years` son los años pedidos que no aparecen en la consulta ni
     en la fuente. Basta con eso para avisar, aunque la fuente sea la mejor.
-    Lo mismo vale para `unapplied_conditions`, lo que la pregunta restringe y
-    la consulta no: la cifra puede abarcar más de lo pedido.
     """
 
     dataset_name = evidence.get("dataset_name") or "un dataset sin nombre"
@@ -557,13 +554,6 @@ def build_source_warning(
             )
         else:
             message += f" La consulta no permite confirmar que correspondan a {years}."
-    if unapplied_conditions:
-        conditions = ", ".join(f"«{condition}»" for condition in unapplied_conditions)
-        code = code or "CONDITION_NOT_APPLIED"
-        message = (
-            f"{message or origin} La consulta no aplicó esta condición de tu pregunta: "
-            f"{conditions}. La cifra puede abarcar más de lo que pediste."
-        )
     if message is None:
         return None
     return {

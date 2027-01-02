@@ -40,10 +40,9 @@ from app.agent.query_plan import (
     FilterOperator,
     ScalarType,
 )
-from app.agent.question_constraints import omitted_constraints, unapplied_conditions
+from app.agent.question_constraints import omitted_constraints
 from app.agent.question_reading import QuestionReading
 from app.quality.claim_labels import (
-    build_source_warning,
     classify_column_relevance,
     is_year_field_name,
 )
@@ -276,45 +275,6 @@ def test_unknown_acronym_is_not_answered_with_the_total() -> None:
     assert _missing(_dataset("Archivo", "nombre_red", **about), question)
 
 
-def _unapplied(question: str, soql: str, *terms: str, source: str = "Préstamos") -> tuple[str, ...]:
-    return unapplied_conditions(
-        QuestionReading(question),
-        intent=IntentExtraction(
-            topic="x", operation="sum", administrative_terms=terms, territory="Sucre"
-        ),
-        source_text=source,
-        soql=soql,
-        rows=[{"metric_sum_1": "9"}],
-    )
-
-
-def test_condition_without_a_trace_is_reported_only_for_totals() -> None:
-    question = "¿Cuánto costaron los préstamos de la sala infantil en Sucre?"
-    total = "select sum(valor) where municipio = 'Sucre'"
-    assert _unapplied(question, total, "sala infantil", "Sucre") == ("sala infantil",)
-    assert not _unapplied(question, total + " and area = 'INFANTILES'", "sala infantil")
-    assert not _unapplied(question, total, "sala infantil", source="Salas infantiles")
-    assert not _unapplied(question, "select area, valor", "sala infantil")
-    # Lo que el modelo agrega por su cuenta no es una condición de la pregunta.
-    assert not _unapplied(question, total, "sala digital")
-
-
-def test_unapplied_condition_warns_without_replacing_other_warnings() -> None:
-    options = {
-        "question": "¿Cuánto costó?",
-        "evidence": {"dataset_name": "Préstamos", "publisher": "Archivo", "soql_query": "s"},
-        "best_match_name": None,
-        "rejection_reason": None,
-        "unapplied_conditions": ("sala infantil",),
-    }
-    warning = build_source_warning(**options)
-    assert warning["code"] == "CONDITION_NOT_APPLIED"
-    assert "«sala infantil»" in warning["message_user"]
-    both = build_source_warning(**options, unconfirmed_years=("2021",))
-    assert both["code"] == "PERIOD_NOT_CONFIRMED"
-    assert "2021" in both["message_user"] and "«sala infantil»" in both["message_user"]
-
-
 # --- Cantidades publicadas --------------------------------------------------
 
 
@@ -347,3 +307,10 @@ def test_rows_are_counted_when_there_is_nothing_to_sum(extra: str, operation: st
         context=EnumeratedPlanningContext(candidates=(dataset,)),
     )
     assert intent.operation.value == operation
+
+
+def test_filing_numbers_are_not_a_quantity() -> None:
+    filing = _column("sia_atc").model_copy(update={"sample_values": ("2019000903", "2020001211")})
+    assert not is_measure_column(filing)
+    amounts = filing.model_copy(update={"sample_values": ("2019000903", "870500")})
+    assert is_measure_column(amounts)

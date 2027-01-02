@@ -27,7 +27,7 @@ from app.agent.column_roles import (
 from app.agent.llm_contracts import EnumeratedPlanSelection, FilterChoice, IntentExtraction
 from app.agent.query_plan import ColumnDataType, ColumnOption, DatasetOption
 from app.agent.question_reading import QuestionReading
-from app.agent.spanish_text import SPANISH_MONTHS, normalized_phrase, semantic_tokens, words_of
+from app.agent.spanish_text import SPANISH_MONTHS, normalized_phrase, words_of
 
 #: Palabras que dicen qué clase de lugar o entidad es, no cuál.
 _GENERIC_WORDS = frozenset(
@@ -331,45 +331,3 @@ def unconfirmed_years(
     asked = question.phrase_without_cutoffs
     shown = f"{soql} {rows} {dataset_name}"
     return tuple(year for year in dict.fromkeys(_YEAR_RE.findall(asked)) if year not in shown)
-
-
-def unapplied_conditions(
-    question: QuestionReading,
-    *,
-    intent: IntentExtraction,
-    source_text: str,
-    soql: str | None,
-    rows: object,
-) -> tuple[str, ...]:
-    """Calificadores de la pregunta que no dejaron rastro en la respuesta.
-
-    Solo aplica a una cifra agregada: en un listado cada fila dice qué es. No
-    se rechaza la consulta porque la fuente puede decirlo con otras palabras;
-    se avisa. Lo que se cuenta, el lugar, la entidad y el periodo tienen sus
-    propias reglas.
-    """
-
-    if not soql or not _AGGREGATE_RE.search(soql):
-        return ()
-    shown = semantic_tokens(f"{source_text} {soql} {rows}".replace("_", " "))
-    elsewhere = question.counted_noun | semantic_tokens(
-        f"{intent.territory or ''} {intent.entity or ''} {intent.period or ''}"
-    )
-    found = []
-    for term in intent.administrative_terms:
-        words = {word for word in _name_words(term) if len(word) >= 4}
-        if (
-            words
-            and words <= question.words
-            and not any(semantic_tokens(word) & elsewhere for word in words)
-            and not any(
-                word[:_STEM_LENGTH] in token for word in words for token in shown if len(token) >= 4
-            )
-        ):
-            found.append(term.strip())
-    return tuple(dict.fromkeys(found))
-
-
-#: "aprobados" y "aprobación" son la misma idea.
-_STEM_LENGTH = 5
-_AGGREGATE_RE = re.compile(r"\b(?:count|sum|avg|max|min)\s*\(", re.IGNORECASE)

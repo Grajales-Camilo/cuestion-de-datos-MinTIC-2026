@@ -228,6 +228,20 @@ def holds_quantities(column: ColumnOption) -> bool:
     )
 
 
+_FILING_NUMBER_RE = re.compile(r"(?:19|20)\d{2}\d{4,10}")
+
+
+def _holds_filing_numbers(column: ColumnOption) -> bool:
+    """Radicados como 2019000903: un año y un consecutivo de largo fijo."""
+
+    values = {value.strip() for value in column.sample_values}
+    return (
+        len(values) > 1
+        and len({len(value) for value in values}) == 1
+        and all(_FILING_NUMBER_RE.fullmatch(value) for value in values)
+    )
+
+
 def is_measure_column(column: ColumnOption) -> bool:
     """Publica una cantidad, y no un código ni una parte de una fecha."""
 
@@ -238,6 +252,7 @@ def is_measure_column(column: ColumnOption) -> bool:
         holds_quantities(column)
         and not tokens & _NON_MEASURE_TOKENS
         and not is_identifier_field_name(column.field_name)
+        and not _holds_filing_numbers(column)
     )
 
 
