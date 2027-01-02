@@ -39,7 +39,9 @@ export const DocumentSections = forwardRef(function DocumentSections(
   // ver la sección completa).
   const [activeInvestigation, setActiveInvestigation] = useState(null);
   const [manualDialog, setManualDialog] = useState(null);
-  const [emptySectionId, setEmptySectionId] = useState(null);
+  // Tema y lugar de la última investigación: se reutilizan en las demás
+  // secciones para no volver a escribirlos. Solo en memoria.
+  const [lastSubject, setLastSubject] = useState(null);
   // Sección con foco real de teclado/edición más reciente, DISTINTA de
   // `activeSectionId` (esa es la sección objetivo del modal "Investigar
   // esta sección"). El menú global Archivo/Editar/Formato (RF-105) opera
@@ -98,7 +100,6 @@ export const DocumentSections = forwardRef(function DocumentSections(
   );
 
   function handleInvestigateClick(section) {
-    setEmptySectionId(null);
     // Si hay una selección de texto real en ESTA sección en el momento del
     // clic, esa selección —no la sección completa— es el contexto que se
     // envía (RF-104). Sin selección (o con la selección colapsada a un
@@ -108,10 +109,6 @@ export const DocumentSections = forwardRef(function DocumentSections(
     const hint = hasSelection
       ? deriveContextHintFromText(selectedText, { maxLength: SECTION_CONTEXT_HINT_MAX_LENGTH })
       : deriveSectionContextHint(section.content, { maxLength: SECTION_CONTEXT_HINT_MAX_LENGTH });
-    if (hint.isEmpty) {
-      setEmptySectionId(section.sectionId);
-      return;
-    }
     setActiveInvestigation({
       sectionId: section.sectionId,
       contextHint: hint,
@@ -175,13 +172,6 @@ export const DocumentSections = forwardRef(function DocumentSections(
               </div>
             </div>
 
-            {emptySectionId === section.sectionId ? (
-              <p role="alert" className="text-cdt-xs text-cdt-error">
-                Esta sección todavía no tiene contenido suficiente para investigar. Escribe algo de texto antes de
-                continuar.
-              </p>
-            ) : null}
-
             <DocumentEditor
               ref={(node) => {
                 if (node) editorRefs.current.set(section.sectionId, node);
@@ -202,13 +192,16 @@ export const DocumentSections = forwardRef(function DocumentSections(
 
       {activeSection ? (
         <SectionInvestigateModal
+          sectionId={activeSection.sectionId}
+          initialSubject={lastSubject}
           sectionTitle={activeSection.title}
           contextHint={activeInvestigation.contextHint}
           contextSource={activeInvestigation.contextSource}
           onCancel={() => setActiveInvestigation(null)}
-          onConfirm={(question) => {
+          onConfirm={(question, subject) => {
             const sectionId = activeSection.sectionId;
-            const contextHint = activeInvestigation.contextHint.value;
+            const contextHint = activeInvestigation.contextHint.value || undefined;
+            setLastSubject(subject);
             setActiveInvestigation(null);
             onInvestigateSection?.({ question, contextHint }, sectionId);
           }}

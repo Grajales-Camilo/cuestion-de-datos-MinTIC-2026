@@ -1,0 +1,55 @@
+import { describe, expect, it } from "vitest";
+import {
+  createTemplateDocument,
+  MGA_TEMPLATE_ID,
+  PLAN_DE_DESARROLLO_TEMPLATE_ID,
+} from "../../../lib/document/documentModel";
+import { validateQuestion } from "../../../lib/agent/questionValidation";
+import { findPlaceInText, suggestSectionQuestions } from "../../../lib/document/sectionQuestions";
+
+describe("suggestSectionQuestions — ESC-01", () => {
+  it("nombra el tema y el lugar dentro de la pregunta", () => {
+    const { ready, questions } = suggestSectionQuestions("problematica", {
+      topic: "  deserción   escolar ",
+      place: "Sonsón",
+    });
+    expect(ready).toBe(true);
+    expect(questions).toEqual([
+      "¿Cuál es la cifra más reciente de deserción escolar en Sonsón?",
+      "¿Cuáles son las cifras de deserción escolar por año en Sonsón?",
+      "¿Qué departamentos registran las cifras más altas de deserción escolar?",
+    ]);
+  });
+
+  it("sin tema no está lista; sin lugar omite el lugar", () => {
+    expect(suggestSectionQuestions("problematica", { topic: " " }).ready).toBe(false);
+    expect(suggestSectionQuestions("problematica", { topic: "homicidios" }).questions[0]).toBe(
+      "¿Cuál es la cifra más reciente de homicidios?",
+    );
+  });
+
+  it("toda sección de las plantillas recibe preguntas distintas y válidas para el contrato", () => {
+    for (const templateId of [MGA_TEMPLATE_ID, PLAN_DE_DESARROLLO_TEMPLATE_ID]) {
+      for (const { sectionId } of createTemplateDocument(templateId).sections) {
+        const { questions } = suggestSectionQuestions(sectionId, { topic: "x".repeat(120), place: "y".repeat(120) });
+        expect(questions.length, sectionId).toBeGreaterThanOrEqual(2);
+        expect(new Set(questions).size).toBe(questions.length);
+        expect(questions.every((question) => validateQuestion(question).isValid)).toBe(true);
+      }
+    }
+  });
+});
+
+describe("findPlaceInText", () => {
+  it.each([
+    ["La deserción escolar en Sonsón aumentó.", "Sonsón"],
+    ["Los homicidios en el Valle del Cauca bajaron.", "el Valle del Cauca"],
+    ["En 2022, en San Andrés y Providencia hubo lluvias.", "San Andrés y Providencia"],
+    ["El municipio de Salamina tiene tres colegios.", "Salamina"],
+  ])("%s", (text, place) => expect(findPlaceInText(text)).toBe(place));
+
+  it.each(["", "La cobertura en el municipio bajó.", "Aumentó en Caldas y bajó en Antioquia y en Sonsón."])(
+    "sin un único lugar no propone nada: «%s»",
+    (text) => expect(findPlaceInText(text)).toBe(""),
+  );
+});
