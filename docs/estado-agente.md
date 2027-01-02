@@ -6,13 +6,13 @@ fusione, mida o despliegue algo, y separa lo comprobado de lo supuesto.
 
 Última actualización: 1 de enero de 2027 (hora de Bogotá), tras abrir la aplicación
 al público y medir la elección de fuentes (PR 58, sin fusionar). Las correcciones
-que esa medición motivó no se han medido.
+que esa medición motivó también se midieron: golden-v3 sigue bajo la meta.
 
 ## Dónde está cada cosa
 
 | Qué | Estado |
 |---|---|
-| Rama de trabajo | `v2`, con los PR 38 a 64 fusionados, salvo el 58, que sigue abierto. Lo que corrige el PR 61 no se ha medido con Gemini |
+| Rama de trabajo | `v2`, con los PR 38 a 64 fusionados, salvo el 58, que sigue abierto. Lo que corrige el PR 61 solo se ha medido junto con el 58 |
 | Modelo | `gemini-3.5-flash-lite`, elegido por Juan Camilo por costo |
 | Staging | Render, rama `v2`, despliegue manual. Commit activo: `678c584` (PR 59) desde el 2027-01-01, con 1.469 fuentes consultables. Vuelta atrás: `a3cf09e`, directa. Para volver a `94b651c` o antes hay que ejecutar primero `alembic downgrade 20260717_0006` con el código actual. Se usa desde preview.cuestiondedatos.com |
 | Producción | Abierta al público el 2027-01-01 en app.cuestiondedatos.com, enlazada desde www.cuestiondedatos.com. Servidor en `678c584`, con 122 fuentes consultables. El PR 55 está en `v2`, pero no desplegado. Detalle: `docs/t701-evidencia-produccion.md` |
@@ -82,16 +82,36 @@ contara el promedio de las tres. Fabricaciones y cifras huérfanas: 0. Peor p95:
 
 ### Elección de fuentes (PR 58, con 1.531 fuentes)
 
-Antes es `ed16bb2` y después `d15c785`. No incluye los PR 55 y 61 ni las
-correcciones posteriores.
+Antes es `ed16bb2` y después `d15c785`. La versión corregida, `763c0f5`, suma
+los PR 55 y 61: no se puede separar el efecto de cada uno.
 
-| Suite | Antes | Después |
-|---|---|---|
-| reserva-v4, con respuesta (tres corridas) | 72/135 (24, 23, 25) | 81/135 (28, 25, 28) |
-| reserva-v4, sin respuesta | 32/45 | 42/45 |
-| reserva-v4, costo por pregunta | 0,0068 USD | 0,0024 USD |
-| golden-v3 | 32 y 31 de 40 (`dd2bc2bc`, `b99161ac`) | 28, 28 y 26 (`383f4d4b`, `a9c3052c`, `1e96aea8`) |
-| golden-v3, sin respuesta | 10/10 las dos | 10/10 las tres |
+| Suite | Antes | Después | Corregida |
+|---|---|---|---|
+| reserva-v4, con respuesta (tres corridas) | 72/135 (24, 23, 25) | 81/135 (28, 25, 28) | 92/135 (30, 30, 32) |
+| reserva-v4, sin respuesta | 32/45 | 42/45 | 42/45 |
+| reserva-v4, equivocadas | 37 | 19 | 24 |
+| reserva-v4, costo por pregunta | 0,0068 USD | 0,0024 USD | 0,0024 USD |
+| golden-v3 | 32 y 31 de 40 (`dd2bc2bc`, `b99161ac`) | 28, 28 y 26 (`383f4d4b`, `a9c3052c`, `1e96aea8`) | 29, 29 y 28 (`b480c34e`, `e2c43c17`, `66a3bbc8`) |
+| golden-v3, estricta | 28 y 27 | 23, 24 y 24 | 25, 25 y 24 |
+| golden-v3, sin respuesta | 10/10 las dos | 10/10 las tres | 10/10 las tres |
+
+Versión corregida (corridas de reserva `b8ca8620`, `5a4f93ef`, `c3affbdb`; 0,81 USD):
+
+- Frente a «antes», reserva-v4 sube (11 preguntas a favor, 3 en contra, p = 0,057),
+  pero ya había servido para diagnosticar: no es prueba independiente. golden-v3
+  baja (3 a favor, 6 en contra, p = 0,51).
+- golden 017 falla porque la consulta agrupada tarda unos 29 s en el portal y el
+  límite es 10 s. 028 falla porque se elige primero otra fuente; 012, porque a
+  veces no se elige ninguna.
+- No apareció ningún total más amplio por aceptar siglas o descripciones. Sí dos
+  por otra vía, sin aviso: 035 omite el grupo armado y 016 el proyecto, porque la
+  regla solo exige lugares, periodos y nombres en mayúscula.
+- 009 da el valor esperado, pero el calificador no reconoce «8.426,00».
+- Otros fallos generales: contar filas aunque exista una columna de casos (014,
+  015) y no buscar la grafía con tilde si la otra también existe (027).
+- Reportes: `cdd-reportes-v5-2027-01-01`, en el equipo de Juan Camilo.
+
+Primera medición (`d15c785`):
 
 - Ninguna diferencia de aciertos es concluyente (p = 0,39 en reserva-v4 y 0,23
   en golden-v3). La baja de costo sí es clara. Las respuestas equivocadas de
@@ -175,7 +195,7 @@ Es la prueba independiente del PR 46. Ya sirvió para diagnosticar.
   van al final, salvo que se pregunte por ellos. El código completa el tipo de
   los filtros y arma el plan de redacción, para no repetir llamadas por formato.
   Una corrida que ya gastó 0,030 USD no intenta otro plan.
-- **Reglas demasiado estrictas (PR 58, sin medir):** no exige filtrar un lugar o
+- **Reglas demasiado estrictas (PR 58):** no exige filtrar un lugar o
   entidad que el publicador ya nombra con su sigla o con las palabras unidas; la
   descripción cuenta solo para entidades y si ninguna columna las distingue.
   Busca los valores también con las tildes que falten. «Ejecutado año» es una
