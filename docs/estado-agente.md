@@ -169,8 +169,8 @@ Se midió con preguntas nuevas: `reserva-v3`.
 
 - Qué pide la pregunta: `question_reading.py`. Ninguna regla vuelve a buscar
   palabras en el texto original.
-- Qué es cada columna (año, lugar, código, medida): `column_roles.py`. Las
-  definiciones de año todavía difieren; cada regla conserva la suya.
+- Qué es cada columna (año, lugar, código, medida): `column_roles.py`. Los
+  nombres de la columna de año están en `quality/claim_labels.py`.
 - Qué se completa o corrige de la propuesta del modelo, y en qué orden:
   `complete_plan`, en `plan_completion.py`.
 - `tests/test_plan_snapshot.py` avisa si un cambio altera algún plan. Usa

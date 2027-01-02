@@ -42,16 +42,14 @@ _AUXILIARY_TOKENS = frozenset(
     }
 )
 _IDENTIFIER_TOKENS = _AUXILIARY_TOKENS | {"postal", "divipola"}
-_TEMPORAL_TOKENS = frozenset(
+#: Nombres con que las fuentes titulan la columna del año.
+YEAR_TOKENS = frozenset({"ano", "anio", "anno", "year", "vigencia"})
+_TEMPORAL_TOKENS = YEAR_TOKENS | frozenset(
     {
-        "ano",
-        "anio",
         "fecha",
         "mes",
         "periodo",
         "año",
-        "year",
-        "vigencia",
         "trimestre",
         "semestre",
     }
@@ -242,11 +240,8 @@ def question_calls_field_a_code(field_name: str, question: str) -> bool:
     return bool(columns) and columns <= named
 
 
-_YEAR_TOKENS = frozenset({"ano", "anio", "year", "vigencia"})
-
-
 def is_year_field_name(field_name: str) -> bool:
-    return bool(_tokens(field_name) & _YEAR_TOKENS)
+    return bool(_tokens(field_name) & YEAR_TOKENS)
 
 
 def _tokens_overlap(requested: str, other: str) -> bool:

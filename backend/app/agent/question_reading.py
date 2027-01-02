@@ -25,6 +25,16 @@ from app.quality.claim_labels import STOPWORDS
 _MONTH_NAMES = "|".join(SPANISH_MONTHS)
 
 
+def _exists(year: str, month_name: str, day: str) -> bool:
+    """Falso para "31 de febrero": la pregunta se trata como si no diera el día."""
+
+    try:
+        date(int(year), SPANISH_MONTHS[month_name], int(day))
+    except ValueError:
+        return False
+    return True
+
+
 @dataclass(frozen=True)
 class AskedMoment:
     """Día escrito en la pregunta, con su hora si la da."""
@@ -37,8 +47,6 @@ class AskedMoment:
 
     @property
     def date(self) -> date:
-        """`ValueError` si el día no existe ("31 de febrero")."""
-
         return date(self.year, self.month, self.day)
 
     @property
@@ -58,8 +66,6 @@ class SourceCutoff:
 
     @property
     def date(self) -> date:
-        """`ValueError` si el día no existe ("31 de febrero")."""
-
         return date(self.year, SPANISH_MONTHS[self.month_name], self.day)
 
 
@@ -124,6 +130,17 @@ class QuestionReading:
         """Lo que sigue a "cuántos" hasta el verbo: lo que se quiere contar."""
 
         return frozenset(_quantity_target_tokens(self.phrase))
+
+    @cached_property
+    def counted_noun(self) -> frozenset[str]:
+        """Solo la cosa contada: "suspensiones" en "cuántas suspensiones del servicio"."""
+
+        match = re.search(r"\bcuant[oa]s\s+(?:de\s+)?(?:l[oa]s\s+)?([a-z]+)", self.phrase)
+        if match is None:
+            return frozenset()
+        # `semantic_tokens` reduce "cortes" a "cort"; aquí vale también "corte".
+        noun = match.group(1)
+        return frozenset({*semantic_tokens(noun), noun.removesuffix("s")}) - STOPWORDS
 
     @cached_property
     def counted_distinct(self) -> frozenset[str]:
@@ -250,6 +267,8 @@ class QuestionReading:
         if match is None:
             return None
         day, month_name, year, hour, minute = match.groups()
+        if not _exists(year, month_name, day):
+            return None
         return AskedMoment(
             day=int(day),
             month=SPANISH_MONTHS[month_name],
@@ -263,7 +282,7 @@ class QuestionReading:
         """ "La fuente observada al 17 de junio de 2026"."""
 
         match = _SOURCE_CUTOFF_RE.search(self.phrase)
-        if match is None:
+        if match is None or not _exists(match["year"], match["month"], match["day"]):
             return None
         return SourceCutoff(
             day=int(match.group("day")),
@@ -312,9 +331,11 @@ _VALUE_LISTING_RE = re.compile(
 _SINGLE_ANSWER_TOKENS = frozenset(
     {"mayor", "menor", "mas", "menos", "maximo", "minimo", "ultimo", "reciente"}
 )
+#: "Municipios diferentes a Bogotá" excluye uno; no pide contar sin repetir.
+_DISTINCT_WORD = r"(?:distint[oa]s|diferentes(?!\s+(?:a|al|de|del)\b))"
 _DISTINCT_COUNT_RE = re.compile(
-    r"\bcuant[oa]s\s+([a-z]{4,})\b[^.?!]*\b(?:distint|diferent)[oa]s\b"
-    r"|\bcuant[oa]s\s+(?:distint|diferent)[oa]s\s+([a-z]{4,})\b"
+    rf"\bcuant[oa]s\s+([a-z]{{4,}})\b[^.?!]*\b{_DISTINCT_WORD}\b"
+    rf"|\bcuant[oa]s\s+{_DISTINCT_WORD}\s+([a-z]{{4,}})\b"
 )
 _SOURCE_CUTOFF_RE = re.compile(
     r"\b(?:fuente|datos|dataset|portal)\b"

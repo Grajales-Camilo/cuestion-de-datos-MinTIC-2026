@@ -1,9 +1,8 @@
 """Qué representa cada columna de una fuente, según su nombre y su tipo.
 
 Único lugar donde se decide si una columna es un año, un lugar, un código o
-una medida. Quedan juntas definiciones que todavía difieren entre sí, sobre
-todo las de año (`is_year_column`, `source_cutoff_part`, `temporal_rank` y
-`is_context_column`): cada regla conserva la que ya usaba.
+una medida. Los nombres de año son `YEAR_TOKENS`; `temporal_rank` e
+`is_context_column` omiten `year` y `vigencia`, que no usaban.
 """
 
 from __future__ import annotations
@@ -12,11 +11,11 @@ import re
 
 from app.agent.query_plan import ColumnDataType, ColumnOption
 from app.agent.spanish_text import semantic_tokens, words_of
-from app.quality.claim_labels import is_identifier_field_name
+from app.quality.claim_labels import YEAR_TOKENS, is_identifier_field_name
 
 _DATE_TYPES = frozenset({ColumnDataType.DATE, ColumnDataType.DATETIME})
 #: Socrata escribe "año" como `a_o`.
-_YEAR_FIELD_PREFIXES = ("a_o", "ano", "anio")
+_YEAR_FIELD_PREFIXES = ("a_o", "ano", "anio", "anno")
 
 
 def column_tokens(column: ColumnOption) -> set[str]:
@@ -33,13 +32,12 @@ def column_words(column: ColumnOption) -> frozenset[str]:
 
 # --- Tiempo -----------------------------------------------------------------
 
-_YEAR_WORDS = frozenset({"ano", "anio", "anno", "year", "vigencia"})
 _MONTH_WORDS = frozenset({"mes", "month"})
 _DATE_WORDS = frozenset({"fecha", "date", "dia", "semana", "periodo", "trimestre", "semestre"})
 
 
 def is_year_column(column: ColumnOption) -> bool:
-    return bool(column_words(column) & _YEAR_WORDS) or column.field_name.startswith("a_o")
+    return bool(column_words(column) & YEAR_TOKENS) or column.field_name.startswith("a_o")
 
 
 def is_month_column(column: ColumnOption) -> bool:
@@ -55,7 +53,7 @@ def is_temporal_column(column: ColumnOption) -> bool:
 
 
 _CUTOFF_PARTS = (
-    ("year", frozenset({"ano", "anio", "year", "vigencia"})),
+    ("year", YEAR_TOKENS),
     ("week", frozenset({"semana", "week"})),
     ("month", frozenset({"mes", "month"})),
     ("day", frozenset({"dia", "day"})),
@@ -77,7 +75,7 @@ def temporal_rank(column: ColumnOption) -> int | None:
     """Orden de granularidad temporal: año, mes, fecha; ``None`` si no aplica."""
 
     tokens = semantic_tokens(column.field_name)
-    if tokens.intersection({"ano", "anio"}) or column.field_name.startswith(_YEAR_FIELD_PREFIXES):
+    if tokens & {"ano", "anio", "anno"} or column.field_name.startswith(_YEAR_FIELD_PREFIXES):
         return 0
     if "mes" in tokens:
         return 1
@@ -161,10 +159,19 @@ def is_identifier_column(column: ColumnOption) -> bool:
     return bool(column_tokens(column) & IDENTIFIER_TOKENS)
 
 
+def dates_each(column: ColumnOption, noun: frozenset[str]) -> bool:
+    """Le pone fecha a cada `noun` (`fecha_de_suspension`): cada fila es uno.
+
+    Un código no basta: `id_empresa` se repite en cada suspensión de la empresa.
+    """
+
+    return bool(column_tokens(column) & noun) and is_date_column(column)
+
+
 _CONTEXT_TOKENS = frozenset(
     {
         *("municipio", "departamento", "entidad", "empresa", "nombre", "codigo"),
-        *("fecha", "estacion", "terminal", "ano", "anio", "mes"),
+        *("fecha", "estacion", "terminal", "ano", "anio", "anno", "mes"),
     }
 )
 
@@ -180,11 +187,8 @@ def is_context_column(column: ColumnOption) -> bool:
 # --- Medidas ----------------------------------------------------------------
 
 _RATE_TOKENS = frozenset({"tasa", "porcentaje"})
-_NON_MEASURE_TOKENS = frozenset(
+_NON_MEASURE_TOKENS = YEAR_TOKENS | frozenset(
     {
-        "ano",
-        "anio",
-        "vigencia",
         "mes",
         "dia",
         "semana",
