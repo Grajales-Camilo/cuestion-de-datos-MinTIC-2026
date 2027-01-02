@@ -44,6 +44,22 @@ Límites de esta prueba:
 | `b0e2e92f-b1eb-42c0-8ae3-968d4b527881` | 22:40:08 | `a3cf09e` | `completed` | 0,012846 |
 | `d8592873-6d92-48cc-8951-981531afe459` | 23:09:04 | `678c584` | `completed` | 0,012843 |
 | `63436f2f-1e57-4c10-bb30-be80647ba8fc` | 03:14:15 (2 de enero) | `678c584` | `completed` | 0,009785 |
+| `b1910fe1-1719-4082-bfdd-246f3bfc30fc` | 03:35 (2 de enero, aprox.) | `678c584` | `completed` | 0,0106 |
+
+## Pregunta sugerida a partir del texto (ESC-01)
+
+Pruebas del 2 de enero con una sección de la plantilla MGA. Las dos de staging
+no cuentan para T-703, que solo mide producción.
+
+| Dónde | Pregunta, sin editar | Resultado |
+|---|---|---|
+| Producción (`b1910fe1`, servidor `678c584`) | «¿Cuál es la cifra más reciente de deserción escolar en Salamina?» | 2,17 en 2024, correcto para Salamina, Magdalena. Sin frase y sin avisar que hay dos municipios con ese nombre |
+| Staging (`d1304882`, servidor `63e17d9`) | La misma, con «Salamina, Magdalena» | 2,17 en 2024, correcto, con frase, tabla y cita insertadas. 22,2 s y 0,014086 USD |
+| Staging (`bd889bd0`, servidor `63e17d9`) | La misma, con «Salamina, Caldas» | `no_evidence` por `LLM_BUDGET_EXCEEDED`. El dato oficial existe: 2,25 en 2024 (`nudc-7mev`). No dio el de Magdalena. 24,7 s y 0,019924 USD |
+
+El aviso de municipios homónimos viene del PR 67. La página avisa, pero no
+obliga a elegir. La frase insertada dice «en Salamina», sin el departamento. No
+se sabe si `nudc-7mev` está habilitada en staging ni si el agente la consideró.
 
 ## Retención
 
@@ -58,9 +74,10 @@ Límites de esta prueba:
   `app.cuestiondedatos.com`, la inserción de la frase y la descarga en Word. El 2
   de enero se probó ESC-01 con «Investigar» en una sección de la plantilla MGA:
   hubo aviso de consentimiento, pasos en vivo, tabla, informe de calidad e
-  inserción con cita. Falta que la aplicación proponga la pregunta a partir del
-  texto: el campo llega vacío. Además, la frase dice el año, pero la fuente
-  aparece aparte, en la tarjeta y en la cita.
+  inserción con cita. La aplicación ya propone la pregunta a partir del texto
+  (PR 65) y avisa si el municipio se repite (PR 67). Falta llevar al servidor de
+  producción la frase para «la cifra más reciente», que ya funciona en staging.
+  La fuente aparece aparte de la frase, en la tarjeta y en la cita.
 - T-703: falta el monitor y la ventana de siete días. El último despliegue del
   servidor es de las 23:03 del 1 de enero; otro despliegue corta la ventana.
 - La aplicación limita las investigaciones simultáneas (`MAX_CONCURRENT_RUNS`),
